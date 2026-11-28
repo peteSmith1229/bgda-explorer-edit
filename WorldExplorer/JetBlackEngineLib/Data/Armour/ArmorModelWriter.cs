@@ -33,7 +33,8 @@
 // Weights, one entry or more per vertex in order: a run (bone × 4, 255, 0xFF, count ≤ 255)
 // for consecutive vertices on one bone; two bones (b1 × 4, w1, b2 × 4, w2) adding to 255;
 // three or four bones as two entries, the first adding to less than 255, the second
-// (b3 × 4, w3, b4 × 4 | 0xFF, w4 | 0xFF).
+// (b3 × 4, w3, b4 × 4 | 0xFF, w4 | 0xFF). The list ends in a run of count 255 (the game's
+// program reads one entry past the vertices; see EncodeChunk). +0x38 is the triangle count.
 //
 // Triangle j of the output strip is (s_j, s_j+1, s_j+2) when j is even and (s_j+1, s_j, s_j+2) when
 // odd (as WorldExplorer reads it), so every strip goes where its triangles keep their winding.
@@ -141,6 +142,7 @@ public static class ArmorModelWriter
         BitConverter.TryWriteBytes(vif.AsSpan(0x28, 4), 0x80);
         BitConverter.TryWriteBytes(vif.AsSpan(0x2C, 4), end);
         WriteBounds(vif, vertices, templateModel);
+        BitConverter.TryWriteBytes(vif.AsSpan(0x38, 4), triangles.Count); // the triangles (226 of 236 shipped pieces)
         var slots = chunks.Sum(c => c.Slots.Count);
         return new Result(vif, chunks.Count, vertices.Count, slots, triangles.Count);
     }
@@ -388,10 +390,11 @@ public static class ArmorModelWriter
         chunk.VertexCount = inChunk.Count;
         if (chunk.VertexCount > program.MaxVertices || chunk.Slots.Count > program.MaxSlots) return false;
 
-        // vertex order: one-bone vertices grouped by bone (runs), then the others; within each, the ones copied
-        // most first, so their copies can ride on later entries
+        // vertex order: vertices on two to four bones, then one-bone vertices grouped by bone (runs, the last of
+        // which the game needs: below); within each, the ones copied most first, so their copies can ride on later
+        // entries
         var copiesOf = chunk.Slots.GroupBy(s => corners[s.Corner].Vertex).ToDictionary(g => g.Key, g => g.Count() - 1);
-        chunk.Order = inChunk.OrderBy(v => vertices[v].SingleBone ? 0 : 1)
+        chunk.Order = inChunk.OrderBy(v => vertices[v].SingleBone ? 1 : 0)
             .ThenBy(v => vertices[v].SingleBone ? vertices[v].Weights[0].Bone : 0)
             .ThenByDescending(v => copiesOf[v]).ThenBy(v => v).ToList();
         var position = new Dictionary<int, int>();
@@ -416,6 +419,9 @@ public static class ArmorModelWriter
             i += run;
         }
 
+        // the game's program reads one weight entry more than the vertices use (below): a spare run when no run ends
+        // the list
+        if (!vertices[chunk.Order[^1]].SingleBone) entries++;
         chunk.WeightEntries = entries;
 
         // each vertex goes to its first slot; its other slots are copies
@@ -773,6 +779,14 @@ public static class ArmorModelWriter
 
             i++;
         }
+
+        // The game's program (VU1 801-938 for 66) reads weight entries one ahead and runs two passes past the last
+        // vertex, the first of which always starts the next weight entry; after its loop it takes the copy count from
+        // the last entry read. So the list must end in a run longer than the vertices left (count 255, as all 6,243
+        // shipped chunks do): the last run's count becomes 255, or a spare run follows. Without it the copy-list header
+        // is read as weights and the copy count and GIF tag come from the wrong place (garbage over VU memory).
+        if (vertices[chunk.Order[^1]].SingleBone) weights[^1] = 255;
+        else weights.AddRange(new[] { (byte)(vertices[chunk.Order[^1]].Weights[0].Bone * 4), (byte)255, (byte)0xFF, (byte)255 });
 
         Code(0xC000 | (3 * v + 2), weights.Count / 4, 0x6E);
         o.AddRange(weights);
