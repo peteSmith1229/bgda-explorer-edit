@@ -629,4 +629,297 @@ public class ArmorYakTests
         Assert.That(shifted.Take(4).ToArray(), Is.Not.EqualTo(palette.Take(4).ToArray()));
         Assert.That(shifted[3], Is.EqualTo(1));
     }
+
+    [Test]
+    public void EveryModel_WrittenAgain_DrawsTheSameTriangles_InItsBuffer()
+    {
+        var yak = Open();
+        long shipped = 0, written = 0;
+        for (var e = 0; e < yak.EntryCount; e++)
+        {
+            for (var c = 0; c < 4; c++)
+            {
+                var child = yak.GetChild(e, c);
+                var mesh = ArmorMesh.FromModel(new ArmorModel(child.Vif));
+                var r = ArmorModelWriter.Write(mesh, child.Vif);
+                var where = $"entry {e} child {c}";
+                Assert.That(ArmorModel.Problem(r.Vif), Is.Null, where);
+                Assert.That(ArmorMesh.FromModel(new ArmorModel(r.Vif)).TriangleKeys(), Is.EqualTo(mesh.TriangleKeys()), where);
+                Assert.That(r.Triangles, Is.EqualTo(mesh.TriangleKeys().Count), where);
+
+                // the header is the piece's own, box included; one mesh at 0x80, the file in 0x80s
+                Assert.That(r.Vif.Take(0x28), Is.EqualTo(child.Vif.Take(0x28)), where);
+                Assert.That(r.Vif.Skip(0x30).Take(8), Is.EqualTo(child.Vif.Skip(0x30).Take(8)), where);
+                Assert.That(BitConverter.ToInt32(r.Vif, 0x38), Is.EqualTo(r.Triangles), where);
+                Assert.That(r.Vif.Skip(0x3C).Take(4), Is.EqualTo(child.Vif.Skip(0x3C).Take(4)), where);
+                Assert.That(BitConverter.ToInt32(r.Vif, 0x28), Is.EqualTo(0x80), where);
+                Assert.That(BitConverter.ToInt32(r.Vif, 0x2C), Is.LessThanOrEqualTo(r.Vif.Length), where);
+                Assert.That(r.Vif.Length % 0x80, Is.Zero, where);
+                Assert.That(ArmorYakInfo.ReadSize(r.Vif.Length + child.Tex.Length),
+                    Is.LessThanOrEqualTo(ArmorYakInfo.Capacity(ArmorYakInfo.SlotOf(e))), where);
+                shipped += child.Vif.Length;
+                written += r.Vif.Length;
+            }
+        }
+
+        // about as tight as the game's own encoder: 5,560,064 bytes against 5,480,192
+        Assert.That((double)written / shipped, Is.LessThan(1.02));
+    }
+
+    /// <summary>
+    /// A wavy sheet of (nx + 1) × (ny + 1) vertices in front of the figure: two triangles a square, one to four bones a
+    /// vertex by where it is, texture coordinates a quarter texel apart.
+    /// </summary>
+    private static ArmorMesh Sheet(int nx, int ny)
+    {
+        var mesh = new ArmorMesh();
+        (int, int)[] Weights(int i, int j) => ((i + j) % 4) switch
+        {
+            0 => new[] { (i / 3 % 40, 255) },
+            1 => new[] { (i % 64, 200), (j % 64 == i % 64 ? 63 - i % 64 : j % 64, 55) },
+            2 => new[] { (3, 120), (17, 100), (40, 35) },
+            _ => new[] { (5, 90), (6, 70), (7, 60), (8, 35) }
+        };
+        for (var j = 0; j <= ny; j++)
+        {
+            for (var i = 0; i <= nx; i++)
+            {
+                var a = i * 0.21;
+                mesh.Vertices.Add(new ArmorMesh.Vertex(i * 0.37 - nx * 0.18, -8 + Math.Sin(a) * 2, j * 0.41,
+                    Math.Cos(a) * 0.3, -0.95, 0.1, Weights(i, j)));
+            }
+        }
+
+        int V(int i, int j) => j * (nx + 1) + i;
+        ArmorMesh.Corner C(int i, int j) => new(V(i, j), i * 0.25, j * 0.25);
+        for (var j = 0; j < ny; j++)
+        {
+            for (var i = 0; i < nx; i++)
+            {
+                mesh.Triangles.Add(new ArmorMesh.Triangle(C(i, j), C(i + 1, j), C(i + 1, j + 1)));
+                mesh.Triangles.Add(new ArmorMesh.Triangle(C(i, j), C(i + 1, j + 1), C(i, j + 1)));
+            }
+        }
+
+        return mesh;
+    }
+
+    [Test]
+    public void ANewShape_IsWritten_AsItIs_ForClothAndMetal()
+    {
+        var yak = Open();
+        var mesh = Sheet(60, 40);
+        foreach (var (entry, program) in new[] { (0, 66), (19, 68) }) // clothes body, plate body
+        {
+            var template = yak.GetChild(entry, 1).Vif;
+            var r = ArmorModelWriter.Write(mesh, template);
+            var written = new ArmorModel(r.Vif);
+            Assert.That(ArmorModel.Problem(r.Vif), Is.Null);
+            Assert.That(written.Chunks.Select(c => c.Program).Distinct(), Is.EqualTo(new[] { program }));
+            Assert.That(ArmorMesh.FromModel(written).TriangleKeys(), Is.EqualTo(mesh.TriangleKeys()), $"program {program}");
+            Assert.That(r.Triangles, Is.EqualTo(4800));
+            Assert.That(r.Vertices, Is.EqualTo(61 * 41));
+
+            // the box is the sheet's, with the margin the piece had; the flags and alpha are the piece's
+            var box = r.Vif.Skip(0x30).Take(6).Select(b => (int)(sbyte)b).ToArray();
+            Assert.That(box[2], Is.LessThanOrEqualTo(0));
+            Assert.That(box[5], Is.GreaterThanOrEqualTo(17));
+            Assert.That(r.Vif.Skip(0x10).Take(0x18).Skip(4), Is.EqualTo(template.Skip(0x10).Take(0x18).Skip(4)));
+        }
+    }
+
+    [Test]
+    public void Weights_AreAtMostFourAddingTo255_AndABadMeshIsRefused()
+    {
+        Assert.That(ArmorModelWriter.NormalisedWeights(new[] { (2, 100), (1, 100), (3, 50) }),
+            Is.EqualTo(new[] { (1, 102), (2, 102), (3, 51) }));
+        Assert.That(ArmorModelWriter.NormalisedWeights(new[] { (9, 1), (4, 6), (4, 3), (7, 2), (8, 5), (1, 4) }),
+            Is.EqualTo(new[] { (4, 114), (8, 64), (1, 51), (7, 26) })); // the heaviest takes the rounding
+        Assert.That(ArmorModelWriter.NormalisedWeights(new[] { (12, 0), (5, 3) }), Is.EqualTo(new[] { (5, 255) }));
+
+        var template = Open().GetChild(25, 0).Vif;
+        ArmorMesh With(Func<ArmorMesh.Vertex, ArmorMesh.Vertex> change)
+        {
+            var mesh = Sheet(3, 3);
+            mesh.Vertices[5] = change(mesh.Vertices[5]);
+            return mesh;
+        }
+
+        Assert.That(() => ArmorModelWriter.Write(With(v => v with { Weights = Array.Empty<(int, int)>() }), template),
+            Throws.ArgumentException.With.Message.Contains("no bone weights"));
+        Assert.That(() => ArmorModelWriter.Write(With(v => v with { Weights = new[] { (64, 255) } }), template),
+            Throws.ArgumentException.With.Message.Contains("bones are 0 to 63"));
+        Assert.That(() => ArmorModelWriter.Write(With(v => v with { Z = 3000 }), template),
+            Throws.ArgumentException.With.Message.Contains("out of range"));
+        Assert.That(() => ArmorModelWriter.Write(new ArmorMesh(), template),
+            Throws.ArgumentException.With.Message.Contains("no triangles"));
+    }
+
+    /// <summary>
+    /// Reads a model's chunks the way the game's VU1 program does (66 at 801, 68 at 975; the same reading order), and
+    /// says what it gets wrong. Weights: the entry after the current one is read ahead; a run (z = 0xFF) holds for
+    /// count vertices, otherwise two bones (y + w = 255) or a second entry for the third and fourth (z = 0xFF: no
+    /// fourth); the loop runs two passes past the last vertex. After it, the copy count is the last entry read, the
+    /// copies follow, then the GIF tag. A copy riding on entry 2 + i is read before vertex i's slot is written
+    /// (vertex i is written two passes after its position is read). <paramref name="copyTiming"/> counts copies that
+    /// read a slot nothing has written yet (the shipped files have some; they are left out of the problems).
+    /// </summary>
+    private static List<string> GameReadProblems(byte[] vif, out int copyTiming)
+    {
+        var m = new ArmorModel(vif);
+        var d = m.Data;
+        var problems = new List<string>();
+        var expected = m.GetWeights();
+        var first = 0;
+        var timing = 0;
+        for (var n = 0; n < m.Chunks.Count; n++)
+        {
+            var ch = m.Chunks[n];
+            var v = ch.VertexCount;
+            var where = $"chunk {n}";
+            (int X, int Y, int Z, int W) Q(int k)
+            {
+                if (k < ch.WeightCount)
+                {
+                    var o = ch.Weights + 4 * k;
+                    return (d[o], d[o + 1], d[o + 2], d[o + 3]);
+                }
+
+                k -= ch.WeightCount;
+                if (k < ch.ExtraSlotCount)
+                {
+                    var o = ch.ExtraSlots + 8 * k;
+                    return (BitConverter.ToUInt16(d, o), BitConverter.ToUInt16(d, o + 2), BitConverter.ToUInt16(d, o + 4),
+                        BitConverter.ToUInt16(d, o + 6));
+                }
+
+                return (-1, -1, -1, -1); // the GIF tag or beyond: never a weight
+            }
+
+            // the weights, as the program applies them
+            var ptr = 0;
+            var cur = Q(ptr++);
+            var next = 1;
+            var current = Array.Empty<(int, int)>();
+            var applied = new List<(int Bone, int Weight)[]>();
+            for (var j = 0; j < v + 2; j++)
+            {
+                var vi1 = j + 1;
+                if (vi1 == next)
+                {
+                    if (cur.Z == 0xFF)
+                    {
+                        current = new[] { (cur.X / 4, 255) };
+                        next = vi1 + cur.W;
+                        cur = Q(ptr++);
+                    }
+                    else
+                    {
+                        var after = Q(ptr++);
+                        next = vi1 + 1;
+                        if (cur.Y + cur.W == 255)
+                        {
+                            current = new[] { (cur.X / 4, cur.Y), (cur.Z / 4, cur.W) };
+                            cur = after;
+                        }
+                        else
+                        {
+                            current = after.Z == 0xFF
+                                ? new[] { (cur.X / 4, cur.Y), (cur.Z / 4, cur.W), (after.X / 4, after.Y) }
+                                : new[] { (cur.X / 4, cur.Y), (cur.Z / 4, cur.W), (after.X / 4, after.Y), (after.Z / 4, after.W) };
+                            cur = Q(ptr++);
+                        }
+                    }
+                }
+
+                if (j < v) applied.Add(current);
+            }
+
+            if (ptr - 1 != ch.WeightCount)
+            {
+                problems.Add($"{where}: the copy count is read from entry {ptr - 1}, the copy list is at {ch.WeightCount}");
+                first += v;
+                continue;
+            }
+
+            for (var i = 0; i < v; i++)
+            {
+                var a = applied[i].OrderBy(x => x.Item1).ToArray();
+                var b = expected[first + i].OrderBy(x => x.Bone).Select(x => (x.Bone, x.Weight)).ToArray();
+                if (!a.SequenceEqual(b)) problems.Add($"{where}: vertex {i} gets other weights");
+            }
+
+            var count = BitConverter.ToUInt16(d, ch.ExtraSlots);
+            if (1 + count != ch.ExtraSlotCount) problems.Add($"{where}: the GIF tag is read from the wrong place");
+
+            // copies: from slots written before them
+            var regs = ch.Program == 66 ? 3 : 4;
+            var r = ch.Program == 66 ? 0 : 1;
+            var written = new bool[ch.UvCount];
+            int Slot(int address) => ((address & 0x7FFF) - r) / regs;
+            void Copy(int src, int dst)
+            {
+                if ((src & 0x7FFF) == r && (dst & 0x7FFF) == r) return; // slot 0 onto itself: no copy
+                if (!written[Slot(src)]) timing++;
+                written[Slot(dst)] = true;
+            }
+
+            for (var i = 0; i < v; i++)
+            {
+                var o = ch.Slots + 6 * (2 + i);
+                Copy(BitConverter.ToUInt16(d, o + 2), BitConverter.ToUInt16(d, o + 4));
+                written[Slot(BitConverter.ToUInt16(d, o))] = true;
+            }
+
+            for (var k = 0; k < count; k++)
+            {
+                var o = ch.ExtraSlots + 8 + 8 * k;
+                int s1 = BitConverter.ToUInt16(d, o), d1 = BitConverter.ToUInt16(d, o + 2);
+                int s2 = BitConverter.ToUInt16(d, o + 4), d2 = BitConverter.ToUInt16(d, o + 6);
+                var before = (bool[])written.Clone(); // both sources are read before either is written
+                Copy(s1, d1);
+                var w1 = written;
+                written = before;
+                Copy(s2, d2);
+                for (var x = 0; x < written.Length; x++) written[x] |= w1[x];
+            }
+
+            if (written.Contains(false)) problems.Add($"{where}: a slot is never written");
+            var end = 3 * v + 2 + ch.WeightCount + ch.ExtraSlotCount + (ch.Program == 66 ? 1 : 2);
+            if (end > 0x80) problems.Add($"{where}: inputs end at {end}");
+            first += v;
+        }
+
+        copyTiming = timing;
+        return problems;
+    }
+
+    [Test]
+    public void EveryChunk_IsReadRightByTheGamesProgram_ShippedAndWritten()
+    {
+        var yak = Open();
+        int shippedTiming = 0, writtenTiming = 0;
+        for (var e = 0; e < yak.EntryCount; e++)
+        {
+            for (var c = 0; c < 4; c++)
+            {
+                var vif = yak.GetChild(e, c).Vif;
+                Assert.That(GameReadProblems(vif, out var t), Is.Empty, $"shipped entry {e} child {c}");
+                shippedTiming += t;
+                var written = ArmorModelWriter.Write(ArmorMesh.FromModel(new ArmorModel(vif)), vif).Vif;
+                Assert.That(GameReadProblems(written, out t), Is.Empty, $"written entry {e} child {c}");
+                writtenTiming += t;
+            }
+        }
+
+        Assert.That(writtenTiming, Is.Zero);
+        TestContext.WriteLine($"copies reading a slot not yet written: shipped {shippedTiming}, written {writtenTiming}");
+        foreach (var entry in new[] { 0, 19 })
+        {
+            var r = ArmorModelWriter.Write(Sheet(60, 40), yak.GetChild(entry, 1).Vif);
+            Assert.That(GameReadProblems(r.Vif, out var t), Is.Empty);
+            Assert.That(t, Is.Zero);
+            Assert.That(BitConverter.ToInt32(r.Vif, 0x38), Is.EqualTo(4800)); // the triangle count
+        }
+    }
 }
