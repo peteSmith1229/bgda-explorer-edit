@@ -68,7 +68,8 @@ Alliance II files are read with the Dark Alliance formats for now.
   Blender (same vertices, same order), export its model as glTF, on its own or on the character wearing it (her body
   parts as "body: …" objects, all on the game's 64 bones), and import any new model from glTF (made in Blender: new
   objects, weighted to the bones, UVs on the piece's texture; the game's VIF model is written anew and checked
-  against the piece's buffer), recolour it (turn a range of hues, with a preview), reshape it (scale, bulk
+  against the piece's buffer, and the character in the file is checked against the game's, so armour on a rig that
+  was moved, turned or scaled is put back onto her), recolour it (turn a range of hues, with a preview), reshape it (scale, bulk
   out, with a live 3D preview you can turn), choose which of the character's own body parts it hides (face, arms,
   legs…) or make it glow when enchanted. The model view and Reshape's preview draw the piece on its wearer: the
   character's own body and hair (HUMAN.LMP, ELF.LMP or DWARF.LMP next to ARMOR.YAK or in the data folder of the

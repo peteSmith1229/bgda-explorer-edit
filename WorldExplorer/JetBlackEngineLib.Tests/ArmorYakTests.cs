@@ -1125,4 +1125,86 @@ public class ArmorYakTests
             }), texture.Width, texture.Height),
             Throws.TypeOf<InvalidDataException>().With.Message.Contains("no armour"));
     }
+
+    [Test]
+    public void TheCharacterInTheFile_IsComparedWithTheGames_AndArmourOnAMovedRig_IsPutBack()
+    {
+        var yak = Open();
+        var elf = Wearer(1);
+        var body = ArmorMesh.FromModel(new ArmorModel(elf.BodyVif));
+        var character = new[] { body, ArmorMesh.FromModel(new ArmorModel(elf.HairVif)) };
+        var padded = yak.GetChild(27, 1);
+        var texture = new ArmorTexture(padded.Tex);
+        var original = ArmorMesh.FromModel(new ArmorModel(padded.Vif));
+        var glb = ArmorGltf.WritePiece("Padded body", 27, padded.Vif, padded.Tex, 1, elf, true);
+
+        // the rig's transform, as Blender writes an armature object that was moved, turned or scaled (glTF axes)
+        byte[] Rig(double[]? translation = null, double[]? rotation = null, double[]? scale = null)
+        {
+            var (json, bin) = Unpack(glb);
+            var armature = json["nodes"]!.AsArray().First(n => n!["name"]!.GetValue<string>() == "Armature")!.AsObject();
+            if (translation != null) armature["translation"] = new JsonArray(translation.Select(x => (JsonNode)x).ToArray());
+            if (rotation != null) armature["rotation"] = new JsonArray(rotation.Select(x => (JsonNode)x).ToArray());
+            if (scale != null) armature["scale"] = new JsonArray(scale.Select(x => (JsonNode)x).ToArray());
+            return Pack(json, bin);
+        }
+
+        ArmorGltf.Imported Read(byte[] file) => ArmorGltf.Read(file, texture.Width, texture.Height, null, body, character);
+
+        // as exported: lines up, nothing changes
+        var asIs = Read(glb);
+        Assert.That(asIs.Body, Is.Not.Null);
+        Assert.That(asIs.Body!.LinesUp, Is.True);
+        Assert.That(asIs.Body.OnAsItIs, Is.EqualTo(asIs.Body.Points));
+        Assert.That(asIs.Body.Describe(), Does.Contain("lines up"));
+        Assert.That(asIs.Mesh.TriangleKeys(), Is.EqualTo(ArmorGltf.Read(glb, texture.Width, texture.Height).Mesh.TriangleKeys()));
+        Assert.That(asIs.Mesh.TriangleKeys(false), Is.EqualTo(original.TriangleKeys(false)));
+
+        // Pete's first round trip: the armature at (3.31, 1.71, -0.99) in Blender = glTF (3.31, -0.99, -1.71)
+        var moved = Rig(translation: new[] { 3.3095, -0.9916, -1.7091 });
+        Assert.That(ArmorGltf.Read(moved, texture.Width, texture.Height).Mesh.TriangleKeys(false),
+            Is.Not.EqualTo(original.TriangleKeys(false))); // without the character: in the wrong place
+        var back = Read(moved);
+        Assert.That(back.Body!.Moved, Is.True);
+        var (x, y, z) = back.Body.Location;
+        Assert.That(x, Is.EqualTo(3.3095).Within(1e-4));
+        Assert.That(y, Is.EqualTo(1.7091).Within(1e-4));
+        Assert.That(z, Is.EqualTo(-0.9916).Within(1e-4));
+        Assert.That(back.Body.Turn, Is.EqualTo(0.0));
+        Assert.That(back.Body.Scale, Is.EqualTo(1.0));
+        Assert.That(back.Body.Describe(), Does.Contain("moved to (3.31, 1.71, -0.99)"));
+        Assert.That(back.Body.Describe(), Does.Contain("Alt+G"));
+        Assert.That(back.Mesh.TriangleKeys(), Is.EqualTo(asIs.Mesh.TriangleKeys())); // normals untouched too
+
+        // turned 30° about the up axis, scaled 1.1 and moved
+        var half = 15 * Math.PI / 180;
+        var turned = Read(Rig(new[] { -2.0, 0.5, 4.0 }, new[] { 0, Math.Sin(half), 0, Math.Cos(half) }, new[] { 1.1, 1.1, 1.1 }));
+        Assert.That(turned.Body!.Moved, Is.True);
+        Assert.That(turned.Body.Turn, Is.EqualTo(30.0).Within(0.01));
+        Assert.That(turned.Body.Scale, Is.EqualTo(1.1).Within(1e-4));
+        Assert.That(turned.Body.Describe(), Does.Contain("turned 30°"));
+        Assert.That(turned.Body.Describe(), Does.Contain("scaled ×1.1"));
+        Assert.That(turned.Mesh.TriangleKeys(false), Is.EqualTo(original.TriangleKeys(false)));
+        var normalSteps = turned.Mesh.Vertices.Zip(asIs.Mesh.Vertices, (a, b) => new[]
+            { Math.Abs(a.NX - b.NX), Math.Abs(a.NY - b.NY), Math.Abs(a.NZ - b.NZ) }.Max() * 127).Max();
+        Assert.That(normalSteps, Is.LessThan(0.01));
+
+        // lying down (as an export with the wrong up axis gives): a square turn the fit starts from
+        var lying = Read(Rig(rotation: new[] { Math.Sin(Math.PI / 4), 0, 0, Math.Cos(Math.PI / 4) }));
+        Assert.That(lying.Body!.Moved, Is.True);
+        Assert.That(lying.Body.Turn, Is.EqualTo(90.0).Within(0.01));
+        Assert.That(lying.Mesh.TriangleKeys(false), Is.EqualTo(original.TriangleKeys(false)));
+
+        // stretched one way: no turn, scale and move puts it back, so it's reported and the armour left as it is
+        var stretchedFile = Rig(scale: new[] { 1.0, 1.25, 1.0 });
+        var stretched = Read(stretchedFile);
+        Assert.That(stretched.Body!.Unmatched, Is.True);
+        Assert.That(stretched.Body.Describe(), Does.StartWith("Warning"));
+        Assert.That(stretched.Mesh.TriangleKeys(), Is.EqualTo(ArmorGltf.Read(stretchedFile, texture.Width, texture.Height).Mesh.TriangleKeys()));
+
+        // no character to compare with, or no character in the file: no check
+        Assert.That(ArmorGltf.Read(moved, texture.Width, texture.Height, null, body).Body, Is.Null);
+        var pieceOnly = ArmorGltf.WritePiece("Padded body", 27, padded.Vif, padded.Tex, 1, elf, false);
+        Assert.That(Read(pieceOnly).Body, Is.Null);
+    }
 }

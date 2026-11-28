@@ -16,6 +16,8 @@
 // back to Z up. Weights come from the skin's joints by name (any name ending in the bone's number,
 // as Blender keeps them); an object without weights takes them from the nearest vertex of the
 // wearer's body when one is given. Texture coordinates are read against the piece's texture size.
+// The "body: …" objects are compared with the game's character (ArmorBodyCheck): if the whole
+// character was moved, turned or scaled in the file, the armour is put back with it.
 // ═══════════════════════════════════════════════════════════════════════════════
 using System;
 using System.Collections.Generic;
@@ -343,15 +345,24 @@ public static class ArmorGltf
 
         /// <summary>Vertices that had no weights and took the nearest body vertex's.</summary>
         public int WeightsFromWearer { get; set; }
+
+        /// <summary>
+        /// How the file's character ("body: …") lies against the game's, when the character was given and the file has
+        /// it; when it had been moved (turned, scaled) the armour was put back with it.
+        /// </summary>
+        public ArmorBodyCheck? Body { get; set; }
     }
 
     /// <summary>
     /// The armour in a glTF file (.glb, or .gltf whose other files <paramref name="external"/> loads by their relative
     /// path), its texture coordinates read against a texture of <paramref name="textureWidth"/> ×
-    /// <paramref name="textureHeight"/>. Throws <see cref="InvalidDataException"/> with what's wrong.
+    /// <paramref name="textureHeight"/>. Unweighted vertices take the nearest <paramref name="wearer"/> vertex's weights.
+    /// With the <paramref name="character"/> the game draws (body and hair), the file's copy of it is compared with it
+    /// (<see cref="Imported.Body"/>), and armour on a character moved in the file is put back. Throws
+    /// <see cref="InvalidDataException"/> with what's wrong.
     /// </summary>
     public static Imported Read(byte[] file, int textureWidth, int textureHeight, Func<string, byte[]?>? external = null,
-        ArmorMesh? wearer = null)
+        ArmorMesh? wearer = null, IReadOnlyCollection<ArmorMesh>? character = null)
     {
         var (json, glbBin) = Split(file);
         using var doc = JsonDocument.Parse(json);
@@ -464,24 +475,33 @@ public static class ArmorGltf
             sceneNodes = Enumerable.Range(0, nodes.Length);
         }
 
+        // the objects: the character's ("body: …") and the armour
+        var objects = new List<(int Node, string Name, bool Body)>();
         foreach (var ni in sceneNodes)
         {
-            var node = nodes[ni];
-            if (!node.TryGetProperty("mesh", out var mi)) continue;
+            if (!nodes[ni].TryGetProperty("mesh", out var mi)) continue;
             var mesh = meshes[mi.GetInt32()];
             var name = NodeName(ni);
             var meshName = mesh.TryGetProperty("name", out var mn) ? mn.GetString() ?? "" : "";
             if (name.Length == 0) name = meshName;
-            if (name.StartsWith(BodyPrefix.Trim(), StringComparison.OrdinalIgnoreCase) ||
-                meshName.StartsWith(BodyPrefix.Trim(), StringComparison.OrdinalIgnoreCase))
-            {
-                result.Skipped.Add($"{name} (the wearer's)");
-                continue;
-            }
+            var body = name.StartsWith(BodyPrefix.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                       meshName.StartsWith(BodyPrefix.Trim(), StringComparison.OrdinalIgnoreCase);
+            if (body) result.Skipped.Add($"{name} (the wearer's)");
+            objects.Add((ni, name, body));
+        }
 
-            // the skin: each joint's matrix and the game bone it is
-            double[][]? jointMatrices = null;
-            int[]? jointBones = null;
+        // each vertex's matrix (blended from its skin's joints, or the node's own) and its game bones; joints that
+        // aren't game bones are refused for the armour (strict) and only posed for the character
+        (double[] Matrix, List<(int Bone, double Weight)> Bones, double Total)[] Posed(int ni, string name,
+            JsonElement attributes, int count, bool strict)
+        {
+            var node = nodes[ni];
+            var nodeWorld = World(ni);
+            var each = new (double[] Matrix, List<(int Bone, double Weight)> Bones, double Total)[count];
+            var blended = new double[count][];
+            var bones = new List<(int Bone, double Weight)>[count];
+            for (var i = 0; i < count; i++) bones[i] = new List<(int, double)>();
+            var totals = new double[count];
             if (node.TryGetProperty("skin", out var sk))
             {
                 var skin = skins[sk.GetInt32()];
@@ -489,15 +509,75 @@ public static class ArmorGltf
                 var inverse = skin.TryGetProperty("inverseBindMatrices", out var ib)
                     ? Accessor(ib.GetInt32())
                     : joints.Select(_ => Identity()).ToArray();
-                jointMatrices = joints.Select((j, k) => Mul(World(j), inverse[k])).ToArray();
-                jointBones = joints.Select(j =>
+                var jointMatrices = joints.Select((j, k) => Mul(World(j), inverse[k])).ToArray();
+                var jointBones = joints.Select(j =>
                 {
                     var m = Regex.Match(NodeName(j), @"(\d+)\s*$");
                     return m.Success && int.TryParse(m.Groups[1].Value, out var b) && b < BoneCount ? b : -1;
                 }).ToArray();
+                int? Attr(string a) => attributes.TryGetProperty(a, out var x) ? x.GetInt32() : null;
+                for (var set = 0; Attr($"JOINTS_{set}") is { } ja && Attr($"WEIGHTS_{set}") is { } wa; set++)
+                {
+                    var js = Accessor(ja);
+                    var ws = Accessor(wa);
+                    for (var i = 0; i < count; i++)
+                    {
+                        for (var k = 0; k < 4; k++)
+                        {
+                            var w = ws[i][k];
+                            if (w <= 0) continue;
+                            var joint = (int)js[i][k];
+                            var bone = jointBones[joint];
+                            if (bone < 0 && strict)
+                            {
+                                throw new InvalidDataException(
+                                    $"{name} is weighted to \"{NodeName(joints[joint])}\", " +
+                                    "which isn't one of the game's bones (bone 00 to bone 63).");
+                            }
+
+                            if (bone >= 0) bones[i].Add((bone, w));
+                            totals[i] += w;
+                            blended[i] = blended[i] == null ? Scale(jointMatrices[joint], w) : Add(blended[i], Scale(jointMatrices[joint], w));
+                        }
+                    }
+                }
             }
 
-            var nodeWorld = World(ni);
+            for (var i = 0; i < count; i++)
+            {
+                each[i] = (blended[i] != null && totals[i] > 0 ? Scale(blended[i], 1 / totals[i]) : nodeWorld, bones[i], totals[i]);
+            }
+
+            return each;
+        }
+
+        // the character in the file against the game's: where it was moved, turned or scaled to
+        if (character != null && objects.Any(o => o.Body))
+        {
+            var points = new List<(double X, double Y, double Z)>();
+            foreach (var (ni, name, _) in objects.Where(o => o.Body))
+            {
+                foreach (var prim in meshes[nodes[ni].GetProperty("mesh").GetInt32()].GetProperty("primitives").EnumerateArray())
+                {
+                    var attributes = prim.GetProperty("attributes");
+                    if (!attributes.TryGetProperty("POSITION", out var pa)) continue;
+                    var positions = Accessor(pa.GetInt32());
+                    var posed = Posed(ni, name, attributes, positions.Length, false);
+                    for (var i = 0; i < positions.Length; i++)
+                    {
+                        var p = Transform(posed[i].Matrix, positions[i], 1);
+                        points.Add(FromGltf(p[0], p[1], p[2]));
+                    }
+                }
+            }
+
+            result.Body = ArmorBodyCheck.Compare(points, character);
+        }
+
+        var fit = result.Body is { Moved: true } moved ? moved : null;
+        foreach (var (ni, name, _) in objects.Where(o => !o.Body))
+        {
+            var mesh = meshes[nodes[ni].GetProperty("mesh").GetInt32()];
             var read = false;
             foreach (var prim in mesh.GetProperty("primitives").EnumerateArray())
             {
@@ -515,42 +595,12 @@ public static class ArmorGltf
                 var normals = Attr("NORMAL") is { } na ? Accessor(na) : null;
                 var uvs = Attr("TEXCOORD_0") is { } ua ? Accessor(ua) :
                     throw new InvalidDataException($"{name} has no texture coordinates (UV-unwrap it onto the piece's texture).");
-
-                // weights per vertex, by game bone
-                var bones = new List<(int Bone, double Weight)>[count];
-                for (var i = 0; i < count; i++) bones[i] = new List<(int, double)>();
-                var skinMatrix = new double[count][];
-                for (var set = 0; Attr($"JOINTS_{set}") is { } ja && Attr($"WEIGHTS_{set}") is { } wa; set++)
-                {
-                    if (jointMatrices == null) break;
-                    var js = Accessor(ja);
-                    var ws = Accessor(wa);
-                    for (var i = 0; i < count; i++)
-                    {
-                        for (var k = 0; k < 4; k++)
-                        {
-                            var w = ws[i][k];
-                            if (w <= 0) continue;
-                            var joint = (int)js[i][k];
-                            var bone = jointBones![joint];
-                            if (bone < 0)
-                            {
-                                throw new InvalidDataException(
-                                    $"{name} is weighted to \"{NodeName(skins[sk.GetInt32()].GetProperty("joints")[joint].GetInt32())}\", " +
-                                    "which isn't one of the game's bones (bone 00 to bone 63).");
-                            }
-
-                            bones[i].Add((bone, w));
-                            skinMatrix[i] = skinMatrix[i] == null ? Scale(jointMatrices[joint], w) : Add(skinMatrix[i], Scale(jointMatrices[joint], w));
-                        }
-                    }
-                }
+                var posed = Posed(ni, name, attributes, count, true);
 
                 var baseVertex = result.Mesh.Vertices.Count;
                 for (var i = 0; i < count; i++)
                 {
-                    var total = bones[i].Sum(b => b.Weight);
-                    var m = skinMatrix[i] != null && total > 0 ? Scale(skinMatrix[i], 1 / total) : nodeWorld;
+                    var (m, bones, total) = posed[i];
                     var p = Transform(m, positions[i], 1);
                     var (x, y, z) = FromGltf(p[0], p[1], p[2]);
                     double nx = 0, ny = 0, nz = 1;
@@ -560,10 +610,16 @@ public static class ArmorGltf
                         (nx, ny, nz) = FromGltf(n[0], n[1], n[2]);
                     }
 
+                    if (fit != null)
+                    {
+                        (x, y, z) = fit.PutBack(x, y, z);
+                        if (normals != null) (nx, ny, nz) = fit.TurnBack(nx, ny, nz);
+                    }
+
                     (int Bone, int Weight)[] weights;
                     if (total > 0)
                     {
-                        weights = bones[i].GroupBy(b => b.Bone)
+                        weights = bones.GroupBy(b => b.Bone)
                             .Select(g => (g.Key, (int)Math.Round(g.Sum(b => b.Weight) / total * 255000))).ToArray();
                         weights = ArmorModelWriter.NormalisedWeights(weights, baseVertex + i);
                     }
@@ -724,7 +780,7 @@ public static class ArmorGltf
     /// <summary>A normal through <paramref name="m"/>'s inverse transpose, keeping its length when the transform keeps lengths.</summary>
     private static double[] NormalTransform(double[] m, double[] n)
     {
-        // cofactors of the 3×3 part = det × inverse transpose
+        // cofactors of the 3×3 part (row by row) = det × inverse transpose
         double a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10];
         var co = new[]
         {
@@ -736,9 +792,9 @@ public static class ArmorGltf
         if (Math.Abs(det) < 1e-12) return n.Take(3).ToArray();
         var r = new[]
         {
-            (co[0] * n[0] + co[3] * n[1] + co[6] * n[2]) / det,
-            (co[1] * n[0] + co[4] * n[1] + co[7] * n[2]) / det,
-            (co[2] * n[0] + co[5] * n[1] + co[8] * n[2]) / det
+            (co[0] * n[0] + co[1] * n[1] + co[2] * n[2]) / det,
+            (co[3] * n[0] + co[4] * n[1] + co[5] * n[2]) / det,
+            (co[6] * n[0] + co[7] * n[1] + co[8] * n[2]) / det
         };
         var inLen = Math.Sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
         var outLen = Math.Sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);

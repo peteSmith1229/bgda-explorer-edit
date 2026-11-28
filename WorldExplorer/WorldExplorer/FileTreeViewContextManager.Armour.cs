@@ -253,11 +253,14 @@ internal partial class FileTreeViewContextManager
 
         var wearer = node.ChildIndex < 3 ? ArmourScene.Find(node.ChildIndex, ViewModel.World?.DataPath, out _)?.Models : null;
         var body = wearer != null ? ArmorMesh.FromModel(new ArmorModel(wearer.BodyVif)) : null;
+        // what the game draws of the character, to check the file's copy of it against (and put moved armour back)
+        var character = wearer != null ? new[] { body!, ArmorMesh.FromModel(new ArmorModel(wearer.HairVif)) } : null;
         ArmorGltf.Imported imported;
         ArmorModelWriter.Result written;
         try
         {
-            imported = ArmorGltf.Read(File.ReadAllBytes(dialog.FileName), texture.Width, texture.Height, Neighbour, body);
+            imported = ArmorGltf.Read(File.ReadAllBytes(dialog.FileName), texture.Width, texture.Height, Neighbour, body,
+                character);
             written = ArmorModelWriter.Write(imported.Mesh, child.Vif);
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or FormatException or
@@ -285,16 +288,18 @@ internal partial class FileTreeViewContextManager
                       (imported.WeightsFromWearer > 0
                           ? $"\n{imported.WeightsFromWearer:N0} vertices had no bone weights and took the nearest body vertex's."
                           : "") +
+                      (imported.Body != null ? $"\n\n{imported.Body.Describe()}" : "") +
                       $"\n\n{written.Triangles:N0} triangles, {written.Vertices:N0} vertices, {written.Chunks:N0} chunks: " +
                       $"{size:N0} of the {room:N0} bytes the game has for it." +
                       $"\n\nReplace {node.Label} of {entryLabel} with this model? (The texture stays as it is.)";
-        if (MessageBox.Show(_window, summary, "Import Model from glTF", MessageBoxButton.YesNo, MessageBoxImage.Question) !=
-            MessageBoxResult.Yes) return;
+        var icon = imported.Body is { LinesUp: false } ? MessageBoxImage.Warning : MessageBoxImage.Question;
+        if (MessageBox.Show(_window, summary, "Import Model from glTF", MessageBoxButton.YesNo, icon) != MessageBoxResult.Yes) return;
 
         node.YakFile.SetChild(node.EntryIndex, node.ChildIndex, written.Vif, child.Tex);
         EditApplied();
+        var movedBack = imported.Body is { Moved: true } ? " Moved back onto the game's character, as the file's had been moved." : "";
         ViewModel.Notifications.Success($"New model for {node.Label}",
-            $"{written.Triangles:N0} triangles from {string.Join(", ", imported.Objects)}. {PendingYak}");
+            $"{written.Triangles:N0} triangles from {string.Join(", ", imported.Objects)}.{movedBack} {PendingYak}");
         Reselect(node);
     }
 
