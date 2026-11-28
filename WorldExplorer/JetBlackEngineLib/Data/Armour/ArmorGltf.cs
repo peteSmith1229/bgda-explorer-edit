@@ -1,0 +1,747 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// glTF 2.0 for ARMOR.YAK pieces and the characters wearing them, to model armour in Blender (or any
+// tool that reads and writes glTF) and bring it back through ArmorModelWriter.
+//
+// Writing (.glb): one object per part (the piece, and the wearer's body parts named "body: …"),
+// all skinned to one skin of the game's 64 bones ("bone 00" … "bone 63", children of "Armature").
+// The game keeps no skeleton with the models, so each bone sits at the weighted centre of the
+// vertices it moves (BoneCentres, from the wearer's body); the inverse bind matrices undo exactly
+// that, so the bind pose is the model as the game stores it. Y up (game (x, y, z) → (x, z, -y)),
+// game units, texture coordinates in 0..1 of the piece's texture (embedded as PNG), unit normals
+// (ArmorModelWriter turns them back into the game's bytes, 98% exactly), weights as stored (/255).
+// Both sides drawn.
+//
+// Reading (.glb, or .gltf with embedded or neighbouring buffers): every mesh object not named
+// "body: …" becomes part of the piece, posed by its skin (or its node transforms when it has none),
+// back to Z up. Weights come from the skin's joints by name (any name ending in the bone's number,
+// as Blender keeps them); an object without weights takes them from the nearest vertex of the
+// wearer's body when one is given. Texture coordinates are read against the piece's texture size.
+// ═══════════════════════════════════════════════════════════════════════════════
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace JetBlackEngineLib.Data.Armour;
+
+public static class ArmorGltf
+{
+    public const int BoneCount = 64;
+
+    /// <summary>Objects named with this are the wearer's, shown for reference and never read back as armour.</summary>
+    public const string BodyPrefix = "body: ";
+
+    /// <summary>An object to write: geometry, and its texture as RGBA (or none).</summary>
+    public sealed record Part(string Name, ArmorMesh Mesh, byte[]? Rgba, int TextureWidth, int TextureHeight);
+
+    public static string BoneName(int bone) => $"bone {bone:00}";
+
+    /// <summary>Each bone's position: the centre of the vertices it moves, weighted by how much.</summary>
+    public static Dictionary<int, (double X, double Y, double Z)> BoneCentres(IEnumerable<ArmorMesh> meshes)
+    {
+        var sum = new Dictionary<int, (double X, double Y, double Z, double W)>();
+        foreach (var mesh in meshes)
+        {
+            foreach (var v in mesh.Vertices)
+            {
+                foreach (var (bone, weight) in v.Weights)
+                {
+                    var s = sum.GetValueOrDefault(bone);
+                    sum[bone] = (s.X + v.X * weight, s.Y + v.Y * weight, s.Z + v.Z * weight, s.W + weight);
+                }
+            }
+        }
+
+        return sum.Where(s => s.Value.W > 0).ToDictionary(s => s.Key, s => (s.Value.X / s.Value.W, s.Value.Y / s.Value.W, s.Value.Z / s.Value.W));
+    }
+
+    /// <summary>
+    /// A .glb of entry <paramref name="entry"/>'s piece (object "armour: <paramref name="name"/>") and, with
+    /// <paramref name="withWearer"/>, the character wearing it as the game shows them together: one "body: …" object per
+    /// body part the piece doesn't hide (named as <see cref="ArmorYakInfo.BodyParts"/>) and "body: hair" unless it's a
+    /// helmet, with their textures. The bones sit on the character's body (on the piece when there's no wearer, as for
+    /// class 3).
+    /// </summary>
+    public static byte[] WritePiece(string name, int entry, byte[] vif, byte[] tex, int child, ArmorWearer? wearer,
+        bool withWearer)
+    {
+        var texture = new ArmorTexture(tex);
+        var piece = ArmorMesh.FromModel(new ArmorModel(vif));
+        var parts = new List<Part> { new($"armour: {name}", piece, texture.ToRgba(), texture.Width, texture.Height) };
+        ArmorMesh? body = null;
+        if (wearer != null)
+        {
+            var bodyModel = new ArmorModel(wearer.BodyVif);
+            body = ArmorMesh.FromModel(bodyModel);
+            if (withWearer)
+            {
+                var bodyTexture = new ArmorTexture(wearer.BodyTex);
+                var rgba = bodyTexture.ToRgba();
+                var names = ArmorYakInfo.BodyParts(child);
+                var hair = ArmorWearer.HairShownWith(entry);
+                foreach (var m in wearer.VisibleMeshes(new ArmorModel(vif).HiddenBodyParts, hair))
+                {
+                    parts.Add(new Part($"{BodyPrefix}{(m < names.Count ? names[m] : $"mesh {m}")}", ArmorMesh.FromModel(bodyModel, m),
+                        rgba, bodyTexture.Width, bodyTexture.Height));
+                }
+
+                if (hair)
+                {
+                    var hairTexture = new ArmorTexture(wearer.HairTex);
+                    parts.Add(new Part($"{BodyPrefix}hair", ArmorMesh.FromModel(new ArmorModel(wearer.HairVif)),
+                        hairTexture.ToRgba(), hairTexture.Width, hairTexture.Height));
+                }
+            }
+        }
+
+        var note = $"ARMOR.YAK {name}, {ArmorYakInfo.Characters[child]}: model the armour as you like (new objects are " +
+                   "read back too), weight it to the game's bones, keep its UVs on this texture. Objects named " +
+                   $"\"{BodyPrefix}…\" are the character, for reference: they aren't read back.";
+        return Write(parts, BoneCentres(new[] { body ?? piece }), note);
+    }
+
+    private static (double X, double Y, double Z) ToGltf(double x, double y, double z) => (x, z, -y);
+    private static (double X, double Y, double Z) FromGltf(double x, double y, double z) => (x, -z, y);
+
+    // ───────────────────────────── writing ─────────────────────────────
+
+    /// <summary>A .glb file with <paramref name="parts"/> skinned to the game's bones at <paramref name="bones"/>.</summary>
+    public static byte[] Write(IReadOnlyList<Part> parts, IReadOnlyDictionary<int, (double X, double Y, double Z)> bones,
+        string? note = null)
+    {
+        var bin = new List<byte>();
+        var bufferViews = new JsonArray();
+        var accessors = new JsonArray();
+        var meshes = new JsonArray();
+        var nodes = new JsonArray();
+        var materials = new JsonArray();
+        var textures = new JsonArray();
+        var images = new JsonArray();
+
+        int View(byte[] data, int? target)
+        {
+            while (bin.Count % 4 != 0) bin.Add(0);
+            var view = new JsonObject { ["buffer"] = 0, ["byteOffset"] = bin.Count, ["byteLength"] = data.Length };
+            if (target is { } t) view["target"] = t;
+            bin.AddRange(data);
+            bufferViews.Add(view);
+            return bufferViews.Count - 1;
+        }
+
+        int Accessor(byte[] data, int? target, int componentType, int count, string type, double[]? min = null,
+            double[]? max = null)
+        {
+            var a = new JsonObject
+            {
+                ["bufferView"] = View(data, target), ["componentType"] = componentType, ["count"] = count, ["type"] = type
+            };
+            if (min != null) a["min"] = new JsonArray(min.Select(x => (JsonNode)x).ToArray());
+            if (max != null) a["max"] = new JsonArray(max.Select(x => (JsonNode)x).ToArray());
+            accessors.Add(a);
+            return accessors.Count - 1;
+        }
+
+        static byte[] Floats(IEnumerable<double> values) => values.SelectMany(v => BitConverter.GetBytes((float)v)).ToArray();
+
+        // the skeleton: "Armature" with the 64 bones under it
+        nodes.Add(new JsonObject
+        {
+            ["name"] = "Armature",
+            ["children"] = new JsonArray(Enumerable.Range(1, BoneCount).Select(i => (JsonNode)i).ToArray())
+        });
+        var centres = new (double X, double Y, double Z)[BoneCount];
+        for (var b = 0; b < BoneCount; b++)
+        {
+            centres[b] = bones.TryGetValue(b, out var c) ? ToGltf(c.X, c.Y, c.Z) : (0, 0, 0);
+            nodes.Add(new JsonObject
+            {
+                ["name"] = BoneName(b),
+                ["translation"] = new JsonArray(centres[b].X, centres[b].Y, centres[b].Z)
+            });
+        }
+
+        var inverseBind = new List<double>();
+        foreach (var c in centres)
+        {
+            inverseBind.AddRange(new double[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -c.X, -c.Y, -c.Z, 1 });
+        }
+
+        var skin = new JsonObject
+        {
+            ["name"] = "game bones",
+            ["inverseBindMatrices"] = Accessor(Floats(inverseBind), null, 5126, BoneCount, "MAT4"),
+            ["joints"] = new JsonArray(Enumerable.Range(1, BoneCount).Select(i => (JsonNode)i).ToArray()),
+            ["skeleton"] = 0
+        };
+
+        var sceneNodes = new JsonArray(0);
+        var materialOf = new Dictionary<byte[], int>(ReferenceEqualityComparer.Instance);
+        foreach (var part in parts)
+        {
+            if (part.Mesh.Triangles.Count == 0) continue;
+            var materialName = part.Name.StartsWith(BodyPrefix, StringComparison.Ordinal) ? "body" : part.Name;
+
+            // one glTF vertex per corner (vertex with its texture coordinates)
+            var index = new Dictionary<(int, double, double), int>();
+            var order = new List<(int Vertex, double U, double V)>();
+            var indices = new List<byte>();
+            foreach (var t in part.Mesh.Triangles)
+            {
+                if (t.A.Vertex == t.B.Vertex || t.B.Vertex == t.C.Vertex || t.A.Vertex == t.C.Vertex) continue; // draws nothing
+                foreach (var c in new[] { t.A, t.B, t.C })
+                {
+                    var key = (c.Vertex, c.U, c.V);
+                    if (!index.TryGetValue(key, out var i))
+                    {
+                        i = order.Count;
+                        index[key] = i;
+                        order.Add(key);
+                    }
+
+                    indices.AddRange(BitConverter.GetBytes((uint)i));
+                }
+            }
+
+            var positions = new List<double>();
+            var normals = new List<double>();
+            var uvs = new List<double>();
+            var joints = new List<byte>();
+            var weights = new List<double>();
+            foreach (var (vi, u, v) in order)
+            {
+                var x = part.Mesh.Vertices[vi];
+                var p = ToGltf(x.X, x.Y, x.Z);
+                positions.AddRange(new[] { p.X, p.Y, p.Z });
+                var n = ToGltf(x.NX, x.NY, x.NZ);
+                var len = Math.Sqrt(n.X * n.X + n.Y * n.Y + n.Z * n.Z);
+                if (len == 0) (n, len) = ((0, 1, 0), 1);
+                normals.AddRange(new[] { n.X / len, n.Y / len, n.Z / len }); // glTF wants unit normals
+                uvs.Add(part.TextureWidth > 0 ? u / part.TextureWidth : u);
+                uvs.Add(part.TextureHeight > 0 ? v / part.TextureHeight : v);
+                var w = x.Weights.Take(4).ToList();
+                for (var k = 0; k < 4; k++)
+                {
+                    joints.Add((byte)(k < w.Count ? w[k].Bone : 0));
+                    weights.Add(k < w.Count ? w[k].Weight / 255.0 : 0);
+                }
+            }
+
+            var count = order.Count;
+            var min = Enumerable.Range(0, 3).Select(a => Enumerable.Range(0, count).Min(i => (double)(float)positions[3 * i + a])).ToArray();
+            var max = Enumerable.Range(0, 3).Select(a => Enumerable.Range(0, count).Max(i => (double)(float)positions[3 * i + a])).ToArray();
+            var attributes = new JsonObject
+            {
+                ["POSITION"] = Accessor(Floats(positions), 34962, 5126, count, "VEC3", min, max),
+                ["NORMAL"] = Accessor(Floats(normals), 34962, 5126, count, "VEC3"),
+                ["TEXCOORD_0"] = Accessor(Floats(uvs), 34962, 5126, count, "VEC2"),
+                ["JOINTS_0"] = Accessor(joints.ToArray(), 34962, 5121, count, "VEC4"),
+                ["WEIGHTS_0"] = Accessor(Floats(weights), 34962, 5126, count, "VEC4")
+            };
+            var primitive = new JsonObject
+            {
+                ["attributes"] = attributes,
+                ["indices"] = Accessor(indices.ToArray(), 34963, 5125, indices.Count / 4, "SCALAR"),
+                ["mode"] = 4
+            };
+
+            if (part.Rgba != null && materialOf.TryGetValue(part.Rgba, out var shared))
+            {
+                primitive["material"] = shared; // the same texture as an earlier part (the body's parts)
+            }
+            else if (part.Rgba != null && part.TextureWidth > 0 && part.TextureHeight > 0)
+            {
+                images.Add(new JsonObject
+                {
+                    ["name"] = materialName,
+                    ["mimeType"] = "image/png",
+                    ["bufferView"] = View(ArmorPng.Encode(part.Rgba, part.TextureWidth, part.TextureHeight), null)
+                });
+                textures.Add(new JsonObject { ["sampler"] = 0, ["source"] = images.Count - 1 });
+                var alphas = Enumerable.Range(0, part.TextureWidth * part.TextureHeight).Select(i => part.Rgba[4 * i + 3]).ToList();
+                var alphaMode = alphas.All(a => a >= 250) ? "OPAQUE" : alphas.All(a => a >= 250 || a <= 5) ? "MASK" : "BLEND";
+                var material = new JsonObject
+                {
+                    ["name"] = materialName,
+                    ["pbrMetallicRoughness"] = new JsonObject
+                    {
+                        ["baseColorTexture"] = new JsonObject { ["index"] = textures.Count - 1 },
+                        ["metallicFactor"] = 0.0,
+                        ["roughnessFactor"] = 1.0
+                    },
+                    ["doubleSided"] = true,
+                    ["alphaMode"] = alphaMode
+                };
+                materials.Add(material);
+                primitive["material"] = materials.Count - 1;
+                materialOf[part.Rgba] = materials.Count - 1;
+            }
+
+            meshes.Add(new JsonObject { ["name"] = part.Name, ["primitives"] = new JsonArray(primitive) });
+            nodes.Add(new JsonObject { ["name"] = part.Name, ["mesh"] = meshes.Count - 1, ["skin"] = 0 });
+            sceneNodes.Add(nodes.Count - 1);
+        }
+
+        var asset = new JsonObject { ["version"] = "2.0", ["generator"] = "WorldExplorer (ARMOR.YAK)" };
+        if (note != null) asset["extras"] = new JsonObject { ["note"] = note };
+        while (bin.Count % 4 != 0) bin.Add(0);
+        var root = new JsonObject
+        {
+            ["asset"] = asset,
+            ["scene"] = 0,
+            ["scenes"] = new JsonArray(new JsonObject { ["nodes"] = sceneNodes }),
+            ["nodes"] = nodes,
+            ["meshes"] = meshes,
+            ["skins"] = new JsonArray(skin),
+            ["accessors"] = accessors,
+            ["bufferViews"] = bufferViews,
+            ["buffers"] = new JsonArray(new JsonObject { ["byteLength"] = bin.Count })
+        };
+        if (images.Count > 0)
+        {
+            root["materials"] = materials;
+            root["textures"] = textures;
+            root["images"] = images;
+            root["samplers"] = new JsonArray(new JsonObject
+            {
+                ["magFilter"] = 9728, ["minFilter"] = 9728, ["wrapS"] = 10497, ["wrapT"] = 10497
+            });
+        }
+
+        var json = Encoding.UTF8.GetBytes(root.ToJsonString());
+        var jsonLength = (json.Length + 3) & ~3;
+        using var glb = new MemoryStream();
+        void U32(uint v) => glb.Write(BitConverter.GetBytes(v));
+        U32(0x46546C67); // glTF
+        U32(2);
+        U32((uint)(12 + 8 + jsonLength + 8 + bin.Count));
+        U32((uint)jsonLength);
+        U32(0x4E4F534A); // JSON
+        glb.Write(json);
+        for (var i = json.Length; i < jsonLength; i++) glb.WriteByte(0x20);
+        U32((uint)bin.Count);
+        U32(0x004E4942); // BIN
+        glb.Write(bin.ToArray());
+        return glb.ToArray();
+    }
+
+    // ───────────────────────────── reading ─────────────────────────────
+
+    /// <summary>What a glTF file gave.</summary>
+    public sealed class Imported
+    {
+        public ArmorMesh Mesh { get; } = new();
+
+        /// <summary>The objects read into the piece.</summary>
+        public List<string> Objects { get; } = new();
+
+        /// <summary>Objects left out (the wearer's, and anything that isn't triangles), with why.</summary>
+        public List<string> Skipped { get; } = new();
+
+        /// <summary>Vertices that had no weights and took the nearest body vertex's.</summary>
+        public int WeightsFromWearer { get; set; }
+    }
+
+    /// <summary>
+    /// The armour in a glTF file (.glb, or .gltf whose other files <paramref name="external"/> loads by their relative
+    /// path), its texture coordinates read against a texture of <paramref name="textureWidth"/> ×
+    /// <paramref name="textureHeight"/>. Throws <see cref="InvalidDataException"/> with what's wrong.
+    /// </summary>
+    public static Imported Read(byte[] file, int textureWidth, int textureHeight, Func<string, byte[]?>? external = null,
+        ArmorMesh? wearer = null)
+    {
+        var (json, glbBin) = Split(file);
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        JsonElement[] Array(string name) =>
+            root.TryGetProperty(name, out var a) && a.ValueKind == JsonValueKind.Array ? a.EnumerateArray().ToArray() : System.Array.Empty<JsonElement>();
+
+        var buffers = Array("buffers").Select((b, i) =>
+        {
+            if (!b.TryGetProperty("uri", out var uri)) return glbBin ?? throw new InvalidDataException($"Buffer {i} has no data.");
+            var s = uri.GetString() ?? "";
+            if (s.StartsWith("data:", StringComparison.Ordinal))
+            {
+                var comma = s.IndexOf(',');
+                return Convert.FromBase64String(s[(comma + 1)..]);
+            }
+
+            return external?.Invoke(Uri.UnescapeDataString(s)) ??
+                   throw new InvalidDataException($"The file's data is in \"{s}\", which isn't next to it.");
+        }).ToArray();
+        var bufferViews = Array("bufferViews");
+        var accessors = Array("accessors");
+        var nodes = Array("nodes");
+        var meshes = Array("meshes");
+        var skins = Array("skins");
+
+        double[][] Accessor(int accessor)
+        {
+            var a = accessors[accessor];
+            if (a.TryGetProperty("sparse", out _)) throw new InvalidDataException("Sparse accessors aren't supported.");
+            var count = a.GetProperty("count").GetInt32();
+            var width = a.GetProperty("type").GetString() switch
+            {
+                "SCALAR" => 1, "VEC2" => 2, "VEC3" => 3, "VEC4" => 4, "MAT4" => 16,
+                var t => throw new InvalidDataException($"Accessor type {t} isn't supported.")
+            };
+            var type = a.GetProperty("componentType").GetInt32();
+            var normalized = a.TryGetProperty("normalized", out var nz) && nz.GetBoolean();
+            var size = type switch { 5120 or 5121 => 1, 5122 or 5123 => 2, 5125 or 5126 => 4, _ => throw new InvalidDataException($"Component type {type} isn't supported.") };
+            var result = new double[count][];
+            if (!a.TryGetProperty("bufferView", out var bv))
+            {
+                for (var i = 0; i < count; i++) result[i] = new double[width];
+                return result;
+            }
+
+            var view = bufferViews[bv.GetInt32()];
+            var data = buffers[view.GetProperty("buffer").GetInt32()];
+            var start = (view.TryGetProperty("byteOffset", out var vo) ? vo.GetInt32() : 0) +
+                        (a.TryGetProperty("byteOffset", out var ao) ? ao.GetInt32() : 0);
+            var stride = view.TryGetProperty("byteStride", out var st) ? st.GetInt32() : size * width;
+            for (var i = 0; i < count; i++)
+            {
+                var e = new double[width];
+                for (var k = 0; k < width; k++)
+                {
+                    var o = start + i * stride + k * size;
+                    e[k] = type switch
+                    {
+                        5120 => normalized ? Math.Max((sbyte)data[o] / 127.0, -1) : (sbyte)data[o],
+                        5121 => normalized ? data[o] / 255.0 : data[o],
+                        5122 => normalized ? Math.Max(BitConverter.ToInt16(data, o) / 32767.0, -1) : BitConverter.ToInt16(data, o),
+                        5123 => normalized ? BitConverter.ToUInt16(data, o) / 65535.0 : BitConverter.ToUInt16(data, o),
+                        5125 => BitConverter.ToUInt32(data, o),
+                        _ => BitConverter.ToSingle(data, o)
+                    };
+                }
+
+                result[i] = e;
+            }
+
+            return result;
+        }
+
+        // world transforms, from the scene's roots
+        var world = new double[nodes.Length][];
+        var parent = new int[nodes.Length];
+        System.Array.Fill(parent, -1);
+        for (var i = 0; i < nodes.Length; i++)
+        {
+            if (!nodes[i].TryGetProperty("children", out var ch)) continue;
+            foreach (var c in ch.EnumerateArray()) parent[c.GetInt32()] = i;
+        }
+
+        double[] World(int i)
+        {
+            if (world[i] != null) return world[i];
+            var local = Local(nodes[i]);
+            return world[i] = parent[i] < 0 ? local : Mul(World(parent[i]), local);
+        }
+
+        string NodeName(int i) => nodes[i].TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+        var result = new Imported();
+        IEnumerable<int> sceneNodes;
+        if (root.TryGetProperty("scenes", out var scenes) && scenes.GetArrayLength() > 0)
+        {
+            var scene = root.TryGetProperty("scene", out var si) ? si.GetInt32() : 0;
+            var all = new List<int>();
+            void Walk(int n)
+            {
+                all.Add(n);
+                if (nodes[n].TryGetProperty("children", out var ch)) foreach (var c in ch.EnumerateArray()) Walk(c.GetInt32());
+            }
+
+            if (scenes[scene].TryGetProperty("nodes", out var sn)) foreach (var n in sn.EnumerateArray()) Walk(n.GetInt32());
+            sceneNodes = all;
+        }
+        else
+        {
+            sceneNodes = Enumerable.Range(0, nodes.Length);
+        }
+
+        foreach (var ni in sceneNodes)
+        {
+            var node = nodes[ni];
+            if (!node.TryGetProperty("mesh", out var mi)) continue;
+            var mesh = meshes[mi.GetInt32()];
+            var name = NodeName(ni);
+            var meshName = mesh.TryGetProperty("name", out var mn) ? mn.GetString() ?? "" : "";
+            if (name.Length == 0) name = meshName;
+            if (name.StartsWith(BodyPrefix.Trim(), StringComparison.OrdinalIgnoreCase) ||
+                meshName.StartsWith(BodyPrefix.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                result.Skipped.Add($"{name} (the wearer's)");
+                continue;
+            }
+
+            // the skin: each joint's matrix and the game bone it is
+            double[][]? jointMatrices = null;
+            int[]? jointBones = null;
+            if (node.TryGetProperty("skin", out var sk))
+            {
+                var skin = skins[sk.GetInt32()];
+                var joints = skin.GetProperty("joints").EnumerateArray().Select(j => j.GetInt32()).ToArray();
+                var inverse = skin.TryGetProperty("inverseBindMatrices", out var ib)
+                    ? Accessor(ib.GetInt32())
+                    : joints.Select(_ => Identity()).ToArray();
+                jointMatrices = joints.Select((j, k) => Mul(World(j), inverse[k])).ToArray();
+                jointBones = joints.Select(j =>
+                {
+                    var m = Regex.Match(NodeName(j), @"(\d+)\s*$");
+                    return m.Success && int.TryParse(m.Groups[1].Value, out var b) && b < BoneCount ? b : -1;
+                }).ToArray();
+            }
+
+            var nodeWorld = World(ni);
+            var read = false;
+            foreach (var prim in mesh.GetProperty("primitives").EnumerateArray())
+            {
+                var mode = prim.TryGetProperty("mode", out var md) ? md.GetInt32() : 4;
+                if (mode is not (4 or 5 or 6))
+                {
+                    result.Skipped.Add($"{name} (points or lines, not triangles)");
+                    continue;
+                }
+
+                var attributes = prim.GetProperty("attributes");
+                int? Attr(string a) => attributes.TryGetProperty(a, out var x) ? x.GetInt32() : null;
+                var positions = Accessor(Attr("POSITION") ?? throw new InvalidDataException($"{name} has no positions."));
+                var count = positions.Length;
+                var normals = Attr("NORMAL") is { } na ? Accessor(na) : null;
+                var uvs = Attr("TEXCOORD_0") is { } ua ? Accessor(ua) :
+                    throw new InvalidDataException($"{name} has no texture coordinates (UV-unwrap it onto the piece's texture).");
+
+                // weights per vertex, by game bone
+                var bones = new List<(int Bone, double Weight)>[count];
+                for (var i = 0; i < count; i++) bones[i] = new List<(int, double)>();
+                var skinMatrix = new double[count][];
+                for (var set = 0; Attr($"JOINTS_{set}") is { } ja && Attr($"WEIGHTS_{set}") is { } wa; set++)
+                {
+                    if (jointMatrices == null) break;
+                    var js = Accessor(ja);
+                    var ws = Accessor(wa);
+                    for (var i = 0; i < count; i++)
+                    {
+                        for (var k = 0; k < 4; k++)
+                        {
+                            var w = ws[i][k];
+                            if (w <= 0) continue;
+                            var joint = (int)js[i][k];
+                            var bone = jointBones![joint];
+                            if (bone < 0)
+                            {
+                                throw new InvalidDataException(
+                                    $"{name} is weighted to \"{NodeName(skins[sk.GetInt32()].GetProperty("joints")[joint].GetInt32())}\", " +
+                                    "which isn't one of the game's bones (bone 00 to bone 63).");
+                            }
+
+                            bones[i].Add((bone, w));
+                            skinMatrix[i] = skinMatrix[i] == null ? Scale(jointMatrices[joint], w) : Add(skinMatrix[i], Scale(jointMatrices[joint], w));
+                        }
+                    }
+                }
+
+                var baseVertex = result.Mesh.Vertices.Count;
+                for (var i = 0; i < count; i++)
+                {
+                    var total = bones[i].Sum(b => b.Weight);
+                    var m = skinMatrix[i] != null && total > 0 ? Scale(skinMatrix[i], 1 / total) : nodeWorld;
+                    var p = Transform(m, positions[i], 1);
+                    var (x, y, z) = FromGltf(p[0], p[1], p[2]);
+                    double nx = 0, ny = 0, nz = 1;
+                    if (normals != null)
+                    {
+                        var n = NormalTransform(m, normals[i]);
+                        (nx, ny, nz) = FromGltf(n[0], n[1], n[2]);
+                    }
+
+                    (int Bone, int Weight)[] weights;
+                    if (total > 0)
+                    {
+                        weights = bones[i].GroupBy(b => b.Bone)
+                            .Select(g => (g.Key, (int)Math.Round(g.Sum(b => b.Weight) / total * 255000))).ToArray();
+                        weights = ArmorModelWriter.NormalisedWeights(weights, baseVertex + i);
+                    }
+                    else if (wearer is { Vertices.Count: > 0 })
+                    {
+                        weights = wearer.Vertices.MinBy(v => (v.X - x) * (v.X - x) + (v.Y - y) * (v.Y - y) + (v.Z - z) * (v.Z - z))!.Weights;
+                        result.WeightsFromWearer++;
+                    }
+                    else
+                    {
+                        throw new InvalidDataException($"{name} has vertices that no bone moves (weight them to the game's bones).");
+                    }
+
+                    result.Mesh.Vertices.Add(new ArmorMesh.Vertex(x, y, z, nx, ny, nz, weights));
+                }
+
+                // triangles
+                var index = prim.TryGetProperty("indices", out var ix)
+                    ? Accessor(ix.GetInt32()).Select(e => (int)e[0]).ToArray()
+                    : Enumerable.Range(0, count).ToArray();
+                var triangles = new List<(int, int, int)>();
+                if (mode == 4)
+                {
+                    for (var t = 0; t + 2 < index.Length; t += 3) triangles.Add((index[t], index[t + 1], index[t + 2]));
+                }
+                else if (mode == 5)
+                {
+                    for (var t = 0; t + 2 < index.Length; t++)
+                    {
+                        triangles.Add(t % 2 == 0 ? (index[t], index[t + 1], index[t + 2]) : (index[t + 1], index[t], index[t + 2]));
+                    }
+                }
+                else
+                {
+                    for (var t = 1; t + 1 < index.Length; t++) triangles.Add((index[0], index[t], index[t + 1]));
+                }
+
+                ArmorMesh.Corner C(int i) => new(baseVertex + i, uvs[i][0] * textureWidth, uvs[i][1] * textureHeight);
+                foreach (var (a, b, c) in triangles) result.Mesh.Triangles.Add(new ArmorMesh.Triangle(C(a), C(b), C(c)));
+                if (normals == null) SmoothNormals(result.Mesh, baseVertex);
+                read = true;
+            }
+
+            if (read) result.Objects.Add(name);
+        }
+
+        if (result.Mesh.Triangles.Count == 0)
+        {
+            throw new InvalidDataException(result.Skipped.Count > 0
+                ? "The file has no armour: every object in it is the wearer's (named \"body: …\")."
+                : "The file has no triangles.");
+        }
+
+        return result;
+    }
+
+    /// <summary>The JSON and, for a .glb, its binary chunk.</summary>
+    private static (byte[] Json, byte[]? Bin) Split(byte[] file)
+    {
+        if (file.Length >= 12 && BitConverter.ToUInt32(file, 0) == 0x46546C67)
+        {
+            byte[]? json = null, bin = null;
+            var o = 12;
+            while (o + 8 <= file.Length)
+            {
+                var length = (int)BitConverter.ToUInt32(file, o);
+                var type = BitConverter.ToUInt32(file, o + 4);
+                if (o + 8 + length > file.Length) throw new InvalidDataException("The .glb file is cut short.");
+                var chunk = file.AsSpan(o + 8, length).ToArray();
+                if (type == 0x4E4F534A) json = chunk;
+                else if (type == 0x004E4942) bin = chunk;
+                o += 8 + length;
+            }
+
+            return (json ?? throw new InvalidDataException("The .glb file has no JSON."), bin);
+        }
+
+        var start = 0;
+        while (start < file.Length && file[start] != '{') start++;
+        if (start == file.Length) throw new InvalidDataException("This isn't a glTF file.");
+        return (file, null);
+    }
+
+    /// <summary>Normals from the faces around each vertex from <paramref name="from"/> on, for objects without any.</summary>
+    private static void SmoothNormals(ArmorMesh mesh, int from)
+    {
+        var sum = new (double X, double Y, double Z)[mesh.Vertices.Count - from];
+        foreach (var t in mesh.Triangles)
+        {
+            if (t.A.Vertex < from) continue;
+            var a = mesh.Vertices[t.A.Vertex];
+            var b = mesh.Vertices[t.B.Vertex];
+            var c = mesh.Vertices[t.C.Vertex];
+            double ux = b.X - a.X, uy = b.Y - a.Y, uz = b.Z - a.Z, vx = c.X - a.X, vy = c.Y - a.Y, vz = c.Z - a.Z;
+            var n = (uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx);
+            foreach (var i in new[] { t.A.Vertex, t.B.Vertex, t.C.Vertex })
+            {
+                var s = sum[i - from];
+                sum[i - from] = (s.X + n.Item1, s.Y + n.Item2, s.Z + n.Item3);
+            }
+        }
+
+        for (var i = 0; i < sum.Length; i++)
+        {
+            var (x, y, z) = sum[i];
+            var len = Math.Sqrt(x * x + y * y + z * z);
+            if (len == 0) continue;
+            mesh.Vertices[from + i] = mesh.Vertices[from + i] with { NX = x / len, NY = y / len, NZ = z / len };
+        }
+    }
+
+    // ───────────────────────────── matrices (column-major, as glTF) ─────────────────────────────
+
+    private static double[] Identity() => new double[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+
+    private static double[] Local(JsonElement node)
+    {
+        if (node.TryGetProperty("matrix", out var m)) return m.EnumerateArray().Select(x => x.GetDouble()).ToArray();
+        double[] V(string name, double[] fallback) =>
+            node.TryGetProperty(name, out var v) ? v.EnumerateArray().Select(x => x.GetDouble()).ToArray() : fallback;
+        var t = V("translation", new double[] { 0, 0, 0 });
+        var r = V("rotation", new double[] { 0, 0, 0, 1 });
+        var s = V("scale", new double[] { 1, 1, 1 });
+        double x = r[0], y = r[1], z = r[2], w = r[3];
+        return new[]
+        {
+            (1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0,
+            2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0,
+            2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0,
+            t[0], t[1], t[2], 1
+        };
+    }
+
+    private static double[] Mul(double[] a, double[] b)
+    {
+        var r = new double[16];
+        for (var col = 0; col < 4; col++)
+        for (var row = 0; row < 4; row++)
+        {
+            double sum = 0;
+            for (var k = 0; k < 4; k++) sum += a[k * 4 + row] * b[col * 4 + k];
+            r[col * 4 + row] = sum;
+        }
+
+        return r;
+    }
+
+    private static double[] Scale(double[] m, double s) => m.Select(x => x * s).ToArray();
+    private static double[] Add(double[] a, double[] b) => a.Select((x, i) => x + b[i]).ToArray();
+
+    private static double[] Transform(double[] m, double[] v, double w) => new[]
+    {
+        m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12] * w,
+        m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13] * w,
+        m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14] * w
+    };
+
+    /// <summary>A normal through <paramref name="m"/>'s inverse transpose, keeping its length when the transform keeps lengths.</summary>
+    private static double[] NormalTransform(double[] m, double[] n)
+    {
+        // cofactors of the 3×3 part = det × inverse transpose
+        double a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10];
+        var co = new[]
+        {
+            e * i - f * h, -(d * i - f * g), d * h - e * g,
+            -(b * i - c * h), a * i - c * g, -(a * h - b * g),
+            b * f - c * e, -(a * f - c * d), a * e - b * d
+        };
+        var det = a * co[0] + b * co[1] + c * co[2];
+        if (Math.Abs(det) < 1e-12) return n.Take(3).ToArray();
+        var r = new[]
+        {
+            (co[0] * n[0] + co[3] * n[1] + co[6] * n[2]) / det,
+            (co[1] * n[0] + co[4] * n[1] + co[7] * n[2]) / det,
+            (co[2] * n[0] + co[5] * n[1] + co[8] * n[2]) / det
+        };
+        var inLen = Math.Sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        var outLen = Math.Sqrt(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+        return outLen == 0 ? r : r.Select(x => x / outLen * inLen).ToArray();
+    }
+}

@@ -162,10 +162,15 @@ public static class ArmorModelWriter
 
     private static Quantized Quantize(ArmorMesh.Vertex v, int index)
     {
-        // normals already about unit length (as the game stores them, within its 1/127 steps) are kept as they are
+        // The game stores a normal as the unit normal × 128 (rounded, 127 at most): 98% of the 205,835 shipped normals
+        // are exactly that (11% for × 127). A normal read back from a model (whole bytes / 127) is kept byte for byte;
+        // any other, and any exactly unit length (an axis from glTF: (0, -1, 0) is -128 in the game's way), is scaled the
+        // game's way (a unit normal from glTF gets the game's own bytes 98% of the time, one step off otherwise).
         var len = Math.Sqrt(v.NX * v.NX + v.NY * v.NY + v.NZ * v.NZ);
-        if (len == 0 || double.IsNaN(len) || Math.Abs(len - 1) < 0.05) len = 1;
-        sbyte N(double x) => (sbyte)Math.Clamp(Math.Round(x / len * 127.0), -128, 127);
+        static bool Whole(double x) => Math.Abs(x * 127 - Math.Round(x * 127)) < 1e-6;
+        var fromModel = Whole(v.NX) && Whole(v.NY) && Whole(v.NZ) && Math.Abs(len - 1) > 1e-9;
+        if (len == 0 || double.IsNaN(len)) len = 1;
+        sbyte N(double x) => (sbyte)Math.Clamp(Math.Round(fromModel ? x * 127.0 : x / len * 128.0), -128, 127);
         return new Quantized(ToShort(v.X * 16, "A position"), ToShort(v.Y * 16, "A position"), ToShort(v.Z * 16, "A position"),
             N(v.NX), N(v.NY), N(v.NZ), NormalisedWeights(v.Weights, index));
     }
