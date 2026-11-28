@@ -762,7 +762,8 @@ public class ArmorYakTests
     /// fourth); the loop runs two passes past the last vertex. After it, the copy count is the last entry read, the
     /// copies follow, then the GIF tag. A copy riding on entry 2 + i is read before vertex i's slot is written
     /// (vertex i is written two passes after its position is read). <paramref name="copyTiming"/> counts copies that
-    /// read a slot nothing has written yet (the shipped files have some; they are left out of the problems).
+    /// read a slot nothing has written yet (the shipped files have some; they are left out of the problems). Program 68
+    /// stores an entry's copy after its vertex in the same pass, so a copy may never land on the entry's own slot.
     /// </summary>
     private static List<string> GameReadProblems(byte[] vif, out int copyTiming)
     {
@@ -859,7 +860,7 @@ public class ArmorYakTests
             int Slot(int address) => ((address & 0x7FFF) - r) / regs;
             void Copy(int src, int dst)
             {
-                if ((src & 0x7FFF) == r && (dst & 0x7FFF) == r) return; // slot 0 onto itself: no copy
+                if ((src & 0x7FFF) == (dst & 0x7FFF)) return; // a slot onto itself (slot 0, or slot 1 for slot 0's vertex): no copy
                 if (!written[Slot(src)]) timing++;
                 written[Slot(dst)] = true;
             }
@@ -867,6 +868,13 @@ public class ArmorYakTests
             for (var i = 0; i < v; i++)
             {
                 var o = ch.Slots + 6 * (2 + i);
+                // program 68 stores an entry's copy after its vertex: a copy onto the entry's own slot overwrites it
+                // with what was there before (the shipped files never do it)
+                if ((BitConverter.ToUInt16(d, o + 4) & 0x7FFF) == (BitConverter.ToUInt16(d, o) & 0x7FFF))
+                {
+                    problems.Add($"{where}: vertex {i}'s copy lands on its own slot");
+                }
+
                 Copy(BitConverter.ToUInt16(d, o + 2), BitConverter.ToUInt16(d, o + 4));
                 written[Slot(BitConverter.ToUInt16(d, o))] = true;
             }

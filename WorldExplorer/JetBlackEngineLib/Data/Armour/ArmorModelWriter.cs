@@ -28,7 +28,8 @@
 // source, the copy's destination | ADC). A slot showing a vertex again is a copy of the slot
 // it went to, made by a later vertex's entry (from a slot written at least one entry before,
 // as the game's files always do) or by the copy list after it ((count, 0, 0, 0), then two
-// copies per entry). A copy that isn't needed is slot 0 onto itself, as shipped.
+// copies per entry). A copy that isn't needed is slot 0 onto itself (slot 1 for slot 0's own
+// vertex: program 68 stores an entry's copy after its vertex), as shipped.
 //
 // Weights, one entry or more per vertex in order: a run (bone × 4, 255, 0xFF, count ≤ 255)
 // for consecutive vertices on one bone; two bones (b1 × 4, w1, b2 × 4, w2) adding to 255;
@@ -748,8 +749,12 @@ public static class ArmorModelWriter
             }
             else
             {
-                Short(self);
-                Short(self);
+                // no copy: a slot onto itself, never the entry's own slot. Program 68 stores the copy after the
+                // vertex in the same pass, so a copy onto the vertex's own slot puts back what was there before
+                // (stale data from an earlier chunk). The game's files use slot 1 for slot 0's vertex.
+                var pad = Address(chunk.DirectSlot[i] == 0 ? 1 : 0);
+                Short(pad);
+                Short(pad);
             }
         }
 
