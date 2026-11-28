@@ -246,8 +246,11 @@ Alliance II files are read with the Dark Alliance formats for now.
   X −219 and player 3's 219, their gold −266 and 266) put player 2 in the middle and player 3 on the right, and
   0, 0, 100 everywhere gives the game's places back. Size (25 to 300 %) scales a part towards its player's place
   (player 1 the left edge, player 2 the centre, player 3 the right edge; the skill bars from the bottom, the rest
-  from the top). With the box ticked, player 3's potion, ammo and status icons, which the game draws off screen,
-  sit under his panel. Clearing the box, or turning three players off, puts the game's own code back.
+  from the top). Mirrored turns a player's skill bar round (its text on the left of the boxes and the row running
+  left, as the game draws player 2's); by default none is, so all three skill bars are an L with the text on the
+  right. With the box ticked, player 3's potion, ammo and status icons, which the game draws off screen, sit under
+  his panel. Clearing the box, or turning three players off, puts the game's own code back. A file saved with the
+  first version of the HUD layout opens with its layout and is brought up to date when saved.
 - **Pick colours** by clicking a colour box: a glow style's halo or core on the Glow tab, or a player's automap
   marker on the Three Players tab. Drag in the square and the hue bar, type red, green and blue or a `#RRGGBB`
   value, or click a ready-made colour; OK puts the colour in the red, green and blue boxes.
