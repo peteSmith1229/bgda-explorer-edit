@@ -629,4 +629,127 @@ public class ArmorYakTests
         Assert.That(shifted.Take(4).ToArray(), Is.Not.EqualTo(palette.Take(4).ToArray()));
         Assert.That(shifted[3], Is.EqualTo(1));
     }
+
+    [Test]
+    public void EveryModel_WrittenAgain_DrawsTheSameTriangles_InItsBuffer()
+    {
+        var yak = Open();
+        long shipped = 0, written = 0;
+        for (var e = 0; e < yak.EntryCount; e++)
+        {
+            for (var c = 0; c < 4; c++)
+            {
+                var child = yak.GetChild(e, c);
+                var mesh = ArmorMesh.FromModel(new ArmorModel(child.Vif));
+                var r = ArmorModelWriter.Write(mesh, child.Vif);
+                var where = $"entry {e} child {c}";
+                Assert.That(ArmorModel.Problem(r.Vif), Is.Null, where);
+                Assert.That(ArmorMesh.FromModel(new ArmorModel(r.Vif)).TriangleKeys(), Is.EqualTo(mesh.TriangleKeys()), where);
+                Assert.That(r.Triangles, Is.EqualTo(mesh.TriangleKeys().Count), where);
+
+                // the header is the piece's own, box included; one mesh at 0x80, the file in 0x80s
+                Assert.That(r.Vif.Take(0x28), Is.EqualTo(child.Vif.Take(0x28)), where);
+                Assert.That(r.Vif.Skip(0x30).Take(0x10), Is.EqualTo(child.Vif.Skip(0x30).Take(0x10)), where);
+                Assert.That(BitConverter.ToInt32(r.Vif, 0x28), Is.EqualTo(0x80), where);
+                Assert.That(BitConverter.ToInt32(r.Vif, 0x2C), Is.LessThanOrEqualTo(r.Vif.Length), where);
+                Assert.That(r.Vif.Length % 0x80, Is.Zero, where);
+                Assert.That(ArmorYakInfo.ReadSize(r.Vif.Length + child.Tex.Length),
+                    Is.LessThanOrEqualTo(ArmorYakInfo.Capacity(ArmorYakInfo.SlotOf(e))), where);
+                shipped += child.Vif.Length;
+                written += r.Vif.Length;
+            }
+        }
+
+        // about as tight as the game's own encoder: 5,560,064 bytes against 5,480,192
+        Assert.That((double)written / shipped, Is.LessThan(1.02));
+    }
+
+    /// <summary>
+    /// A wavy sheet of (nx + 1) × (ny + 1) vertices in front of the figure: two triangles a square, one to four bones a
+    /// vertex by where it is, texture coordinates a quarter texel apart.
+    /// </summary>
+    private static ArmorMesh Sheet(int nx, int ny)
+    {
+        var mesh = new ArmorMesh();
+        (int, int)[] Weights(int i, int j) => ((i + j) % 4) switch
+        {
+            0 => new[] { (i / 3 % 40, 255) },
+            1 => new[] { (i % 64, 200), (j % 64 == i % 64 ? 63 - i % 64 : j % 64, 55) },
+            2 => new[] { (3, 120), (17, 100), (40, 35) },
+            _ => new[] { (5, 90), (6, 70), (7, 60), (8, 35) }
+        };
+        for (var j = 0; j <= ny; j++)
+        {
+            for (var i = 0; i <= nx; i++)
+            {
+                var a = i * 0.21;
+                mesh.Vertices.Add(new ArmorMesh.Vertex(i * 0.37 - nx * 0.18, -8 + Math.Sin(a) * 2, j * 0.41,
+                    Math.Cos(a) * 0.3, -0.95, 0.1, Weights(i, j)));
+            }
+        }
+
+        int V(int i, int j) => j * (nx + 1) + i;
+        ArmorMesh.Corner C(int i, int j) => new(V(i, j), i * 0.25, j * 0.25);
+        for (var j = 0; j < ny; j++)
+        {
+            for (var i = 0; i < nx; i++)
+            {
+                mesh.Triangles.Add(new ArmorMesh.Triangle(C(i, j), C(i + 1, j), C(i + 1, j + 1)));
+                mesh.Triangles.Add(new ArmorMesh.Triangle(C(i, j), C(i + 1, j + 1), C(i, j + 1)));
+            }
+        }
+
+        return mesh;
+    }
+
+    [Test]
+    public void ANewShape_IsWritten_AsItIs_ForClothAndMetal()
+    {
+        var yak = Open();
+        var mesh = Sheet(60, 40);
+        foreach (var (entry, program) in new[] { (0, 66), (19, 68) }) // clothes body, plate body
+        {
+            var template = yak.GetChild(entry, 1).Vif;
+            var r = ArmorModelWriter.Write(mesh, template);
+            var written = new ArmorModel(r.Vif);
+            Assert.That(ArmorModel.Problem(r.Vif), Is.Null);
+            Assert.That(written.Chunks.Select(c => c.Program).Distinct(), Is.EqualTo(new[] { program }));
+            Assert.That(ArmorMesh.FromModel(written).TriangleKeys(), Is.EqualTo(mesh.TriangleKeys()), $"program {program}");
+            Assert.That(r.Triangles, Is.EqualTo(4800));
+            Assert.That(r.Vertices, Is.EqualTo(61 * 41));
+
+            // the box is the sheet's, with the margin the piece had; the flags and alpha are the piece's
+            var box = r.Vif.Skip(0x30).Take(6).Select(b => (int)(sbyte)b).ToArray();
+            Assert.That(box[2], Is.LessThanOrEqualTo(0));
+            Assert.That(box[5], Is.GreaterThanOrEqualTo(17));
+            Assert.That(r.Vif.Skip(0x10).Take(0x18).Skip(4), Is.EqualTo(template.Skip(0x10).Take(0x18).Skip(4)));
+        }
+    }
+
+    [Test]
+    public void Weights_AreAtMostFourAddingTo255_AndABadMeshIsRefused()
+    {
+        Assert.That(ArmorModelWriter.NormalisedWeights(new[] { (2, 100), (1, 100), (3, 50) }),
+            Is.EqualTo(new[] { (1, 102), (2, 102), (3, 51) }));
+        Assert.That(ArmorModelWriter.NormalisedWeights(new[] { (9, 1), (4, 6), (4, 3), (7, 2), (8, 5), (1, 4) }),
+            Is.EqualTo(new[] { (4, 114), (8, 64), (1, 51), (7, 26) })); // the heaviest takes the rounding
+        Assert.That(ArmorModelWriter.NormalisedWeights(new[] { (12, 0), (5, 3) }), Is.EqualTo(new[] { (5, 255) }));
+
+        var template = Open().GetChild(25, 0).Vif;
+        ArmorMesh With(Func<ArmorMesh.Vertex, ArmorMesh.Vertex> change)
+        {
+            var mesh = Sheet(3, 3);
+            mesh.Vertices[5] = change(mesh.Vertices[5]);
+            return mesh;
+        }
+
+        Assert.That(() => ArmorModelWriter.Write(With(v => v with { Weights = Array.Empty<(int, int)>() }), template),
+            Throws.ArgumentException.With.Message.Contains("no bone weights"));
+        Assert.That(() => ArmorModelWriter.Write(With(v => v with { Weights = new[] { (64, 255) } }), template),
+            Throws.ArgumentException.With.Message.Contains("bones are 0 to 63"));
+        Assert.That(() => ArmorModelWriter.Write(With(v => v with { Z = 3000 }), template),
+            Throws.ArgumentException.With.Message.Contains("out of range"));
+        Assert.That(() => ArmorModelWriter.Write(new ArmorMesh(), template),
+            Throws.ArgumentException.With.Message.Contains("no triangles"));
+    }
 }
