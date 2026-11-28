@@ -31,8 +31,43 @@ public sealed class ArmorMesh
     /// The geometry of an existing model: one vertex per distinct (position, normal, weights) — the copies of a point the
     /// chunks repeat become one — and every triangle it draws, with its corners' texture coordinates.
     /// </summary>
-    public static ArmorMesh FromModel(ArmorModel model)
+    public static ArmorMesh FromModel(ArmorModel model) => FromModel(model, null);
+
+    /// <summary>
+    /// <see cref="FromModel(ArmorModel)"/> for one mesh of a model with several (a character's own model: one mesh per body
+    /// part, <see cref="ArmorYakInfo.BodyParts"/>), or all of them when <paramref name="onlyMesh"/> is null.
+    /// </summary>
+    public static ArmorMesh FromModel(ArmorModel model, int? onlyMesh)
     {
+        if (onlyMesh is { } only)
+        {
+            var whole = FromModel(model, null);
+            var keep = new HashSet<int>(Enumerable.Range(0, model.Chunks.Count).Where(c => model.MeshOf(c) == only));
+            var part = new ArmorMesh();
+            var renumber = new Dictionary<int, int>();
+            Corner Map(Corner c)
+            {
+                if (!renumber.TryGetValue(c.Vertex, out var v))
+                {
+                    v = part.Vertices.Count;
+                    renumber[c.Vertex] = v;
+                    part.Vertices.Add(whole.Vertices[c.Vertex]);
+                }
+
+                return c with { Vertex = v };
+            }
+
+            var chunks = model.GetTriangles().Select(t => t.Chunk).ToList();
+            for (var i = 0; i < whole.Triangles.Count; i++)
+            {
+                if (!keep.Contains(chunks[i])) continue;
+                var t = whole.Triangles[i];
+                part.Triangles.Add(new Triangle(Map(t.A), Map(t.B), Map(t.C)));
+            }
+
+            return part;
+        }
+
         var mesh = new ArmorMesh();
         var p = model.GetPositions();
         var n = model.GetNormals();
@@ -69,15 +104,19 @@ public sealed class ArmorMesh
     /// where it starts): positions in 1/16 units, normals in 1/127, weights and texture coordinates in 1/16 texel.
     /// Two meshes that draw the same thing give the same sorted list.
     /// </summary>
-    public List<string> TriangleKeys()
+    public List<string> TriangleKeys() => TriangleKeys(true);
+
+    /// <summary><see cref="TriangleKeys()"/>, with or without the normals.</summary>
+    public List<string> TriangleKeys(bool withNormals)
     {
+        static double R(double x) => Math.Round(x) + 0.0; // -0 is 0
         string Key(Corner c)
         {
             var v = Vertices[c.Vertex];
-            return $"{Math.Round(v.X * 16)},{Math.Round(v.Y * 16)},{Math.Round(v.Z * 16)}/" +
-                   $"{Math.Round(v.NX * 127)},{Math.Round(v.NY * 127)},{Math.Round(v.NZ * 127)}/" +
+            return $"{R(v.X * 16)},{R(v.Y * 16)},{R(v.Z * 16)}/" +
+                   (withNormals ? $"{R(v.NX * 127)},{R(v.NY * 127)},{R(v.NZ * 127)}/" : "") +
                    string.Join(";", v.Weights.OrderBy(x => x.Bone).Select(x => $"{x.Bone}:{x.Weight}")) +
-                   $"/{Math.Round(c.U * 16)},{Math.Round(c.V * 16)}";
+                   $"/{R(c.U * 16)},{R(c.V * 16)}";
         }
 
         var keys = new List<string>();

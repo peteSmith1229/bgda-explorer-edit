@@ -74,6 +74,21 @@ public sealed class ArmorModel
     /// <summary><see cref="Glows"/> for a model's bytes without parsing them.</summary>
     public static bool GlowsIn(byte[] vif) => vif.Length >= 0x12 && (BitConverter.ToUInt16(vif, 0x10) & GlowFlag) != 0;
 
+    /// <summary>The number of meshes (+0x12): 1 for every armour piece; the characters' own models have 10 to 12.</summary>
+    public int MeshCount => Data[0x12];
+
+    /// <summary>The mesh (0 to <see cref="MeshCount"/> - 1) chunk <paramref name="chunk"/> belongs to, by the offsets at +0x28.</summary>
+    public int MeshOf(int chunk)
+    {
+        var at = Chunks[chunk].Positions;
+        for (var m = MeshCount - 1; m > 0; m--)
+        {
+            if (at >= BitConverter.ToInt32(Data, 0x28 + 4 * m)) return m;
+        }
+
+        return 0;
+    }
+
     /// <summary>The VU program of the first chunk: 66 (cloth, leather) or 68 (the metal sets).</summary>
     public int Program => Chunks.Count > 0 ? Chunks[0].Program : 0;
 

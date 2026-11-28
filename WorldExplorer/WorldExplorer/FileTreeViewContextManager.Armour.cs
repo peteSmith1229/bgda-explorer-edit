@@ -1,9 +1,9 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // The explorer's Armour actions for ARMOR.YAK (Dark Alliance): export and import a
-// child's texture (PNG) and shape (OBJ), recolour, reshape, choose the body parts it
-// hides, switch the enchant glow on or off, copy an entry as a new look, and put
-// children back as they were. Every edit is pending until the YAK is saved (File ›
-// Save, or the YAK's own menu).
+// child's texture (PNG), shape (OBJ) and model (glTF: any new shape, through
+// ArmorModelWriter), recolour, reshape, choose the body parts it hides, switch the
+// enchant glow on or off, copy an entry as a new look, and put children back as they
+// were. Every edit is pending until the YAK is saved (File › Save, or the YAK's own menu).
 // ═══════════════════════════════════════════════════════════════════════════════
 using JetBlackEngineLib;
 using JetBlackEngineLib.Data.Armour;
@@ -13,6 +13,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Windows;
 using WorldExplorer.TreeView;
 
 namespace WorldExplorer;
@@ -64,6 +65,14 @@ internal partial class FileTreeViewContextManager
         AddSeparator();
         Add("Export Shape as OBJ…", "Icon.Export", () => ExportArmourObj(node));
         Add("Import Shape from OBJ…", "Icon.Import", () => ImportArmourObj(node));
+        AddSeparator();
+        Add("Export Model as glTF…", "Icon.Export", () => ExportArmourGltf(node, false));
+        if (node.ChildIndex < 3)
+        {
+            Add("Export Model with the Character as glTF…", "Icon.Export", () => ExportArmourGltf(node, true));
+        }
+
+        Add("Import Model from glTF…", "Icon.Import", () => ImportArmourGltf(node));
         AddSeparator();
         Add("Recolour…", "Icon.Theme", () => Recolour(yak, node.EntryIndex, node.ChildIndex));
         Add("Reshape…", "Icon.View.Model", () => Reshape(yak, node.EntryIndex, node.ChildIndex));
@@ -130,6 +139,32 @@ internal partial class FileTreeViewContextManager
             $"{path} (with its texture and material)\nMove vertices, but keep their number and order; then Import Shape from OBJ.");
     }
 
+    public void ExportArmourGltf(YakChildTreeViewItem node, bool withCharacter)
+    {
+        var path = PromptSavePath(FileStem(node.EntryIndex, node.ChildIndex) + ".glb", "glTF Binary|*.glb");
+        if (path == null) return;
+        var child = node.Value;
+        string? problem = null;
+        var wearer = node.ChildIndex < 3 ? ArmourScene.Find(node.ChildIndex, ViewModel.World?.DataPath, out problem)?.Models : null;
+        try
+        {
+            File.WriteAllBytes(path, ArmorGltf.WritePiece(ArmorYakInfo.EntryName(node.EntryIndex), node.EntryIndex, child.Vif,
+                child.Tex, node.ChildIndex, wearer, withCharacter));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            ViewModel.Notifications.Warning("Couldn't export the model", ex.Message);
+            return;
+        }
+
+        var missing = withCharacter && wearer == null ? $" The character isn't in it: {problem}." : "";
+        ViewModel.Notifications.Success("Model exported",
+            $"{path}\nOpen it in Blender (File › Import › glTF 2.0). Shape the armour or make new objects; weight them " +
+            "to the game's bones (bone 00 … bone 63) and keep their UVs on the piece's texture. Objects named " +
+            $"“{ArmorGltf.BodyPrefix}…” are the character, for reference: they aren't read back. Export as glTF (.glb), " +
+            $"then use Import Model from glTF.{missing}");
+    }
+
     // ───────────────────────────── import ─────────────────────────────
 
     public void ImportArmourPng(YakChildTreeViewItem node)
@@ -194,6 +229,72 @@ internal partial class FileTreeViewContextManager
         EditApplied();
         ViewModel.Notifications.Success($"New shape for {node.Label}",
             $"{moved:N0} vertices moved; their normals were worked out again. {PendingYak}");
+        Reselect(node);
+    }
+
+    public void ImportArmourGltf(YakChildTreeViewItem node)
+    {
+        var child = node.Value;
+        var entryLabel = YakTreeViewModel.EntryLabel(node.YakFile, node.EntryIndex);
+        var dialog = new OpenFileDialog
+        {
+            Title = $"Choose the glTF model for {node.Label} ({entryLabel})",
+            Filter = "glTF Model|*.glb;*.gltf|All Files|*.*"
+        };
+        if (dialog.ShowDialog(_window) != true) return;
+
+        var texture = new ArmorTexture(child.Tex);
+        var folder = Path.GetDirectoryName(dialog.FileName) ?? "";
+        byte[]? Neighbour(string relative)
+        {
+            var p = Path.GetFullPath(Path.Combine(folder, relative));
+            return File.Exists(p) ? File.ReadAllBytes(p) : null;
+        }
+
+        var wearer = node.ChildIndex < 3 ? ArmourScene.Find(node.ChildIndex, ViewModel.World?.DataPath, out _)?.Models : null;
+        var body = wearer != null ? ArmorMesh.FromModel(new ArmorModel(wearer.BodyVif)) : null;
+        ArmorGltf.Imported imported;
+        ArmorModelWriter.Result written;
+        try
+        {
+            imported = ArmorGltf.Read(File.ReadAllBytes(dialog.FileName), texture.Width, texture.Height, Neighbour, body);
+            written = ArmorModelWriter.Write(imported.Mesh, child.Vif);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or FormatException or
+                                       System.Text.Json.JsonException or IOException or KeyNotFoundException or
+                                       InvalidOperationException or IndexOutOfRangeException)
+        {
+            ViewModel.Notifications.Warning("Couldn't import the model", ex.Message);
+            return;
+        }
+
+        var slot = ArmorYakInfo.SlotOf(node.EntryIndex);
+        var size = ArmorYakInfo.ReadSize(written.Vif.Length + child.Tex.Length);
+        var room = ArmorYakInfo.Capacity(slot);
+        if (size > room)
+        {
+            ViewModel.Notifications.Warning("Too big for the game",
+                $"The model needs {size:N0} bytes with its texture; the game's {slot.ToString().ToLowerInvariant()} " +
+                $"buffer holds {room:N0}. Use fewer triangles or vertices ({written.Triangles:N0} triangles, " +
+                $"{written.Vertices:N0} vertices now).");
+            return;
+        }
+
+        var summary = $"Read from the file: {string.Join(", ", imported.Objects)}." +
+                      (imported.Skipped.Count > 0 ? $"\nLeft out: {string.Join(", ", imported.Skipped)}." : "") +
+                      (imported.WeightsFromWearer > 0
+                          ? $"\n{imported.WeightsFromWearer:N0} vertices had no bone weights and took the nearest body vertex's."
+                          : "") +
+                      $"\n\n{written.Triangles:N0} triangles, {written.Vertices:N0} vertices, {written.Chunks:N0} chunks: " +
+                      $"{size:N0} of the {room:N0} bytes the game has for it." +
+                      $"\n\nReplace {node.Label} of {entryLabel} with this model? (The texture stays as it is.)";
+        if (MessageBox.Show(_window, summary, "Import Model from glTF", MessageBoxButton.YesNo, MessageBoxImage.Question) !=
+            MessageBoxResult.Yes) return;
+
+        node.YakFile.SetChild(node.EntryIndex, node.ChildIndex, written.Vif, child.Tex);
+        EditApplied();
+        ViewModel.Notifications.Success($"New model for {node.Label}",
+            $"{written.Triangles:N0} triangles from {string.Join(", ", imported.Objects)}. {PendingYak}");
         Reselect(node);
     }
 

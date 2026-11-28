@@ -6,6 +6,8 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json.Nodes;
 
 namespace JetBlackEngineLib.Tests;
 
@@ -716,7 +718,19 @@ public class ArmorYakTests
             var written = new ArmorModel(r.Vif);
             Assert.That(ArmorModel.Problem(r.Vif), Is.Null);
             Assert.That(written.Chunks.Select(c => c.Program).Distinct(), Is.EqualTo(new[] { program }));
-            Assert.That(ArmorMesh.FromModel(written).TriangleKeys(), Is.EqualTo(mesh.TriangleKeys()), $"program {program}");
+            Assert.That(ArmorMesh.FromModel(written).TriangleKeys(false), Is.EqualTo(mesh.TriangleKeys(false)), $"program {program}");
+
+            // the sheet's normals aren't unit length: they're stored the game's way (unit × 128), pointing the same way
+            var back = ArmorMesh.FromModel(written);
+            foreach (var v in back.Vertices)
+            {
+                var o = mesh.Vertices.First(x => Math.Round(x.X * 16) == Math.Round(v.X * 16) && Math.Round(x.Y * 16) == Math.Round(v.Y * 16) &&
+                                                 Math.Round(x.Z * 16) == Math.Round(v.Z * 16));
+                var cos = (o.NX * v.NX + o.NY * v.NY + o.NZ * v.NZ) /
+                          Math.Sqrt((o.NX * o.NX + o.NY * o.NY + o.NZ * o.NZ) * (v.NX * v.NX + v.NY * v.NY + v.NZ * v.NZ));
+                Assert.That(cos, Is.GreaterThan(Math.Cos(Math.PI / 180))); // within a degree
+                Assert.That(Math.Sqrt(v.NX * v.NX + v.NY * v.NY + v.NZ * v.NZ) * 127, Is.InRange(126.5, 129.5));
+            }
             Assert.That(r.Triangles, Is.EqualTo(4800));
             Assert.That(r.Vertices, Is.EqualTo(61 * 41));
 
@@ -929,5 +943,186 @@ public class ArmorYakTests
             Assert.That(t, Is.Zero);
             Assert.That(BitConverter.ToInt32(r.Vif, 0x38), Is.EqualTo(4800)); // the triangle count
         }
+    }
+
+    // ───────────────────────────── glTF ─────────────────────────────
+
+    /// <summary>A .glb's JSON and binary chunk, to change a file the way another tool would write it.</summary>
+    private static (JsonObject Json, byte[] Bin) Unpack(byte[] glb)
+    {
+        var jsonLength = BitConverter.ToInt32(glb, 12);
+        var json = JsonNode.Parse(Encoding.UTF8.GetString(glb, 20, jsonLength))!.AsObject();
+        var binLength = BitConverter.ToInt32(glb, 20 + jsonLength);
+        return (json, glb.AsSpan(28 + jsonLength, binLength).ToArray());
+    }
+
+    private static byte[] Pack(JsonObject json, byte[] bin)
+    {
+        var text = Encoding.UTF8.GetBytes(json.ToJsonString());
+        var padded = (text.Length + 3) & ~3;
+        var glb = new List<byte>();
+        void U32(int v) => glb.AddRange(BitConverter.GetBytes(v));
+        U32(0x46546C67);
+        U32(2);
+        U32(12 + 8 + padded + 8 + bin.Length);
+        U32(padded);
+        U32(0x4E4F534A);
+        glb.AddRange(text);
+        glb.AddRange(Enumerable.Repeat((byte)0x20, padded - text.Length));
+        U32(bin.Length);
+        U32(0x004E4942);
+        glb.AddRange(bin);
+        return glb.ToArray();
+    }
+
+    [Test]
+    public void EveryModel_ComesBackThroughGltf_AndTheWriter()
+    {
+        var yak = Open();
+        long normals = 0, exact = 0;
+        for (var e = 0; e < yak.EntryCount; e++)
+        {
+            for (var c = 0; c < 4; c++)
+            {
+                var child = yak.GetChild(e, c);
+                var texture = new ArmorTexture(child.Tex);
+                var mesh = ArmorMesh.FromModel(new ArmorModel(child.Vif));
+                var glb = ArmorGltf.Write(new[] { new ArmorGltf.Part("armour", mesh, texture.ToRgba(), texture.Width, texture.Height) },
+                    ArmorGltf.BoneCentres(new[] { mesh }));
+                var read = ArmorGltf.Read(glb, texture.Width, texture.Height);
+                var where = $"entry {e} child {c}";
+                Assert.That(read.Objects, Is.EqualTo(new[] { "armour" }), where);
+                Assert.That(read.Mesh.TriangleKeys(false), Is.EqualTo(mesh.TriangleKeys(false)), where);
+
+                // through the writer: the same triangles; normals (unit in glTF) back to the game's bytes or one step off
+                var written = ArmorMesh.FromModel(new ArmorModel(ArmorModelWriter.Write(read.Mesh, child.Vif).Vif));
+                Assert.That(written.TriangleKeys(false), Is.EqualTo(mesh.TriangleKeys(false)), where);
+                var original = mesh.Vertices.ToLookup(v => (Math.Round(v.X * 16), Math.Round(v.Y * 16), Math.Round(v.Z * 16)));
+                foreach (var v in written.Vertices)
+                {
+                    var step = original[(Math.Round(v.X * 16), Math.Round(v.Y * 16), Math.Round(v.Z * 16))].Min(o => new[]
+                    {
+                        Math.Abs(Math.Round(o.NX * 127) - Math.Round(v.NX * 127)), Math.Abs(Math.Round(o.NY * 127) - Math.Round(v.NY * 127)),
+                        Math.Abs(Math.Round(o.NZ * 127) - Math.Round(v.NZ * 127))
+                    }.Max());
+                    Assert.That(step, Is.LessThanOrEqualTo(1), where);
+                    normals++;
+                    if (step == 0) exact++;
+                }
+            }
+        }
+
+        Assert.That((double)exact / normals, Is.GreaterThan(0.97)); // 97.9%
+    }
+
+    [Test]
+    public void TheCharactersFile_ShowsWhatTheGameShows_AndOnlyTheArmourIsReadBack()
+    {
+        var yak = Open();
+        var elf = Wearer(1);
+        var padded = yak.GetChild(27, 1);
+        var texture = new ArmorTexture(padded.Tex);
+        var glb = ArmorGltf.WritePiece("Padded body", 27, padded.Vif, padded.Tex, 1, elf, true);
+        var (json, _) = Unpack(glb);
+        var names = json["nodes"]!.AsArray().Select(n => n!["name"]!.GetValue<string>()).ToList();
+
+        // the padded body hides her chest and hips; her ponytail hides her scalp
+        Assert.That(names, Does.Contain("armour: Padded body"));
+        Assert.That(names, Does.Contain("body: face"));
+        Assert.That(names, Does.Contain("body: hair"));
+        Assert.That(names, Does.Not.Contain("body: chest and hips"));
+        Assert.That(names, Does.Not.Contain("body: scalp"));
+        Assert.That(names.Count(n => n.StartsWith("bone ")), Is.EqualTo(64));
+        Assert.That(json["images"]!.AsArray().Count, Is.EqualTo(3)); // piece, body (shared by its parts), hair
+
+        var read = ArmorGltf.Read(glb, texture.Width, texture.Height);
+        Assert.That(read.Objects, Is.EqualTo(new[] { "armour: Padded body" }));
+        Assert.That(read.Skipped.Count, Is.EqualTo(names.Count(n => n.StartsWith("body: "))));
+        Assert.That(read.Mesh.TriangleKeys(false), Is.EqualTo(ArmorMesh.FromModel(new ArmorModel(padded.Vif)).TriangleKeys(false)));
+
+        // the bones sit on her: the hips (bone 0) at her waist, the thighs (2 and 6) either side
+        var bones = json["nodes"]!.AsArray().Where(n => n!["name"]!.GetValue<string>().StartsWith("bone "))
+            .Select(n => n!["translation"]!.AsArray().Select(x => x!.GetValue<double>()).ToArray()).ToList();
+        Assert.That(bones[0][1], Is.InRange(35.0, 42.0)); // glTF y = the game's height
+        Assert.That(bones[2][0], Is.GreaterThan(1.0));
+        Assert.That(bones[6][0], Is.LessThan(-1.0));
+
+        // a helmet: no hair
+        var helmet = yak.GetChild(25, 1);
+        var helmetNames = Unpack(ArmorGltf.WritePiece("Plate helmet", 25, helmet.Vif, helmet.Tex, 1, elf, true)).Json["nodes"]!
+            .AsArray().Select(n => n!["name"]!.GetValue<string>()).ToList();
+        Assert.That(helmetNames, Does.Not.Contain("body: hair"));
+    }
+
+    [Test]
+    public void ABlenderStyleFile_MeshesUnderTheArmature_ReadsTheSame()
+    {
+        // Blender puts the skinned objects under the armature and the armature at the root
+        var yak = Open();
+        var piece = yak.GetChild(19, 2);
+        var texture = new ArmorTexture(piece.Tex);
+        var mesh = ArmorMesh.FromModel(new ArmorModel(piece.Vif));
+        var (json, bin) = Unpack(ArmorGltf.Write(new[] { new ArmorGltf.Part("Robe", mesh, null, texture.Width, texture.Height) },
+            ArmorGltf.BoneCentres(new[] { mesh })));
+        var nodes = json["nodes"]!.AsArray();
+        var meshNode = nodes.Count - 1;
+        nodes[0]!["children"]!.AsArray().Add(meshNode);
+        json["scenes"]![0]!["nodes"] = new JsonArray(0);
+        nodes[meshNode]!["translation"] = new JsonArray(100.0, 0.0, 0.0); // ignored for a skinned mesh
+        var read = ArmorGltf.Read(Pack(json, bin), texture.Width, texture.Height);
+        Assert.That(read.Objects, Is.EqualTo(new[] { "Robe" }));
+        Assert.That(read.Mesh.TriangleKeys(false), Is.EqualTo(mesh.TriangleKeys(false)));
+    }
+
+    [Test]
+    public void AnObjectWithoutWeights_TakesTheNearestBodyVertexs_AndBadFilesAreRefused()
+    {
+        var yak = Open();
+        var elf = Wearer(1);
+        var body = ArmorMesh.FromModel(new ArmorModel(elf.BodyVif));
+        var piece = yak.GetChild(27, 1);
+        var texture = new ArmorTexture(piece.Tex);
+        var mesh = ArmorMesh.FromModel(new ArmorModel(piece.Vif));
+        var glb = ArmorGltf.Write(new[] { new ArmorGltf.Part("New armour", mesh, null, texture.Width, texture.Height) },
+            ArmorGltf.BoneCentres(new[] { body }));
+
+        byte[] Changed(Action<JsonObject> change)
+        {
+            var (json, bin) = Unpack(glb);
+            change(json);
+            return Pack(json, bin);
+        }
+
+        // no skin: weights from the nearest body vertex (the node's transform still counts)
+        var unskinned = Changed(j =>
+        {
+            var node = j["nodes"]!.AsArray().Last()!.AsObject();
+            node.Remove("skin");
+            var attributes = j["meshes"]![0]!["primitives"]![0]!["attributes"]!.AsObject();
+            attributes.Remove("JOINTS_0");
+            attributes.Remove("WEIGHTS_0");
+        });
+        var read = ArmorGltf.Read(unskinned, texture.Width, texture.Height, null, body);
+        Assert.That(read.WeightsFromWearer, Is.EqualTo(read.Mesh.Vertices.Count));
+        var v = read.Mesh.Vertices[0];
+        var nearest = body.Vertices.MinBy(b => (b.X - v.X) * (b.X - v.X) + (b.Y - v.Y) * (b.Y - v.Y) + (b.Z - v.Z) * (b.Z - v.Z))!;
+        Assert.That(v.Weights, Is.EqualTo(nearest.Weights));
+        Assert.That(read.Mesh.TriangleKeys(false).Count, Is.EqualTo(mesh.TriangleKeys(false).Count));
+        Assert.That(() => ArmorGltf.Read(unskinned, texture.Width, texture.Height),
+            Throws.TypeOf<InvalidDataException>().With.Message.Contains("no bone moves"));
+
+        // no texture coordinates; a bone that isn't the game's; nothing but the character
+        Assert.That(() => ArmorGltf.Read(Changed(j => j["meshes"]![0]!["primitives"]![0]!["attributes"]!.AsObject().Remove("TEXCOORD_0")),
+                texture.Width, texture.Height),
+            Throws.TypeOf<InvalidDataException>().With.Message.Contains("no texture coordinates"));
+        var used = mesh.Vertices[0].Weights[0].Bone;
+        Assert.That(() => ArmorGltf.Read(Changed(j => j["nodes"]![1 + used]!["name"] = "Spine"), texture.Width, texture.Height),
+            Throws.TypeOf<InvalidDataException>().With.Message.Contains("isn't one of the game's bones"));
+        Assert.That(() => ArmorGltf.Read(Changed(j =>
+            {
+                j["nodes"]!.AsArray().Last()!["name"] = "body: robe";
+                j["meshes"]![0]!["name"] = "body: robe";
+            }), texture.Width, texture.Height),
+            Throws.TypeOf<InvalidDataException>().With.Message.Contains("no armour"));
     }
 }
