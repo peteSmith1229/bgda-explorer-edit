@@ -136,6 +136,8 @@ public class BgdaHudLayoutTests
         // where hers are (451)
         Assert.That(1170 + (S(2, 1, 4) - S(2, 1, 0)), Is.EqualTo(606));
         Assert.That(851 + (S(2, 4, 4) - S(2, 4, 0)), Is.EqualTo(451));
+        // player 2's skill bar is an L like the others
+        Assert.That(new[] { S(1, 3, 10), S(1, 3, 12) }, Is.EqualTo(new short[] { -124, 507 }));
     }
 
     [Test]
@@ -149,40 +151,150 @@ public class BgdaHudLayoutTests
     }
 
     [Test]
-    public void FirstVersionFilesReadTheSame()
+    public void SkillBarsMirror()
     {
-        // the first version of the tab wrote every anchor where the game draws the part (the built-in table's)
-        // and moved the target by the offset; such a file is still On and reads back its offsets
-        var exe = ThreePlayers();
-        exe.SetHudLayout(Sample());
-        var path = Path.Combine(_workDir, "first.72");
-        exe.Save(path);
-        var bytes = File.ReadAllBytes(path);
-        var block = Convert.FromBase64String(HudLayoutPatch.BlockBase64);
-        var sample = Sample();
+        Assert.That(HudLayout.GameLayout.IsSkillBarMirrored(1), Is.True, "the game mirrors player 2's skill bar");
+        Assert.That(HudLayout.GameLayout.IsSkillBarMirrored(0) || HudLayout.GameLayout.IsSkillBarMirrored(2), Is.False);
         for (var p = 0; p < 3; p++)
         {
-            for (var part = 0; part <= HudLayoutPatch.Effects; part++)
+            Assert.That(HudLayout.Default.IsSkillBarMirrored(p), Is.False, $"default: player {p + 1}'s is an L");
+        }
+
+        // every combination reads back
+        var exe = ThreePlayers();
+        for (var bits = 0; bits < 8; bits++)
+        {
+            var l = HudLayout.Default;
+            for (var p = 0; p < 3; p++) l.SetSkillBarMirrored(p, (bits >> p & 1) != 0);
+            exe.SetHudLayout(l);
+            var back = Reopen(exe).GetHudLayout();
+            for (var p = 0; p < 3; p++)
             {
-                var e = HudLayoutPatch.TableOffset + (p * HudLayoutPatch.PartsPerPlayer + part) * HudLayoutPatch.EntrySize;
-                var v = sample[p, part == HudLayoutPatch.Effects ? HudPart.Icons : (HudPart)part];
-                var at = HudLayoutPatch.FileOffset + e;
-                Array.Copy(block, e, bytes, at, 4);
-                BitConverter.GetBytes((short)(BitConverter.ToInt16(block, e + 4) + v.OffsetX)).CopyTo(bytes, at + 4);
-                BitConverter.GetBytes((short)(BitConverter.ToInt16(block, e + 6) + v.OffsetY)).CopyTo(bytes, at + 6);
+                Assert.That(back.IsSkillBarMirrored(p), Is.EqualTo((bits >> p & 1) != 0), $"combination {bits}, player {p + 1}");
+            }
+
+            Assert.That(back.SameAs(l), Is.True);
+        }
+
+        // the skill bar entries: box (+10), text (+12)
+        (short, short) Turn(byte[] data, int player)
+        {
+            var at = HudLayoutPatch.FileOffset + HudLayoutPatch.TableOffset +
+                     (player * HudLayoutPatch.PartsPerPlayer + HudLayoutPatch.Skills) * HudLayoutPatch.EntrySize;
+            return (BitConverter.ToInt16(data, at + 10), BitConverter.ToInt16(data, at + 12));
+        }
+
+        exe.SetHudLayout(HudLayout.Default);
+        var d = Bytes(exe);
+        // player 2 turned to an L: boxes from 553 - 124 = 429 running right, text left-aligned at 429 + 78
+        Assert.That(Turn(d, 0), Is.EqualTo(((short)0, (short)0)));
+        Assert.That(Turn(d, 1), Is.EqualTo(((short)-124, (short)507)));
+        Assert.That(Turn(d, 2), Is.EqualTo(((short)0, (short)0)));
+        var all = HudLayout.Default;
+        for (var p = 0; p < 3; p++) all.SetSkillBarMirrored(p, true);
+        exe.SetHudLayout(all);
+        d = Bytes(exe);
+        // players 1 and 3 mirrored within their places: text right-aligned at 138 and 348, box row 124 further right
+        Assert.That(Turn(d, 0), Is.EqualTo(((short)124, (short)-138)));
+        Assert.That(Turn(d, 1), Is.EqualTo(((short)0, (short)0)));
+        Assert.That(Turn(d, 2), Is.EqualTo(((short)124, (short)-348)));
+        // moved -219 (the default), player 2's L is where ADRIANNA's player 3 bar is drawn (base 210)
+        Assert.That(429 - 219, Is.EqualTo(210));
+    }
+
+    /// <summary>A three-player file with version 1 of the patch in (as WorldExplorer 3013db8 / caec4e1 wrote it).</summary>
+    private string Version1File(HudLayout layout, bool columnAnchors)
+    {
+        var exe = ThreePlayers();
+        var bytes = Bytes(exe);
+        var v1 = Convert.FromBase64String(HudLayoutPatch.Version1BlockBase64);
+        var table = new byte[3 * HudLayoutPatch.PartsPerPlayer * HudLayoutPatch.EntrySize];
+        if (columnAnchors)
+        {
+            // caec4e1: anchors towards each player's column, as this version writes them (no skill bar turning)
+            var game = HudLayout.Default;
+            for (var p = 0; p < 3; p++)
+            {
+                foreach (var part in HudLayout.Parts) game[p, part] = layout[p, part];
+                game.SetSkillBarMirrored(p, HudLayout.GameLayout.IsSkillBarMirrored(p));
+            }
+
+            exe.SetHudLayout(game);
+            Array.Copy(Bytes(exe), HudLayoutPatch.FileOffset + HudLayoutPatch.TableOffset, table, 0, table.Length);
+        }
+        else
+        {
+            // 3013db8: every anchor where the game draws the part (the built-in table's), the target moved by the offset
+            for (var p = 0; p < 3; p++)
+            {
+                for (var part = 0; part <= HudLayoutPatch.Effects; part++)
+                {
+                    var e = HudLayoutPatch.TableOffset + (p * HudLayoutPatch.PartsPerPlayer + part) * HudLayoutPatch.EntrySize;
+                    var v = layout[p, part == HudLayoutPatch.Effects ? HudPart.Icons : (HudPart)part];
+                    var t = e - HudLayoutPatch.TableOffset;
+                    Array.Copy(v1, e, table, t, 4);
+                    BitConverter.GetBytes((short)(BitConverter.ToInt16(v1, e + 4) + v.OffsetX)).CopyTo(table, t + 4);
+                    BitConverter.GetBytes((short)(BitConverter.ToInt16(v1, e + 6) + v.OffsetY)).CopyTo(table, t + 6);
+                    BitConverter.GetBytes((short)Math.Round(v.SizePercent * 256 / 100.0, MidpointRounding.AwayFromZero))
+                        .CopyTo(table, t + 8);
+                }
             }
         }
 
+        table.CopyTo(v1, HudLayoutPatch.TableOffset);
+        v1.CopyTo(bytes, HudLayoutPatch.FileOffset);
+        foreach (var h in HudLayoutPatch.Version1Hooks) BitConverter.GetBytes(h.Patched).CopyTo(bytes, h.Va - 0xFF000);
+        var path = Path.Combine(_workDir, Guid.NewGuid().ToString("N") + ".72");
         File.WriteAllBytes(path, bytes);
-        var first = BgdaExecutable.Open(path);
-        Assert.That(first.GetHudLayoutState(), Is.EqualTo(HudLayoutState.On));
-        var back = first.GetHudLayout();
-        for (var p = 0; p < HudLayout.Players; p++)
+        return path;
+    }
+
+    [Test]
+    public void Version1FilesAreReadAndBroughtUpToDate()
+    {
+        var sample = Sample();
+        foreach (var columnAnchors in new[] { false, true })
         {
-            foreach (var part in HudLayout.Parts)
-            {
-                Assert.That(back[p, part], Is.EqualTo(sample[p, part]), $"player {p + 1} {part}");
-            }
+            var first = BgdaExecutable.Open(Version1File(sample, columnAnchors));
+            Assert.That(first.GetHudLayoutState(out var detail), Is.EqualTo(HudLayoutState.Outdated));
+            Assert.That(detail, Does.Contain("earlier version"));
+            Assert.That(first.GetThreePlayerState(), Is.EqualTo(ThreePlayerState.On));
+            var back = first.GetHudLayout();
+            Assert.That(back.SameAs(sample), Is.True, $"version 1 reads back its layout (column anchors {columnAnchors})");
+            Assert.That(back.IsSkillBarMirrored(1), Is.True, "version 1 draws player 2's skill bar mirrored");
+
+            // saving brings it up to date: the same bytes as a fresh file with that layout
+            first.SetHudLayout(HudLayout.Default);
+            Assert.That(first.GetHudLayoutState(), Is.EqualTo(HudLayoutState.On));
+            var fresh = ThreePlayers();
+            fresh.SetHudLayout(HudLayout.Default);
+            Assert.That(Bytes(first), Is.EqualTo(Bytes(fresh)), "upgraded = written fresh");
+        }
+
+        // taken out, or three players turned off, from version 1
+        var off = Bytes(ThreePlayers());
+        var removed = BgdaExecutable.Open(Version1File(sample, true));
+        removed.RemoveHudLayout();
+        Assert.That(Bytes(removed), Is.EqualTo(off), "removal gives the three-player file back exactly");
+        var stock = Bytes(BgdaExecutable.Open(_stockPath));
+        var noThree = BgdaExecutable.Open(Version1File(sample, true));
+        noThree.DisableThreePlayers();
+        Assert.That(Bytes(noThree), Is.EqualTo(stock), "three players off gives the stock file back");
+    }
+
+    [Test]
+    public void BothVersionsShareTheBuiltInTable()
+    {
+        var v1 = Convert.FromBase64String(HudLayoutPatch.Version1BlockBase64);
+        var v2 = Convert.FromBase64String(HudLayoutPatch.BlockBase64);
+        var n = 3 * HudLayoutPatch.PartsPerPlayer * HudLayoutPatch.EntrySize;
+        Assert.That(v2.Skip(HudLayoutPatch.TableOffset).Take(n), Is.EqualTo(v1.Skip(HudLayoutPatch.TableOffset).Take(n)));
+        Assert.That(BitConverter.ToInt32(v1, 4), Is.EqualTo(1));
+        Assert.That(BitConverter.ToInt32(v2, 4), Is.EqualTo(HudLayoutPatch.Version));
+        // every hook of version 1 is a hook of this version, with the same game word
+        foreach (var h in HudLayoutPatch.Version1Hooks)
+        {
+            Assert.That(HudLayoutPatch.Hooks.Any(n2 => n2.Va == h.Va && n2.Stock == h.Stock), Is.True, h.What);
         }
     }
 

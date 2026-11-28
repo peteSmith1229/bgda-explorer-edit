@@ -6,7 +6,8 @@
 //           level-up icon
 //   Icons   the potion and ammo symbols with their counts, and the status icons under the panel
 //   Gold    the gold total and its coin (the flying gold numbers head for where it now is)
-//   Skills  the skill bar: its boxes, icons, the skill's name, energy cost and damage
+//   Skills  the skill bar: its boxes, icons, the skill's name, energy cost and damage; each player's can be
+//           mirrored (text on the left of its boxes, the row running left), as the game draws player 2's
 //
 // How it works (patch data in BgdaHudLayoutPatch.cs, made by hudlayout.py):
 //   - The HUD code marks which player's part it is drawing (10 hooks in the per-player HUD
@@ -18,11 +19,16 @@
 //   - Player 3's potion / ammo symbols and status icons are drawn off screen by the game (it has
 //     room for two players there); with the patch in they sit under his panel, as player 2's sit
 //     under hers.
+//   - Skill bars: the game draws player 1's and player 3's as an L with the text on its right and
+//     player 2's mirrored. A bar turned the other way mirrors within its player's place: the box
+//     loop's x (hook 0x0017E940) and the three text lines (the text writer's wrapper; a line made
+//     right-aligned is measured as the game measures it) are changed for that player only.
 //
 // Offsets are from where the game draws each part (0, 0 and 100 % everywhere is the game's own
-// layout: player 1 left, player 3 in the middle, player 2 right). The default layout
-// (HudLayout.Default) puts player 2 in the middle and player 3 on the right: every part of the two
-// moves by the distance between their places (219; the gold totals 266).
+// layout: player 1 left, player 3 in the middle, player 2 right, player 2's skill bar mirrored). The
+// default layout (HudLayout.Default) puts player 2 in the middle and player 3 on the right, every part
+// of the two moved by the distance between their places (219; the gold totals 266), and no skill bar
+// mirrored.
 //
 // Anchors (the point a part scales about): player 1's parts scale towards the screen's left edge,
 // player 2's towards the screen's centre and player 3's towards its right edge, where the default
@@ -36,6 +42,10 @@
 // loads that part of the file at 0x00326000 (BSS); crt0's 'addiu v0, v0, 0x5E00' (0x00100010),
 // reached from the three-player boot stub, jumps to HUDBOOT, which copies the block home to
 // 0x000DB800 (a free stretch of the three-player arena, zeroed at boot) before crt0 clears BSS.
+//
+// Versions: the block's word at +4. Version 1 (WorldExplorer 3013db8 / caec4e1, no skill bar mirroring)
+// is recognised (Outdated) and replaced with this version when the layout is saved; its table is read
+// the same way, with the game's skill bars.
 //
 // The three-player patch never writes the block or the hook words, so three players stay On with
 // the layout in. Turning three players off takes the layout out first (the hooks would jump into
@@ -85,12 +95,22 @@ public sealed class HudLayout
     public const int GoldSwapX = 266;
 
     private readonly HudPlacement[] _parts = new HudPlacement[Players * 4];
+    private readonly bool[] _mirroredSkills = new bool[Players];
 
-    /// <summary>A layout with every part where the game draws it.</summary>
+    /// <summary>A layout with every part where and as the game draws it (player 2's skill bar mirrored).</summary>
     public HudLayout()
     {
         for (var i = 0; i < _parts.Length; i++) _parts[i] = HudPlacement.GameDefault;
+        _mirroredSkills[1] = true;
     }
+
+    /// <summary>
+    /// Whether a player's skill bar is mirrored: its text on the left of the boxes and the row of boxes running
+    /// left, as the game draws player 2's. Not mirrored: an L with the text on its right, as players 1 and 3's.
+    /// </summary>
+    public bool IsSkillBarMirrored(int player) => _mirroredSkills[CheckPlayer(player)];
+
+    public void SetSkillBarMirrored(int player, bool mirrored) => _mirroredSkills[CheckPlayer(player)] = mirrored;
 
     /// <summary>Player 0, 1 or 2.</summary>
     public HudPlacement this[int player, HudPart part]
@@ -101,7 +121,8 @@ public sealed class HudLayout
 
     /// <summary>
     /// The default layout: player 1 on the left, player 2 in the middle, player 3 on the right (the game puts
-    /// player 3 in the middle and player 2 on the right). Every size 100 %.
+    /// player 3 in the middle and player 2 on the right). Every size 100 %, and every skill bar an L with its
+    /// text on the right (the game mirrors player 2's).
     /// </summary>
     public static HudLayout Default
     {
@@ -115,11 +136,12 @@ public sealed class HudLayout
                 layout[2, part] = new HudPlacement(dx, 0, 100);
             }
 
+            layout.SetSkillBarMirrored(1, false);
             return layout;
         }
     }
 
-    /// <summary>The game's own layout: player 1 left, player 3 in the middle, player 2 right.</summary>
+    /// <summary>The game's own layout: player 1 left, player 3 in the middle, player 2 right (her skill bar mirrored).</summary>
     public static HudLayout GameLayout => new();
 
     /// <summary>The default layout (<see cref="Default"/>).</summary>
@@ -135,12 +157,20 @@ public sealed class HudLayout
             if (_parts[i] != other._parts[i]) return false;
         }
 
+        for (var p = 0; p < Players; p++)
+        {
+            if (_mirroredSkills[p] != other._mirroredSkills[p]) return false;
+        }
+
         return true;
     }
 
+    private static int CheckPlayer(int player) =>
+        player is < 0 or >= Players ? throw new ArgumentOutOfRangeException(nameof(player)) : player;
+
     private static int Index(int player, HudPart part)
     {
-        if (player is < 0 or >= Players) throw new ArgumentOutOfRangeException(nameof(player));
+        CheckPlayer(player);
         if (part is < HudPart.Panel or > HudPart.Skills) throw new ArgumentOutOfRangeException(nameof(part));
         return player * 4 + (int)part;
     }
@@ -155,6 +185,8 @@ public enum HudLayoutState
     Off,
     /// <summary>The HUD layout patch is in and intact.</summary>
     On,
+    /// <summary>An earlier version of the HUD layout patch is in, intact: saving the layout brings it up to date.</summary>
+    Outdated,
     /// <summary>Some of its places hold something else: it is left alone.</summary>
     Unrecognized
 }
@@ -175,14 +207,19 @@ public partial class BgdaExecutable
         _ => "Skills"
     };
 
-    private static readonly Lazy<byte[]> HudBlock = new(() =>
+    private static byte[] CheckedBlock(string base64, string sha256)
     {
-        var block = Convert.FromBase64String(HudLayoutPatch.BlockBase64);
-        if (block.Length != HudLayoutPatch.Size ||
-            Convert.ToHexString(SHA256.HashData(block)).ToLowerInvariant() != HudLayoutPatch.BlockSha256)
+        var block = Convert.FromBase64String(base64);
+        if (block.Length != HudLayoutPatch.Size || Convert.ToHexString(SHA256.HashData(block)).ToLowerInvariant() != sha256)
             throw new InvalidDataException("The built-in HUD layout data is damaged.");
         return block;
-    });
+    }
+
+    private static readonly Lazy<byte[]> HudBlock =
+        new(() => CheckedBlock(HudLayoutPatch.BlockBase64, HudLayoutPatch.BlockSha256));
+
+    private static readonly Lazy<byte[]> HudBlockVersion1 =
+        new(() => CheckedBlock(HudLayoutPatch.Version1BlockBase64, HudLayoutPatch.Version1BlockSha256));
 
     /// <summary>Block offset of the entry for a player and table part (0..4).</summary>
     private static int HudEntry(int player, int part) =>
@@ -192,12 +229,11 @@ public partial class BgdaExecutable
     private static HudPart HudPartOf(int tablePart) =>
         tablePart == HudLayoutPatch.Effects ? HudPart.Icons : (HudPart)tablePart;
 
-    /// <summary>The bytes of an entry the layout writes: anchor, where it goes and size (+0 .. +9).</summary>
+    /// <summary>The bytes the layout writes: the whole table (anchor, where it goes, size, skill bar turning).</summary>
     private static bool IsHudSetting(int blockOffset)
     {
         var t = blockOffset - HudLayoutPatch.TableOffset;
-        if (t < 0 || t >= HudLayout.Players * HudLayoutPatch.PartsPerPlayer * HudLayoutPatch.EntrySize) return false;
-        return t % HudLayoutPatch.EntrySize < 10;
+        return t >= 0 && t < HudLayout.Players * HudLayoutPatch.PartsPerPlayer * HudLayoutPatch.EntrySize;
     }
 
     /// <summary>
@@ -214,8 +250,56 @@ public partial class BgdaExecutable
     }
 
     /// <summary>
+    /// The skill bar entry's box and text values (both 0: as the game draws it). A bar turned the other way
+    /// mirrors within its player's place: unmirrored, an L from x base SkillBase with left-aligned text at base +
+    /// 78; mirrored, its box row 124 further right running left and its text right-aligned at base + 138.
+    /// </summary>
+    private static (short Box, short Text) HudSkillTurn(int player, bool mirrored)
+    {
+        if (mirrored == HudLayoutPatch.GameMirroredSkills[player]) return (0, 0);
+        var b = HudLayoutPatch.SkillBase[player];
+        return mirrored
+            ? ((short)HudLayoutPatch.SkillTurn, (short)-(b + HudLayoutPatch.SkillTextRight))
+            : ((short)-HudLayoutPatch.SkillTurn, (short)(b + HudLayoutPatch.SkillTextLeft));
+    }
+
+    /// <summary>How the hooks and the block compare with one version of the patch.</summary>
+    private (int Stock, int Patched, bool Intact) HudCompare(HudLayoutPatch.Hook[] hooks, byte[] block)
+    {
+        int stock = 0, patched = 0;
+        foreach (var h in hooks)
+        {
+            var w = ReadU32(FileOffset(h.Va));
+            if (w == h.Stock) stock++;
+            else if (w == h.Patched) patched++;
+        }
+
+        var intact = true;
+        for (var i = 0; i < HudLayoutPatch.Size && intact; i++)
+        {
+            if (!IsHudSetting(i) && _data[HudLayoutPatch.FileOffset + i] != block[i]) intact = false;
+        }
+
+        return (stock, patched, intact);
+    }
+
+    /// <summary>Version 1's hooks all in, and the hooks only this version has still the game's.</summary>
+    private bool HudVersion1HooksIn()
+    {
+        foreach (var h in HudLayoutPatch.Hooks)
+        {
+            var v1 = Array.Find(HudLayoutPatch.Version1Hooks, o => o.Va == h.Va);
+            var want = v1 is null ? h.Stock : v1.Patched;
+            if (ReadU32(FileOffset(h.Va)) != want) return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Unavailable when three players aren't on, Off when the game's own HUD code is there, On when the
-    /// HUD layout patch is in and intact, Unrecognized otherwise. <paramref name="detail"/> says why.
+    /// HUD layout patch is in and intact, Outdated when version 1 of it is, Unrecognized otherwise.
+    /// <paramref name="detail"/> says why.
     /// </summary>
     public HudLayoutState GetHudLayoutState(out string detail)
     {
@@ -226,22 +310,11 @@ public partial class BgdaExecutable
             return HudLayoutState.Unavailable;
         }
 
-        var block = HudBlock.Value;
-        int stockHooks = 0, patchedHooks = 0;
-        foreach (var h in HudLayoutPatch.Hooks)
-        {
-            var w = ReadU32(FileOffset(h.Va));
-            if (w == h.Stock) stockHooks++;
-            else if (w == h.Patched) patchedHooks++;
-        }
-
+        var (stockHooks, patchedHooks, intact) = HudCompare(HudLayoutPatch.Hooks, HudBlock.Value);
         var allZero = true;
-        var intact = true;
-        for (var i = 0; i < HudLayoutPatch.Size; i++)
+        for (var i = 0; i < HudLayoutPatch.Size && allZero; i++)
         {
-            var b = _data[HudLayoutPatch.FileOffset + i];
-            if (b != 0) allZero = false;
-            if (!IsHudSetting(i) && b != block[i]) intact = false;
+            if (_data[HudLayoutPatch.FileOffset + i] != 0) allZero = false;
         }
 
         if (stockHooks == HudLayoutPatch.Hooks.Length && allZero)
@@ -262,6 +335,13 @@ public partial class BgdaExecutable
             return HudLayoutState.On;
         }
 
+        if (HudVersion1HooksIn() && HudCompare(HudLayoutPatch.Version1Hooks, HudBlockVersion1.Value).Intact)
+        {
+            detail = "An earlier version of the HUD layout patch is in (its skill bars as the game draws them, player " +
+                     "2's mirrored). Saving with the box ticked brings it up to date, with the layout below.";
+            return HudLayoutState.Outdated;
+        }
+
         detail = $"The HUD layout's places hold something else ({patchedHooks} of {HudLayoutPatch.Hooks.Length} hooks " +
                  $"are the patch's, {stockHooks} the game's; its block at file offset 0x{HudLayoutPatch.FileOffset:X6} is " +
                  (allZero ? "empty" : intact ? "intact" : "different") + "), so it is left alone.";
@@ -276,7 +356,9 @@ public partial class BgdaExecutable
         var layout = new HudLayout();
         if (!HudBlockPresent()) return layout;
 
+        // the built-in table (anchors and where the patch puts each part at offset 0) is the same in every version
         var block = HudBlock.Value;
+        var version = BitConverter.ToInt32(_data, HudLayoutPatch.FileOffset + 4);
         for (var p = 0; p < HudLayout.Players; p++)
         {
             foreach (var part in HudLayout.Parts)
@@ -291,25 +373,31 @@ public partial class BgdaExecutable
                 var size = (int)Math.Round(Cur(8) * 100 / 256.0, MidpointRounding.AwayFromZero);
                 layout[p, part] = new HudPlacement(dx, dy, size);
             }
+
+            var turned = version >= 2 && Cur16(HudEntry(p, HudLayoutPatch.Skills) + HudLayoutPatch.SkillBox) != 0;
+            layout.SetSkillBarMirrored(p, HudLayoutPatch.GameMirroredSkills[p] != turned);
         }
 
         return layout;
+
+        int Cur16(int blockOffset) => BitConverter.ToInt16(_data, HudLayoutPatch.FileOffset + blockOffset);
     }
 
     private bool HudBlockPresent() =>
-        _data.Length >= HudLayoutPatch.FileOffset + 4 &&
+        _data.Length >= HudLayoutPatch.FileOffset + 8 &&
         _data[HudLayoutPatch.FileOffset] == (byte)'H' && _data[HudLayoutPatch.FileOffset + 1] == (byte)'U' &&
         _data[HudLayoutPatch.FileOffset + 2] == (byte)'D' && _data[HudLayoutPatch.FileOffset + 3] == (byte)'L';
 
     /// <summary>
-    /// Puts the HUD layout patch in (state Off) or updates its layout (state On). Every value is
-    /// checked first; nothing is written if one is out of range or the state is neither.
+    /// Puts the HUD layout patch in (state Off), updates its layout (state On) or brings an earlier version up
+    /// to date with this layout (state Outdated). Every value is checked first; nothing is written if one is
+    /// out of range or the state is none of these.
     /// </summary>
     public void SetHudLayout(HudLayout layout)
     {
         ValidateHudLayout(layout);
         var state = GetHudLayoutState(out var detail);
-        if (state is not (HudLayoutState.Off or HudLayoutState.On))
+        if (state is not (HudLayoutState.Off or HudLayoutState.On or HudLayoutState.Outdated))
             throw new InvalidOperationException("The HUD layout can't be set: " + detail);
 
         var defaults = HudBlock.Value;
@@ -332,20 +420,28 @@ public partial class BgdaExecutable
                 BitConverter.GetBytes((short)ny).CopyTo(block, e + 6);
                 BitConverter.GetBytes((short)size).CopyTo(block, e + 8);
             }
+
+            var (box, text) = HudSkillTurn(p, layout.IsSkillBarMirrored(p));
+            var skills = HudEntry(p, HudLayoutPatch.Skills);
+            BitConverter.GetBytes(box).CopyTo(block, skills + HudLayoutPatch.SkillBox);
+            BitConverter.GetBytes(text).CopyTo(block, skills + HudLayoutPatch.SkillText);
         }
 
         block.CopyTo(_data, HudLayoutPatch.FileOffset);
         foreach (var h in HudLayoutPatch.Hooks) BitConverter.GetBytes(h.Patched).CopyTo(_data, FileOffset(h.Va));
     }
 
-    /// <summary>Takes the HUD layout patch out (state On): the game's code and an empty block come back.</summary>
+    /// <summary>
+    /// Takes the HUD layout patch out (state On or Outdated): the game's code and an empty block come back.
+    /// </summary>
     public void RemoveHudLayout()
     {
         var state = GetHudLayoutState(out var detail);
         if (state == HudLayoutState.Off) return;
-        if (state != HudLayoutState.On)
+        if (state is not (HudLayoutState.On or HudLayoutState.Outdated))
             throw new InvalidOperationException("The HUD layout can't be removed: " + detail);
 
+        // every version's hooks are among this version's
         Array.Clear(_data, HudLayoutPatch.FileOffset, HudLayoutPatch.Size);
         foreach (var h in HudLayoutPatch.Hooks) BitConverter.GetBytes(h.Stock).CopyTo(_data, FileOffset(h.Va));
     }
@@ -358,7 +454,7 @@ public partial class BgdaExecutable
     {
         switch (GetHudLayoutState(out var detail))
         {
-            case HudLayoutState.On:
+            case HudLayoutState.On or HudLayoutState.Outdated:
                 RemoveHudLayout();
                 break;
             case HudLayoutState.Unrecognized:

@@ -20,8 +20,11 @@
 // With three players on, 'Custom HUD layout' puts in the HUD layout patch: each player's
 // health / mana / XP panel, potion / ammo icons, gold and skill bar moved and resized in
 // three-player games (BgdaExecutable.HudLayout.cs); clearing the box takes it out again. Its grid
-// starts at the default layout (player 1 left, player 2 in the middle, player 3 right), which
-// 'Restore three-player defaults' brings back; 0, 0, 100 everywhere is the game's own places.
+// starts at the default layout (player 1 left, player 2 in the middle, player 3 right, every skill
+// bar an L with its text on the right), which 'Restore three-player defaults' brings back; 0, 0, 100
+// everywhere is the game's own places. A skill bar row's Mirrored box turns that bar round (text on
+// the left, as the game draws player 2's). A file with the patch's first version opens with its
+// layout (player 2's bar mirrored) and is brought up to date when saved.
 // With three players on, a second box (ticked by default) also puts player 3 in the
 // game's own cutscenes when you save: only those cutscene entries of the game's GOB
 // files change (ThreePlayerCutscenes, found like GTEXT.LMP). Turning three players
@@ -141,15 +144,31 @@ public partial class ExecutableEditorWindow : Window
         public string Part => BgdaExecutable.HudPartName(PartKind);
 
         private string _x = "", _y = "", _size = "";
+        private bool _mirrored;
         public string X { get => _x; set => Set(ref _x, value, nameof(X)); }
         public string Y { get => _y; set => Set(ref _y, value, nameof(Y)); }
         public string Size { get => _size; set => Set(ref _size, value, nameof(Size)); }
 
-        public void Show(HudPlacement p)
+        /// <summary>Skill bar rows only: text on the left of the boxes, the row running left (the game's player 2).</summary>
+        public bool CanMirror => PartKind == HudPart.Skills;
+        public bool Mirrored
         {
+            get => _mirrored;
+            set
+            {
+                if (_mirrored == value) return;
+                _mirrored = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Mirrored)));
+            }
+        }
+
+        public void Show(HudLayout layout)
+        {
+            var p = layout[PlayerIndex, PartKind];
             X = p.OffsetX.ToString(CultureInfo.InvariantCulture);
             Y = p.OffsetY.ToString(CultureInfo.InvariantCulture);
             Size = p.SizePercent.ToString(CultureInfo.InvariantCulture);
+            Mirrored = CanMirror && layout.IsSkillBarMirrored(PlayerIndex);
         }
 
         private void Set(ref string field, string value, string name)
@@ -390,20 +409,21 @@ public partial class ExecutableEditorWindow : Window
         RefreshCutscenes();
 
         var hudState = _exe.GetHudLayoutState();
-        var hudLayout = hudState == HudLayoutState.On ? _exe.GetHudLayout() : HudLayout.Default;
+        var hudIn = hudState is HudLayoutState.On or HudLayoutState.Outdated;
+        var hudLayout = hudIn ? _exe.GetHudLayout() : HudLayout.Default;
         _hudRows = new List<HudRow>();
         for (var p = 0; p < HudLayout.Players; p++)
         {
             foreach (var part in HudLayout.Parts)
             {
                 var row = new HudRow { PlayerIndex = p, PartKind = part };
-                row.Show(hudLayout[p, part]);
+                row.Show(hudLayout);
                 _hudRows.Add(row);
             }
         }
 
         hudGrid.ItemsSource = _hudRows;
-        hudLayoutCheck.IsChecked = hudState == HudLayoutState.On;
+        hudLayoutCheck.IsChecked = hudIn;
         UpdateThreePlayerStatus();
 
         var difficultyState = _exe.GetDifficultyState();
@@ -784,6 +804,7 @@ public partial class ExecutableEditorWindow : Window
             var what = $"{row.Player} {row.Part.ToLower(CultureInfo.InvariantCulture)}";
             layout[row.PlayerIndex, row.PartKind] = new HudPlacement(
                 Whole(row.X, what + " X"), Whole(row.Y, what + " Y"), Whole(row.Size, what + " size"));
+            if (row.CanMirror) layout.SetSkillBarMirrored(row.PlayerIndex, row.Mirrored);
         }
 
         BgdaExecutable.ValidateHudLayout(layout);
@@ -797,7 +818,7 @@ public partial class ExecutableEditorWindow : Window
     private void ApplyHudLayout(HudLayout? layout)
     {
         if (layout is not null) _exe.SetHudLayout(layout);
-        else if (_exe.GetHudLayoutState() == HudLayoutState.On) _exe.RemoveHudLayout();
+        else if (_exe.GetHudLayoutState() is HudLayoutState.On or HudLayoutState.Outdated) _exe.RemoveHudLayout();
     }
 
     private void UpdateHudStatus()
@@ -810,10 +831,10 @@ public partial class ExecutableEditorWindow : Window
         hudLayoutStatus.Text = state switch
         {
             HudLayoutState.Unrecognized => detail,
-            HudLayoutState.On when !want =>
+            HudLayoutState.On or HudLayoutState.Outdated when !want =>
                 "The HUD layout patch will be taken out when you save: the game's own layout comes back (player 3 " +
                 "in the middle, player 2 on the right), with player 3's potion, ammo and status icons off screen again.",
-            HudLayoutState.On => detail,
+            HudLayoutState.On or HudLayoutState.Outdated => detail,
             _ when want =>
                 "The HUD layout patch goes in when you save, with the layout below. It adds code the game copies " +
                 "into free memory when it starts; nothing else changes.",
@@ -990,7 +1011,7 @@ public partial class ExecutableEditorWindow : Window
         ShowThreePlayerSettings(BgdaExecutable.DefaultThreePlayerSettings());
         CommitGrid(hudGrid);
         var hudDefault = HudLayout.Default;
-        foreach (var row in _hudRows) row.Show(hudDefault[row.PlayerIndex, row.PartKind]);
+        foreach (var row in _hudRows) row.Show(hudDefault);
     }
 
     private void Marker_TextChanged(object sender, TextChangedEventArgs e) => UpdateMarkerSwatches();

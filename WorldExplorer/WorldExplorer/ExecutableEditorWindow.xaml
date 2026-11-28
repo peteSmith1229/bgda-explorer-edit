@@ -294,7 +294,7 @@
                                       Checked="HudLayoutCheck_Changed" Unchecked="HudLayoutCheck_Changed" />
                             <TextBlock x:Name="hudLayoutStatus" Style="{StaticResource Help}" Margin="24,6,0,0" />
                             <DataGrid x:Name="hudGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
-                                      CanUserSortColumns="False" HeadersVisibility="Column" HorizontalAlignment="Left" MinWidth="560"
+                                      CanUserSortColumns="False" HeadersVisibility="Column" HorizontalAlignment="Left" MinWidth="660"
                                       Margin="0,4,0,0" PreviewMouseWheel="DifficultyGrid_PreviewMouseWheel">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Player" Binding="{Binding Player}" IsReadOnly="True" Width="80" />
@@ -303,11 +303,24 @@
                                                         Binding="{Binding X, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                     <DataGridTextColumn Header="Y offset" Width="100"
                                                         Binding="{Binding Y, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                    <DataGridTextColumn Header="Size %" Width="*"
+                                    <DataGridTextColumn Header="Size %" Width="100"
                                                         Binding="{Binding Size, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <DataGridTemplateColumn Header="Mirrored" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          IsChecked="{Binding Mirrored, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                          Visibility="{Binding CanMirror, Converter={StaticResource HudBoolToVisibility}}"
+                                                          ToolTip="Text on the left of the skill boxes, the row of boxes running left (as the game draws player 2's skill bar)" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                 </DataGrid.Columns>
+                                <DataGrid.Resources>
+                                    <BooleanToVisibilityConverter x:Key="HudBoolToVisibility" />
+                                </DataGrid.Resources>
                             </DataGrid>
-                            <TextBlock Style="{StaticResource Help}" Margin="0,6,0,0" Text="X and Y move a part from where the game draws it, in the game's 640 × 448 screen units (positive Y is down), from −640 to 640 and −448 to 448. The game draws player 1 on the left, player 3 in the middle and player 2 on the right; the defaults (player 2's X −219 and player 3's 219; their gold −266 and 266) put player 2 in the middle and player 3 on the right, and 0, 0 and 100 everywhere gives the game's own places back. Size, from 25 to 300 %, scales a part towards its player's place, moving with it: player 1's towards the left edge of the screen, player 2's towards the centre and player 3's towards the right edge (the skill bars from the bottom, the rest from the top), so a smaller HUD stays tucked into its place. Player 3's potion, ammo and status icons, which the game draws off screen, always sit under his panel." />
+                            <TextBlock Style="{StaticResource Help}" Margin="0,6,0,0" Text="X and Y move a part from where the game draws it, in the game's 640 × 448 screen units (positive Y is down), from −640 to 640 and −448 to 448. The game draws player 1 on the left, player 3 in the middle and player 2 on the right; the defaults (player 2's X −219 and player 3's 219; their gold −266 and 266) put player 2 in the middle and player 3 on the right, and 0, 0 and 100 everywhere gives the game's own places back. Size, from 25 to 300 %, scales a part towards its player's place, moving with it: player 1's towards the left edge of the screen, player 2's towards the centre and player 3's towards the right edge (the skill bars from the bottom, the rest from the top), so a smaller HUD stays tucked into its place. Player 3's potion, ammo and status icons, which the game draws off screen, always sit under his panel. Mirrored (skill bars only) turns a skill bar round within its player's place: its text on the left of the boxes and the row of boxes running left, as the game draws player 2's. By default no skill bar is mirrored, so all three are an L with the text on the right; mirroring player 3's keeps long skill names on screen at the right edge." />
                             <Button Content="Restore three-player defaults" HorizontalAlignment="Left" Margin="0,10,0,0"
                                     Click="ThreePlayerDefaults_Click" />
                         </StackPanel>
