@@ -42,6 +42,33 @@ public partial class LevelObjectPropertiesArea : UserControl
         InitializeComponent();
         ElementSelected(null);
         PreviewKeyDown += OnPreviewKeyDown;
+        editor_Obj_NameBox.TextChanged += (_, _) => UpdateItemPropNote();
+        editor_Obj_PropertiesBox.TextChanged += (_, _) => UpdateItemPropNote();
+    }
+
+    /// <summary>The properties as Apply Changes writes them: one a line, empty lines dropped.</summary>
+    private string[] TypedProperties() =>
+        (editor_Obj_PropertiesBox.Text ?? "").Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>
+    /// For an ItemProp, says what the game lays in the level with the properties as typed, and what is wrong with them
+    /// (LevelItemPropCheck); hidden for other objects.
+    /// </summary>
+    private void UpdateItemPropNote()
+    {
+        ItemPropNote? note = null;
+        if (editor_ObjectGrid.Visibility == Visibility.Visible &&
+            (editor_Obj_NameBox.Text ?? "").Trim() == LevelObjects.ItemPropClass)
+        {
+            var dataPath = (DataContext as LevelViewModel)?.MainViewModel.World?.DataPath;
+            note = LevelItemPropCheck.Describe(TypedProperties(), App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
+                new[] { dataPath, App.Settings.Get("Files.DataPath", "") });
+        }
+
+        editor_Obj_ItemNote.Text = note?.Note ?? "";
+        editor_Obj_ItemNote.Visibility = note == null ? Visibility.Collapsed : Visibility.Visible;
+        editor_Obj_ItemProblem.Text = note?.Problem ?? "";
+        editor_Obj_ItemProblem.Visibility = note?.Problem == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>Enter in a single-line field applies the changes.</summary>
@@ -190,8 +217,7 @@ public partial class LevelObjectPropertiesArea : UserControl
             }
 
             SelectedObject.ObjectData.Properties.Clear();
-            SelectedObject.ObjectData.Properties.AddRange(
-                editor_Obj_PropertiesBox.Text.Split(new[] {'\n', '\r'}, StringSplitOptions.RemoveEmptyEntries));
+            SelectedObject.ObjectData.Properties.AddRange(TypedProperties());
 
             levelViewModel.ObjectManager.RemoveObjectFromList(SelectedObject);
 
@@ -298,6 +324,7 @@ public partial class LevelObjectPropertiesArea : UserControl
         editor_ElementGrid.Visibility = Visibility.Collapsed;
         editor_ObjectGrid.Visibility = Visibility.Visible;
         UpdateEmptyState();
+        UpdateItemPropNote();
     }
 
     private bool GetDouble(string text, out double value)

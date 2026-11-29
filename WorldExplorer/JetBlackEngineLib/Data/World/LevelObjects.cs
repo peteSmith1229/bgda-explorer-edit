@@ -19,6 +19,63 @@ public static class LevelObjects
     /// </summary>
     public const string ModelPropClass = "UserParamProp";
 
+    /// <summary>
+    /// The class of an item lying in a level: its item= property names the item in item text, as the shops
+    /// do ("item=ltMace+1"), and without one it is a healing potion. The game reads the property only with
+    /// the ItemProp fix in the executable (BgdaExecutable.ItemProp.cs).
+    /// </summary>
+    public const string ItemPropClass = "ItemProp";
+
+    /// <summary>The property an ItemProp's item comes from (the game compares the four letters and then wants '=').</summary>
+    public const string ItemPropKey = "item";
+
+    /// <summary>The item an ItemProp is without an item= property (and, without the ItemProp fix, always).</summary>
+    public const string ItemPropDefault = "healingpotion";
+
+    /// <summary>
+    /// The item text <paramref name="properties"/> give an ItemProp, as its constructor (FUN_0011E620) reads
+    /// them: the value of the first property that starts with exactly "item=", or null when none does.
+    /// </summary>
+    public static string? ItemPropText(IEnumerable<string> properties)
+    {
+        foreach (var property in properties)
+        {
+            if (IsItemProperty(property)) return property[(ItemPropKey.Length + 1)..];
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// What in <paramref name="properties"/> looks meant for an ItemProp's item but isn't read: a second item=
+    /// (only the first counts), or "Item=", "item =", " item=" (the game wants exactly "item=").
+    /// </summary>
+    public static IReadOnlyList<string> ItemPropUnread(IEnumerable<string> properties)
+    {
+        var problems = new List<string>();
+        var found = false;
+        foreach (var property in properties)
+        {
+            if (IsItemProperty(property))
+            {
+                if (found) problems.Add($"Only the first item= counts: the game doesn't read \"{property}\".");
+                found = true;
+                continue;
+            }
+
+            var equals = property.IndexOf('=');
+            var name = equals < 0 ? property : property[..equals];
+            if (name.Trim().Equals(ItemPropKey, StringComparison.OrdinalIgnoreCase))
+                problems.Add($"The game doesn't read \"{property}\": it wants item= exactly (lower case, no spaces).");
+        }
+
+        return problems;
+    }
+
+    private static bool IsItemProperty(string property) =>
+        property.Length > ItemPropKey.Length && property.StartsWith(ItemPropKey, StringComparison.Ordinal) &&
+        property[ItemPropKey.Length] == '=';
+
     /// <summary>An object faces one of 16 directions, 22.5° apart.</summary>
     public const double FacingStep = 22.5;
 

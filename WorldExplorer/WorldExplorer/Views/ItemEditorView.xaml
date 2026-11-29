@@ -339,6 +339,35 @@
                 </Grid>
             </TabItem>
 
+            <!-- ═══════════════════════════════ In levels ═══════════════════════════════ -->
+            <TabItem Header="In levels">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,4,14,8">
+                        <TextBlock Text="ITEMS LYING IN LEVELS" Style="{StaticResource Heading}" Margin="0,4,0,6" />
+                        <TextBlock Style="{StaticResource Help}" Text="A level lays an item on the ground with an ItemProp object (Add Object… in the level view). Its item= property names the item in item text, as the shops do: item=ltMace+1 is a Lt. Mace +1, and an ItemProp without one is a healing potion. Item names are the Name column of the Items page, spelled exactly (the light mace is ltMace, not mace); a name the game doesn't know gives a shortbow." />
+                        <TextBlock Style="{StaticResource Help}" Text="The game as shipped never reads item=: a mistake in its ItemProp code throws the object's properties away, so every ItemProp is a healing potion. The ItemProp fix corrects that one instruction (0x0011E674 becomes a nop). No level of the game has an ItemProp, so nothing else in the game changes. Tried in the game." />
+                        <CheckBox Content="Use the ItemProp fix" IsChecked="{Binding ItemPropFixOn}" IsEnabled="{Binding CanChangeItemPropFix}" Margin="0,4,0,6"
+                                  ToolTip="Puts the fix in when you save (or takes it out when you clear the box): an ItemProp in a level is then the item its item= property names." />
+                        <TextBlock Style="{StaticResource Help}" Text="{Binding ItemPropStatus}" />
+                        <TextBlock Style="{StaticResource Problem}" Margin="0,0,0,6" Text="{Binding ItemPropProblem}"
+                                   Visibility="{Binding ItemPropProblem, Converter={StaticResource NullToVisibility}}" />
+
+                        <Border Style="{StaticResource Card}" Padding="12,8" Margin="0,8,0,0">
+                            <StackPanel>
+                                <TextBlock Text="TRY AN ITEM= VALUE" Style="{StaticResource Text.Section}" Margin="0,0,0,4" />
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Text="item=" />
+                                    <TextBox DockPanel.Dock="Left" Width="300" Text="{Binding LevelItemText, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Item text: an item name, then +N and modifier words joined by '+' (ltMace+masterwork+2+fire). Words the game knows: fire, ice, shock, fireburst, iceburst, shockburst, wound, keen, speed, superhaste, disruption, defense, elven, fine, masterwork, mithril, adamantine, rusty, protection, strength, dexterity, constitution, intelligence, healthregeneration, magicregeneration, and numbers 1-15; with the Corrosive patch also acid and acidburst." />
+                                    <TextBlock Style="{StaticResource Help}" VerticalAlignment="Center" Margin="12,0,0,0" Text="{Binding LevelItemResult}" />
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Style="{StaticResource Help}" Margin="0,8,0,0" Text="The level view checks an ItemProp's properties as you type them, against the executable last opened or saved here (or the one next to the game's data)." />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
             <!-- ═══════════════════════════════ Glow ═══════════════════════════════ -->
             <TabItem Header="Glow">
                 <!-- The page doesn't scroll sideways (like Loot & effects): with infinite width the help would never

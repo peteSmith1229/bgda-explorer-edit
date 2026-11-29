@@ -3,8 +3,9 @@
 //
 // The Items tab of Executable Tuning (ItemEditorView.xaml): weapons, armour and other items,
 // their models, what the shops sell, materials, stance weights, the enchant glow (and glow
-// styles: ItemEditorModel.Glow.cs), the random-loot modifiers and Corrosive and Corrosive Burst
-// (ItemEditorModel.Corrosive.cs), with the names the game shows from GTEXT.LMP. Every box is text so a
+// styles: ItemEditorModel.Glow.cs), the random-loot modifiers, Corrosive and Corrosive Burst
+// (ItemEditorModel.Corrosive.cs) and the ItemProp fix for items lying in levels (ItemEditorModel.ItemProp.cs),
+// with the names the game shows from GTEXT.LMP. Every box is text so a
 // half-typed value never throws; Problem says what is wrong, and BuildEdits gathers the changes
 // for BgdaExecutable.ApplyItemEdits (all or nothing). No WPF types, so it runs in tests.
 // On a three-player executable items can be added after the game's 81 (AddItem copies the
@@ -111,6 +112,7 @@ public sealed partial class ItemEditorModel : ObservableObject
 
         LoadGlow();
         LoadCorrosive();
+        LoadItemProp();
         OnPropertyChanged(nameof(ShopRows));
         SelectedItem = Items.FirstOrDefault(i => i.Index == SelectedItem?.Index) ?? Items.FirstOrDefault();
     }
@@ -395,6 +397,7 @@ public sealed partial class ItemEditorModel : ObservableObject
     {
         foreach (var s in _allShops) s.Refresh();
         OnPropertyChanged(nameof(TryResult));
+        OnPropertyChanged(nameof(LevelItemResult));
     }
 
     // ═══════════════════════════════ shops ═══════════════════════════════
@@ -572,6 +575,7 @@ public sealed partial class ItemEditorModel : ObservableObject
         }
 
         BuildCorrosiveEdits(edits);
+        BuildItemPropEdits(edits);
         return edits;
     }
 

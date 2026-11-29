@@ -387,7 +387,8 @@ public partial class LevelView
         }
 
         var (position, facing, hint) = NewObjectPlacement();
-        var dialog = new AddObjectWindow(_lvm.MainViewModel.World?.WorldGob, position, facing, hint, archive)
+        var dialog = new AddObjectWindow(_lvm.MainViewModel.World?.WorldGob, position, facing, hint, archive,
+            _lvm.MainViewModel.World?.DataPath)
         {
             Owner = Window.GetWindow(this)
         };

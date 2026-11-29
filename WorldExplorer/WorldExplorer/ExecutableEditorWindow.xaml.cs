@@ -11,7 +11,9 @@
 // the executable. Items can be added after the game's own on three-player executables (the patch
 // frees the room), so three players can't be turned off while there are any. Corrosive and
 // Corrosive Burst put the Corrosive patch in the executable; their names go in GTEXT.LMP and the
-// item card's acid drop in INVENTRY.LMP (found like GTEXT.LMP), saved after the executable.
+// item card's acid drop in INVENTRY.LMP (found like GTEXT.LMP), saved after the executable. The In levels
+// page has the ItemProp fix, which lets an ItemProp object in a level be the item its item= property names;
+// the file saved (or opened) here is the one the level view checks ItemProp objects against.
 //
 // Three Players: switches the tested three-player patch (ADRIANNA26) on or off,
 // updates an older three-player build (ADRIANNA25 to 19) to ADRIANNA26 on
@@ -512,6 +514,8 @@ public partial class ExecutableEditorWindow : Window
         }
 
         _exe.Save(dialog.FileName);
+        App.Settings[LevelItemPropCheck.ExecutableSetting] = dialog.FileName; // what the level view checks ItemProp objects against
+        App.SaveSettings();
         WriteMonsterEdits(dialog.FileName);
         _items.RoomChanged(); // three players turned on make room for added items
         UpdateThreePlayerStatus();
