@@ -51,18 +51,18 @@ public partial class LevelObjectPropertiesArea : UserControl
         (editor_Obj_PropertiesBox.Text ?? "").Split(new[] { '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>
-    /// For an ItemProp, says what the game lays in the level with the properties as typed, and what is wrong with them
-    /// (LevelItemPropCheck); hidden for other objects.
+    /// For an ItemProp, says what the game lays in the level with the properties as typed (LevelItemPropCheck); for a Beholder,
+    /// whether it is Xantam or a mini beholder and how big (LevelBeholderCheck); and what is wrong with them. Hidden for other
+    /// objects.
     /// </summary>
     private void UpdateItemPropNote()
     {
         ItemPropNote? note = null;
-        if (editor_ObjectGrid.Visibility == Visibility.Visible &&
-            (editor_Obj_NameBox.Text ?? "").Trim() == LevelObjects.ItemPropClass)
+        if (editor_ObjectGrid.Visibility == Visibility.Visible)
         {
             var dataPath = (DataContext as LevelViewModel)?.MainViewModel.World?.DataPath;
-            note = LevelItemPropCheck.Describe(TypedProperties(), App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
-                new[] { dataPath, App.Settings.Get("Files.DataPath", "") });
+            note = LevelObjectChecks.Describe((editor_Obj_NameBox.Text ?? "").Trim(), TypedProperties(),
+                App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""), new[] { dataPath, App.Settings.Get("Files.DataPath", "") });
         }
 
         editor_Obj_ItemNote.Text = note?.Note ?? "";

@@ -76,6 +76,102 @@ public static class LevelObjects
         property.Length > ItemPropKey.Length && property.StartsWith(ItemPropKey, StringComparison.Ordinal) &&
         property[ItemPropKey.Length] == '=';
 
+    /// <summary>
+    /// The beholder's class: Xantam, the boss, or with a scale= property and the mini beholder patch in the executable
+    /// (BgdaExecutable.MiniBeholders.cs) a mini beholder at that percentage of his size.
+    /// </summary>
+    public const string BeholderClass = "Beholder";
+
+    /// <summary>The property a mini beholder's size comes from (the game compares the five letters and then wants '=').</summary>
+    public const string BeholderScaleKey = "scale";
+
+    /// <summary>What Add Object puts in a new mini beholder's properties: half Xantam's size.</summary>
+    public const string MiniBeholderPreset = "scale=50";
+
+    /// <summary>The scales a mini beholder can have: the patch makes a smaller one this and a larger one the most.</summary>
+    public const int MiniBeholderScaleMin = 10, MiniBeholderScaleMax = 300, XantamScale = 100;
+
+    /// <summary>
+    /// The number a Beholder's <paramref name="properties"/> give the patch, as it reads them (FUN_0012CB48): the first
+    /// property that starts with exactly "scale=", its value as C's atoi reads it (spaces, a sign, digits; 0 when there are
+    /// none); null when no property is a scale=.
+    /// </summary>
+    public static int? BeholderScaleValue(IEnumerable<string> properties)
+    {
+        foreach (var property in properties)
+        {
+            if (IsScaleProperty(property)) return Atoi(property[(BeholderScaleKey.Length + 1)..]);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The scale the patch makes a Beholder with <paramref name="value"/> (<see cref="BeholderScaleValue"/>): null (Xantam
+    /// himself) without one, at 0 or less, or at 100; else 10-300 (below 10 counts as 10, above 300 as 300).
+    /// </summary>
+    public static int? MiniBeholderScale(int? value) =>
+        value is not { } v || v <= 0 || v == XantamScale ? null : Math.Clamp(v, MiniBeholderScaleMin, MiniBeholderScaleMax);
+
+    /// <summary>
+    /// What in <paramref name="properties"/> looks meant for a Beholder's scale but isn't read: a second scale= (only the first
+    /// counts), "Scale=", "scale =", " scale=" (the game wants exactly "scale="), or a value with no number in front.
+    /// </summary>
+    public static IReadOnlyList<string> BeholderScaleUnread(IEnumerable<string> properties)
+    {
+        var problems = new List<string>();
+        var found = false;
+        foreach (var property in properties)
+        {
+            if (IsScaleProperty(property))
+            {
+                var value = property[(BeholderScaleKey.Length + 1)..];
+                if (found) problems.Add($"Only the first scale= counts: the game doesn't read \"{property}\".");
+                else if (!StartsWithNumber(value))
+                    problems.Add($"\"{property}\" has no number, so the game reads 0: this Beholder is Xantam himself.");
+                found = true;
+                continue;
+            }
+
+            var equals = property.IndexOf('=');
+            var name = equals < 0 ? property : property[..equals];
+            if (name.Trim().Equals(BeholderScaleKey, StringComparison.OrdinalIgnoreCase))
+                problems.Add($"The game doesn't read \"{property}\": it wants scale= exactly (lower case, no spaces).");
+        }
+
+        return problems;
+    }
+
+    private static bool IsScaleProperty(string property) =>
+        property.Length > BeholderScaleKey.Length && property.StartsWith(BeholderScaleKey, StringComparison.Ordinal) &&
+        property[BeholderScaleKey.Length] == '=';
+
+    private static bool IsCSpace(char c) => c is ' ' or '\t' or '\n' or '\v' or '\f' or '\r';
+
+    private static bool StartsWithNumber(string text)
+    {
+        var i = 0;
+        while (i < text.Length && IsCSpace(text[i])) i++;
+        if (i < text.Length && text[i] is '+' or '-') i++;
+        return i < text.Length && char.IsAsciiDigit(text[i]);
+    }
+
+    /// <summary>C's atoi: leading white space, an optional sign, then digits (as many as there are); 0 when there are none.</summary>
+    private static int Atoi(string text)
+    {
+        var i = 0;
+        while (i < text.Length && IsCSpace(text[i])) i++;
+        var negative = false;
+        if (i < text.Length && text[i] is '+' or '-') negative = text[i++] == '-';
+        long value = 0;
+        while (i < text.Length && char.IsAsciiDigit(text[i]))
+        {
+            value = Math.Min(value * 10 + (text[i++] - '0'), int.MaxValue + 1L);
+        }
+
+        return (int)Math.Clamp(negative ? -value : value, int.MinValue, int.MaxValue);
+    }
+
     /// <summary>An object faces one of 16 directions, 22.5° apart.</summary>
     public const double FacingStep = 22.5;
 

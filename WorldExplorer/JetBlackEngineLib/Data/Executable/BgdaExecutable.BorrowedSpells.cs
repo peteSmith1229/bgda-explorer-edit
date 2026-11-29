@@ -1050,7 +1050,15 @@ public partial class BgdaExecutable
         spell is not (BorrowedSpell.InsectPlague or BorrowedSpell.PoisonGasArrow or BorrowedSpell.DimensionDoor or BorrowedSpell.ExpertFocus
             or BorrowedSpell.PhaseAxe or BorrowedSpell.Shatter);
 
-    private bool PoolIsGame() => FeatPatch.Pool.All(s => BytesAre(s.Start, PoolOriginal(s.Start, s.End)));
+    /// <summary>
+    /// Every stretch of the pool holds the game's own code, but the mini beholders' while they are in
+    /// (BgdaExecutable.MiniBeholders.cs: six stretches version 26 leaves free, which no version takes).
+    /// </summary>
+    private bool PoolIsGame()
+    {
+        var mini = MiniKeepsStretches();
+        return FeatPatch.Pool.All(s => mini && IsMiniStretch(s.Start) || BytesAre(s.Start, PoolOriginal(s.Start, s.End)));
+    }
 
     /// <summary>A vtable copy as the patch writes it: the game's vtable as this file has it, with the patch's words.</summary>
     private byte[] FeatVTable((int Va, int GameVa, (int At, uint Word)[] Words) vt)
@@ -2235,7 +2243,8 @@ public partial class BgdaExecutable
 
     /// <summary>
     /// Takes the borrowed spells and Improved Enemy AI out (On or Outdated): the game's words back at the hooks and the game's own bytes back in the
-    /// whole pool (also where a test file's tripwire is). Nothing happens when it is Off; throws
+    /// whole pool (also where a test file's tripwire is), but for the mini beholders' stretches while they are in. Nothing happens
+    /// when it is Off; throws
     /// <see cref="InvalidOperationException"/> when Unrecognized.
     /// </summary>
     public void RemoveBorrowedSpells()
@@ -2255,9 +2264,15 @@ public partial class BgdaExecutable
         RestorePool();
     }
 
+    /// <summary>The game's own code back in the pool: in every stretch but the mini beholders', while they are in.</summary>
     private void RestorePool()
     {
-        foreach (var (a, b) in FeatPatch.Pool) PoolOriginal(a, b).CopyTo(_data.AsSpan(FileOffset(a)));
+        var mini = MiniKeepsStretches();
+        foreach (var (a, b) in FeatPatch.Pool)
+        {
+            if (mini && IsMiniStretch(a)) continue;
+            PoolOriginal(a, b).CopyTo(_data.AsSpan(FileOffset(a)));
+        }
     }
 
     /// <summary>Takes out the earlier version that is in (Outdated): version 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6 or 5, or the fourth or third test version.</summary>

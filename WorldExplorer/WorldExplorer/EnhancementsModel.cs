@@ -19,8 +19,10 @@
 // values. The names they need in GTEXT.LMP
 // (the Items tab's copy, so one save writes both tabs' texts) and their icons in ICONS.LMP are shared
 // (Power Attack's, Sorcerer's Blood's and Inferno Arrow's names, and Power Attack's icon, are the game's own).
-// Every box is text so a half-typed value never throws; SettingsProblem says what is wrong. No WPF types,
-// so it runs in tests.
+// Every box is text so a half-typed value never throws; SettingsProblem says what is wrong. Below the heroes' feats,
+// the Enemy AI cards (three parts of the feats patch) and the New Enemies part: the Mini Beholders card, a patch of its
+// own (BgdaExecutable.MiniBeholders.cs) in stretches of the feats pool the feats leave free, put in and taken out by
+// itself. No WPF types, so it runs in tests.
 //
 // Saving (ExecutableEditorWindow.SaveAs_Click): ReadSpells checks the boxes before the file name is
 // asked for; ApplySpells writes the executable's part once it is chosen, before the Three Players tab's
@@ -838,6 +840,104 @@ public sealed class EnemyAiCard : ObservableObject
     }
 }
 
+/// <summary>
+/// The Mini Beholders card (the New Enemies part of the tab): on or off, with no settings. With it in, a level's Beholder
+/// with a scale= property is a mini beholder, an ordinary monster made from Xantam at that size (BgdaExecutable.MiniBeholders.cs).
+/// It is a patch of its own, in six stretches of the feats pool that the feats leave free: it goes in and out by itself, with or
+/// without the new feats, the Enemy AI cards and three players. A file with test 1's version is brought up to date when saved.
+/// </summary>
+public sealed class MiniBeholdersCard : ObservableObject
+{
+    private readonly EnhancementsModel _owner;
+    private MiniBeholdersState _state;
+    private string _detail = "";
+    private string? _problem;
+    private bool _on;
+
+    internal MiniBeholdersCard(EnhancementsModel owner) => _owner = owner;
+
+    public string Title => "Mini Beholders";
+
+    /// <summary>What it does in the game.</summary>
+    public string Description =>
+        "New monsters made from Xantam: a Beholder in a level with a scale= property is a mini beholder, Xantam at that " +
+        $"percentage of his size ({BgdaExecutable.MiniBeholderScaleMin} to {BgdaExecutable.MiniBeholderScaleMax}; scale=50 is " +
+        "half). In the level editor, Add Object's Mini Beholder is a Beholder with scale=50. It has his model, eye beams, " +
+        "Magic Missiles, Ball Lightning, orbs, fire trails and bite, and fights as he does; its health and XP go by the square " +
+        "of its size (at half his size 225 health on Normal with one player, a quarter of his 900, and a quarter of his XP) " +
+        "and its bite by its size. It is an ordinary monster: no boss bar, spells hurt it (Xantam shrugs off magic), and its " +
+        "death doesn't stop the music, end the Thieves' quest or start Garik's cutscene; its eye stalks blow off as its health " +
+        "falls, as his do. A beholder's Magic Missiles, orbs and fire trails never hurt a monster, Xantam's too, as the " +
+        "heroes' spells never hurt a hero, so a group of them doesn't kill itself. A Beholder without scale= (as in Xantam's " +
+        "throne room) is Xantam himself, the boss, as before. Its model comes from beholder.lmp, which the game loads from " +
+        "the disc when the level's GOB doesn't hold it. It works with or without the new feats, the Enemy AI cards and three " +
+        "players.";
+
+    public bool On
+    {
+        get => _on;
+        set
+        {
+            if (SetProperty(ref _on, value)) _owner.Edited();
+        }
+    }
+
+    /// <summary>The mini beholder patch in the executable as it was loaded or last saved.</summary>
+    public MiniBeholdersState State => _state;
+
+    /// <summary>The tick box can be used: the file is one the patch knows, and it can go in when it isn't in.</summary>
+    public bool Usable => _state != MiniBeholdersState.Unrecognized && (InFile || _problem == null);
+
+    /// <summary>The executable has it now (as WorldExplorer writes it, or test 1's version).</summary>
+    public bool InFile => _state is MiniBeholdersState.On or MiniBeholdersState.Outdated;
+
+    /// <summary>True when saving changes it in the executable.</summary>
+    public bool Changed => Usable && (_on != InFile || _on && _state == MiniBeholdersState.Outdated);
+
+    /// <summary>Saving takes it out.</summary>
+    public bool TakingOut => Usable && InFile && !_on;
+
+    /// <summary>What is in the file and what saving does with it, in a sentence or two.</summary>
+    public string Status
+    {
+        get
+        {
+            if (_state == MiniBeholdersState.Unrecognized)
+                return _detail + " The mini beholders can't be put in or taken out here.";
+            if (!Usable) return "Can't be put in: " + _problem;
+            if (InFile)
+            {
+                if (!_on)
+                    return "Taken out when you save: every Beholder in a level is Xantam himself again, and the game's own code goes " +
+                           "back where it was.";
+                return _state == MiniBeholdersState.Outdated ? _detail : _detail + " Saving keeps it.";
+            }
+
+            return _on
+                ? "Goes in when you save. It works with or without the new feats, the Enemy AI cards and three players."
+                : "Not in this executable: every Beholder in a level is Xantam himself. Tick the box to put it in.";
+        }
+    }
+
+    /// <summary>Reads the patch's state from <paramref name="exe"/> (on opening, and after saving).</summary>
+    internal void Load(BgdaExecutable exe)
+    {
+        _state = exe.GetMiniBeholdersState(out _detail);
+        _problem = _state == MiniBeholdersState.Off ? exe.MiniBeholdersCantGoIn() : null;
+        _on = InFile;
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(State));
+    }
+
+    internal void Refresh()
+    {
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(Usable));
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(Changed));
+    }
+}
+
 public sealed class EnhancementsModel : ObservableObject
 {
     private readonly BgdaExecutable _exe;
@@ -905,6 +1005,7 @@ public sealed class EnhancementsModel : ObservableObject
             "for 10 seconds that hurt whoever is next to her). It works with or without the new feats, the other Enemy AI " +
             "cards and three players.");
         EnemyAiCards = new[] { SmarterEnemies, EnemiesUseFeats, AggressiveBosses };
+        MiniBeholders = new MiniBeholdersCard(this);
         Groups = HeroOrder.Select(h => new SpellGroup(h, Spells.Where(c => c.Info.Hero == h)
                                                            .OrderBy(c => c.Info.Title, StringComparer.CurrentCultureIgnoreCase).ToList()))
                           .Where(g => g.Cards.Count > 0).ToList();
@@ -918,19 +1019,28 @@ public sealed class EnhancementsModel : ObservableObject
     public IReadOnlyList<SpellGroup> Groups { get; }
 
     /// <summary>
-    /// The Enable all / Disable all toggle at the top of the tab: true when every card is ticked, the fifteen spells' and the
-    /// three Enemy AI cards'. Setting it ticks or unticks them all; each card keeps the settings in its boxes.
+    /// The Enable all / Disable all toggle at the top of the tab: true when every card is ticked, the fifteen spells', the
+    /// three Enemy AI cards' and Mini Beholders (when it can be used). Setting it ticks or unticks them all; each card keeps
+    /// the settings in its boxes.
     /// </summary>
     public bool AllOn
     {
-        get => Spells.All(c => c.On) && EnemyAiCards is { } ai && ai.All(c => c.On);
+        get => Spells.All(c => c.On) && EnemyAiCards is { } ai && ai.All(c => c.On) &&
+               MiniBeholders is { } mini && (mini.On || !mini.Usable);
         set
         {
-            if (!Usable) return;
-            foreach (var card in Spells) card.On = value;
-            foreach (var card in EnemyAiCards) card.On = value;
+            if (Usable)
+            {
+                foreach (var card in Spells) card.On = value;
+                foreach (var card in EnemyAiCards) card.On = value;
+            }
+
+            if (MiniBeholders.Usable) MiniBeholders.On = value;
         }
     }
+
+    /// <summary>The toggle can be used: the feats or Mini Beholders can be.</summary>
+    public bool AllUsable => Usable || MiniBeholders is { Usable: true };
 
     /// <summary>The toggle's text: "Disable all" once every card is ticked, else "Enable all".</summary>
     public string AllText => AllOn ? "Disable all" : "Enable all";
@@ -952,6 +1062,9 @@ public sealed class EnhancementsModel : ObservableObject
     /// <summary>The Aggressive Bosses card (the Enemy AI part of the tab): all six bosses fight harder.</summary>
     public EnemyAiCard AggressiveBosses { get; }
 
+    /// <summary>The Mini Beholders card (the New Enemies part of the tab): a Beholder with scale= is a mini beholder.</summary>
+    public MiniBeholdersCard MiniBeholders { get; }
+
     /// <summary>Improved Enemy AI's parts in the executable as it was loaded or last saved (0: not in).</summary>
     internal int LoadedEnemyAi { get; private set; }
 
@@ -969,12 +1082,14 @@ public sealed class EnhancementsModel : ObservableObject
         Loaded = _exe.GetBorrowedSpells();
         LoadedEnemyAi = _exe.GetEnemyAi();
         foreach (var card in EnemyAiCards) card.Load();
+        MiniBeholders.Load(_exe);
         PowerAttackMana = _exe.GetFeatSpells().FirstOrDefault(f => f.Name == "powerattack")?.EnergyCost;
         _namesApplied = false;
         foreach (var card in Spells)
             card.Load(Loaded.ContainsKey(card.Spell), Loaded.TryGetValue(card.Spell, out var s) ? s : card.Info.Default);
         OnPropertyChanged(nameof(State));
         OnPropertyChanged(nameof(Usable));
+        OnPropertyChanged(nameof(AllUsable));
         Edited();
     }
 
@@ -993,9 +1108,12 @@ public sealed class EnhancementsModel : ObservableObject
              "with or without three players."
     };
 
-    /// <summary>True when saving changes the executable's spells or Improved Enemy AI.</summary>
-    public bool Changed => Usable && (Spells.Any(c => c.Changed) || EnemyAiCards.Any(c => c.Changed) ||
-                                      _state == BorrowedSpellsState.Outdated);
+    /// <summary>True when saving changes the executable's spells, Improved Enemy AI or Mini Beholders.</summary>
+    public bool Changed => FeatsChanged || MiniBeholders.Changed;
+
+    /// <summary>True when saving changes the executable's spells or Improved Enemy AI (the feats patch).</summary>
+    private bool FeatsChanged => Usable && (Spells.Any(c => c.Changed) || EnemyAiCards.Any(c => c.Changed) ||
+                                            _state == BorrowedSpellsState.Outdated);
 
     private List<SpellCard> WillBeIn => Spells.Where(c => c.WillBeIn).ToList();
 
@@ -1019,16 +1137,21 @@ public sealed class EnhancementsModel : ObservableObject
     }
 
     /// <summary>
-    /// Writes the spells (<paramref name="spells"/> from <see cref="ReadSpells"/>) and Improved Enemy AI (the three Enemy AI cards'
-    /// parts) into the executable as the tab says: put in, updated, their settings changed, or taken out. Throws
-    /// InvalidOperationException when the file can't take them.
+    /// Writes the spells (<paramref name="spells"/> from <see cref="ReadSpells"/>), Improved Enemy AI (the three Enemy AI cards'
+    /// parts) and Mini Beholders into the executable as the tab says: put in, updated, their settings changed, or taken out.
+    /// Each patch is written only when its cards changed (the feats leave the mini beholders' stretches alone, and the mini
+    /// beholders the feats'). Throws InvalidOperationException when the file can't take them.
     /// </summary>
     public void ApplySpells(IReadOnlyDictionary<BorrowedSpell, BorrowedSpellSettings> spells)
     {
-        if (!Changed) return;
-        var ai = EnemyAiCards.Aggregate(0, (parts, card) => parts | card.PartsToSave);
-        if (spells.Count > 0 || ai != 0) _exe.SetBorrowedSpells(spells, ai);
-        else _exe.RemoveBorrowedSpells();
+        if (FeatsChanged)
+        {
+            var ai = EnemyAiCards.Aggregate(0, (parts, card) => parts | card.PartsToSave);
+            if (spells.Count > 0 || ai != 0) _exe.SetBorrowedSpells(spells, ai);
+            else _exe.RemoveBorrowedSpells();
+        }
+
+        if (MiniBeholders.Changed) _exe.SetMiniBeholders(MiniBeholders.On);
     }
 
     // ═══════════════════════════════ GTEXT.LMP: the names ═══════════════════════════════
@@ -1168,10 +1291,14 @@ public sealed class EnhancementsModel : ObservableObject
         get
         {
             var used = WillBeIn.Count > 0 || EnemyAiCards.Any(c => c.On) ? BgdaExecutable.BorrowedSpellsBytes : 0;
-            return $"New feats and the Enemy AI cards go into game code that nothing ever runs: {BgdaExecutable.FeatPoolStretches} " +
-                   $"stretches, {BgdaExecutable.FeatPoolBytes:N0} bytes, the same in the stock executable and every three-player build. " +
-                   (used > 0 ? $"They take {used:N0} bytes of it (the same for one spell, all fifteen or an Enemy AI card alone); " : "") +
-                   $"{BgdaExecutable.FeatPoolBytes - used:N0} bytes are free for more.";
+            var mini = BgdaExecutable.MiniBeholdersBytes;
+            return $"New feats, the Enemy AI cards and Mini Beholders go into game code that nothing ever runs: " +
+                   $"{BgdaExecutable.FeatPoolStretches} stretches, {BgdaExecutable.FeatPoolBytes:N0} bytes, the same in the stock " +
+                   "executable and every three-player build. " +
+                   (used > 0 ? $"The feats take {used:N0} bytes of it (the same for one spell, all fifteen or an Enemy AI card alone). " : "") +
+                   $"Mini Beholders keep {mini:N0} bytes of it ({BgdaExecutable.MiniBeholdersStretches} stretches the feats leave free), " +
+                   (MiniBeholders.On ? "which they use; " : "in or not; ") +
+                   $"{BgdaExecutable.FeatPoolBytes - used - mini:N0} bytes are free for more.";
         }
     }
 
@@ -1186,6 +1313,7 @@ public sealed class EnhancementsModel : ObservableObject
         {
             foreach (var card in EnemyAiCards) card.Refresh();
         }
+        MiniBeholders?.Refresh();
         OnPropertyChanged(nameof(AllOn));
         OnPropertyChanged(nameof(AllText));
         OnPropertyChanged(nameof(StateText));

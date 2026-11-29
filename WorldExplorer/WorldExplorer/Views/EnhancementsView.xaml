@@ -8,7 +8,7 @@
              d:DataContext="{d:DesignInstance Type=local:EnhancementsModel}">
     <!-- The Enhancements tab of Executable Tuning. DataContext: EnhancementsModel; each spell's card: SpellCard; the
          Enemy AI part's cards, below a separator after the heroes' feats: three EnemyAiCards (SmarterEnemies,
-         EnemiesUseFeats, AggressiveBosses). -->
+         EnemiesUseFeats, AggressiveBosses); the New Enemies part's card below them: MiniBeholdersCard (MiniBeholders). -->
     <UserControl.Resources>
         <Style x:Key="Help" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -159,6 +159,22 @@
             </Border>
         </DataTemplate>
 
+        <!-- the Mini Beholders card: its tick box and title, then its status and what it does -->
+        <DataTemplate DataType="{x:Type local:MiniBeholdersCard}">
+            <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
+                <Expander IsExpanded="False">
+                    <Expander.Header>
+                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
+                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Description}" />
+                    </Expander.Header>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Status}" />
+                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Description}" />
+                    </StackPanel>
+                </Expander>
+            </Border>
+        </DataTemplate>
+
         <!-- one hero's cards: "ADRIANNA", then hers in alphabetical order -->
         <DataTemplate DataType="{x:Type local:SpellGroup}">
             <StackPanel>
@@ -173,8 +189,8 @@
             <TextBlock Style="{StaticResource Help}" Text="Additions to the game that work with or without three players. Each one is turned on or off by itself here, and taking one out puts the game's own code back exactly. Nothing is written until you save." />
             <!-- every card on the tab, the heroes' feats and the monsters' -->
             <WrapPanel Margin="0,2,0,2">
-                <ToggleButton Content="{Binding AllText}" IsChecked="{Binding AllOn, Mode=TwoWay}" IsEnabled="{Binding Usable}" Margin="0,0,12,4"
-                              ToolTip="Ticks every card on the tab: the new feats, Smarter Enemies, Enemies Use Feats and Aggressive Bosses. Each keeps the settings shown on its card (unticked cards show the tested settings). Once every card is ticked it reads Disable all, and unticks them all." />
+                <ToggleButton Content="{Binding AllText}" IsChecked="{Binding AllOn, Mode=TwoWay}" IsEnabled="{Binding AllUsable}" Margin="0,0,12,4"
+                              ToolTip="Ticks every card on the tab: the new feats, Smarter Enemies, Enemies Use Feats, Aggressive Bosses and Mini Beholders. Each keeps the settings shown on its card (unticked cards show the tested settings). Once every card is ticked it reads Disable all, and unticks them all." />
             </WrapPanel>
 
             <TextBlock Text="NEW FEATS: SPELLS BORROWED FROM THE GAME'S MONSTERS, AND THE GAME'S OWN CUT FEATS" Style="{StaticResource Heading}" Margin="0,8,0,6" />
@@ -202,9 +218,15 @@
 
             <Separator Height="1" Margin="0,10,0,2" />
 
+            <TextBlock Text="NEW ENEMIES" Style="{StaticResource Heading}" />
+            <TextBlock Style="{StaticResource Help}" Text="New monsters made from the game's own, which levels can then have: the level editor's Add Object puts them in. Each is turned on or off by itself, with or without the new feats, the Enemy AI cards and three players, and taking one out puts the game's own code back exactly." />
+            <ContentControl Content="{Binding MiniBeholders}" Focusable="False" />
+
+            <Separator Height="1" Margin="0,10,0,2" />
+
             <TextBlock Text="ROOM IN THE EXECUTABLE" Style="{StaticResource Heading}" />
             <TextBlock Style="{StaticResource Help}" Text="{Binding PoolText}" />
-            <TextBlock Style="{StaticResource Help}" Text="That code is loaded with the rest of the game, so nothing is copied at start-up and the executable keeps its size. The three-player patch never touches it, so three players can be turned on or off on their tab with any of these in, the Enemy AI cards too." />
+            <TextBlock Style="{StaticResource Help}" Text="That code is loaded with the rest of the game, so nothing is copied at start-up and the executable keeps its size. The three-player patch never touches it, so three players can be turned on or off on their tab with any of these in, the Enemy AI cards and Mini Beholders too." />
         </StackPanel>
     </ScrollViewer>
 </UserControl>
