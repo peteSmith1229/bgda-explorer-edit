@@ -32,7 +32,11 @@ Alliance II files are read with the Dark Alliance formats for now.
   kinds of object:
   - **A character or object** is one of the classes the game creates: NPCs, monsters, chests and so on. The
     list shows each class with the archive its model comes from, and whether that archive is in the GOB,
-    added to it, loaded from the disc or not found.
+    added to it, loaded from the disc or not found. **Mini Beholder** is a `Beholder` with `scale=50`: with Mini
+    Beholders in the executable (Executable Tuning's Enhancements tab) it is Xantam at half his size, an ordinary
+    monster (see below); `scale=` can be 10 to 300, a percentage of his size. A `Beholder` without `scale=` is
+    Xantam himself, the boss. The note under the properties (here and in the properties panel) says which it is,
+    with its health, checked against the executable last opened or saved in Executable Tuning.
   - **A model from an archive** shows any model in one of the GOB's archives with a texture and an animation
     that loops, e.g. `barpatron.vif`, `bp_costume3.tex` and `bp_drinking1.anm` from `tman2.lmp`. This is a
     `UserParamProp` object. It can't talk, walk or fight; that needs a class (e.g. `TownMale1`, whose model
@@ -111,8 +115,9 @@ Alliance II files are read with the Dark Alliance formats for now.
   Dimension Door 3; price, mana and the values of each rank can be set; Sorcerer's Blood has a price and 1 to 5
   ranks). The tab
   groups them by hero (Adrianna's, Kromlech's, Vahn's, each in alphabetical order); each card shows its tick box and
-  opens to its settings. The Enable all toggle at the top of the tab ticks every card at once, the two Enemy AI
-  cards below included (each keeps its settings); once every card is ticked it reads Disable all and unticks them all:
+  opens to its settings. The Enable all toggle at the top of the tab ticks every card at once, the Enemy AI cards
+  and Mini Beholders below included (each keeps its settings); once every card is ticked it reads Disable all and
+  unticks them all:
   - Xantam's Fire for Adrianna: the beholder Xantam's fire trails, which burn the monsters in their path;
   - Power Attack for Kromlech: the game's own cut feat, finished: casting it readies his weapon, and his next
     melee hits (one to five, by rank) within 10 seconds do double damage. Its icon, HUD line and texts are the
@@ -235,6 +240,20 @@ Alliance II files are read with the Dark Alliance formats for now.
   three cards with four of the bosses) is brought up to date when it is saved, with Smarter Enemies and Enemies Use
   Feats (all eight older parts) when it had all of its own, and Aggressive Bosses when it had the bosses; before
   them, Aggressive Bosses goes in only when it is ticked.
+
+  Below them, the **New Enemies** part has **Mini Beholders**, a tick box of its own: a `Beholder` in a level with
+  a `scale=` property (Add Object's Mini Beholder) is a mini beholder, Xantam at that percentage of his size (10 to
+  300; `scale=50` is half). It has his model, eye beams, Magic Missiles, Ball Lightning, orbs, fire trails and bite,
+  and fights as he does; its health and XP go by the square of its size (at half his size 225 health on Normal with
+  one player, a quarter of his 900, and a quarter of his XP) and its bite by its size. It is an ordinary monster: no
+  boss bar, spells hurt it (Xantam shrugs off magic), its death doesn't stop the music, end the Thieves' quest or
+  start Garik's cutscene, and its eye stalks blow off as its health falls, as his do. A beholder's Magic Missiles,
+  orbs and fire trails never hurt a monster (Xantam's too), as the heroes' spells never hurt a hero, so a group of
+  them doesn't kill itself. A `Beholder` without `scale=` (as in Xantam's throne room) is Xantam himself, as before.
+  Its model comes from `beholder.lmp`, which the game loads from the disc when the level's GOB doesn't hold it
+  (about 2.1 MB of the level's memory: the level budget shows whether there is room). Mini Beholders is a patch of
+  its own in six of the stretches below that the feats leave free, so it goes in and out by itself; a file saved
+  with its first test version (whose beholders hurt each other) is brought up to date when saved.
 
   They go into game code nothing ever runs (about 40 KB of it in 99 stretches, the same in the stock executable and
   every three-player build, so three players can still be turned on or off), the borrowed spells' names and

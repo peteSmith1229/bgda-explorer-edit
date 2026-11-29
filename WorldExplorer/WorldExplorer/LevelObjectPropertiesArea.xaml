@@ -119,7 +119,8 @@
                      AcceptsReturn="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                      VerticalContentAlignment="Top" FontFamily="{StaticResource Font.Mono}" FontSize="12"
                      ToolTip="One property per line, e.g. name=Bartender" />
-            <!-- An ItemProp's item= checked as you type (LevelItemPropCheck): what the game lays, and what is wrong. -->
+            <!-- An ItemProp's item= (LevelItemPropCheck) or a Beholder's scale= (LevelBeholderCheck) checked as you type: what
+                 the game makes of it, and what is wrong. -->
             <TextBlock x:Name="editor_Obj_ItemNote" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"
                        Foreground="{DynamicResource Brush.TextSecondary}" />
             <TextBlock x:Name="editor_Obj_ItemProblem" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"

@@ -17,7 +17,9 @@ namespace WorldExplorer;
 /// game's object factory creates (its model comes from the class's archive),
 /// or a model from an archive, which the game shows with its UserParamProp
 /// object. Then where it goes, which way it faces and its properties. An
-/// ItemProp's item= property is checked as it is typed (LevelItemPropCheck).
+/// ItemProp's item= property is checked as it is typed (LevelItemPropCheck), and
+/// a Beholder's scale= (LevelBeholderCheck). Mini Beholder is a Beholder that
+/// starts with scale=50 (the Mini Beholders patch, Executable Tuning: Enhancements).
 /// </summary>
 public partial class AddObjectWindow : Window
 {
@@ -25,6 +27,7 @@ public partial class AddObjectWindow : Window
     private readonly List<ClassChoice> _classes;
     private readonly string? _dataPath;
     private readonly string _propertiesHint;
+    private string? _presetShown;
 
     /// <summary>The object to add, once the dialog closes with Add.</summary>
     public ObjectData? Result { get; private set; }
@@ -44,8 +47,17 @@ public partial class AddObjectWindow : Window
         _dataPath = dataPath;
         _propertiesHint = PropertiesHint.Text;
 
-        _classes = BgdaObjectClasses.All
+        var choices = BgdaObjectClasses.All
             .Select(c => new ClassChoice(c, KindName(c.Kind), Where(c.Archive)))
+            .ToList();
+        if (BgdaObjectClasses.Find(LevelObjects.BeholderClass) is { } beholder)
+        {
+            // a Beholder with scale=: a mini beholder, with Mini Beholders in the executable
+            choices.Add(new ClassChoice(beholder, KindName(beholder.Kind), Where(beholder.Archive), MiniBeholderTitle,
+                LevelObjects.MiniBeholderPreset));
+        }
+
+        _classes = choices
             .OrderBy(c => KindOrder(c.Class.Kind))
             .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -79,13 +91,19 @@ public partial class AddObjectWindow : Window
         }
     }
 
-    private sealed record ClassChoice(BgdaObjectClass Class, string Kind, string Where)
-    {
-        public string Name => Class.Name;
+    private const string MiniBeholderTitle = "Mini Beholder";
 
-        public string Detail => Class.Archive == null
+    /// <summary>
+    /// A choice in the list: a class, or (with <paramref name="Title"/>) a class under another name that starts with
+    /// <paramref name="Preset"/> in its properties (Mini Beholder: a Beholder with scale=50).
+    /// </summary>
+    private sealed record ClassChoice(BgdaObjectClass Class, string Kind, string Where, string? Title = null, string? Preset = null)
+    {
+        public string Name => Title ?? Class.Name;
+
+        public string Detail => (Title != null ? $"{Class.Name} with {Preset} · " : "") + (Class.Archive == null
             ? $"{Kind} · no model of its own"
-            : $"{Kind} · {Class.Archive} · {Where}";
+            : $"{Kind} · {Class.Archive} · {Where}");
     }
 
     private sealed record ArchiveChoice(string Name, LmpFile Lmp, bool Added)
@@ -153,6 +171,7 @@ public partial class AddObjectWindow : Window
         ClassPanel.Visibility = model ? Visibility.Collapsed : Visibility.Visible;
         ModelPanel.Visibility = model ? Visibility.Visible : Visibility.Collapsed;
         ClearProblem();
+        ShowPreset(model ? null : (ClassList.SelectedItem as ClassChoice)?.Preset);
         UpdateItemPropNote();
     }
 
@@ -179,6 +198,22 @@ public partial class AddObjectWindow : Window
 
         var c = choice.Class;
         var gobName = _gob?.Name ?? "the GOB";
+        ShowPreset(choice.Preset);
+        var intro = "";
+        if (choice.Title == MiniBeholderTitle)
+        {
+            intro = "A Beholder with scale=50: a mini beholder, Xantam at half his size (scale= is a percentage of his size, " +
+                    $"{LevelObjects.MiniBeholderScaleMin} to {LevelObjects.MiniBeholderScaleMax}). It is an ordinary monster with " +
+                    "his attacks, which never hurt monsters, and none of his boss ways. The game makes it one only with Mini " +
+                    "Beholders in the executable (Executable Tuning: Enhancements); without it, it is Xantam himself. ";
+        }
+        else if (c.Name == LevelObjects.BeholderClass)
+        {
+            intro = "Xantam, the boss: his boss bar, and his death stops the music, ends the Thieves' quest and starts Garik's " +
+                    "cutscene. With a scale= property, and Mini Beholders in the executable (Executable Tuning: Enhancements), it " +
+                    $"is a mini beholder instead: see {MiniBeholderTitle}. ";
+        }
+
         string text;
         if (c.Name == LevelObjects.ItemPropClass)
         {
@@ -209,13 +244,32 @@ public partial class AddObjectWindow : Window
 
         if (c.ExtraArchive != null) text += $" It also loads {c.ExtraArchive}.";
         text += $" It takes one of the level's {SlotName(c.Size)}.";
-        ClassInfo.Text = text;
+        if (c.Name == LevelObjects.BeholderClass && !InGob(c.Archive ?? ""))
+            text += " Where the level hasn't Xantam already, his archive takes about 2.1 MB of its memory: the level budget shows " +
+                    "whether it has room.";
+        ClassInfo.Text = intro + text;
         UpdateItemPropNote();
+    }
+
+    /// <summary>
+    /// Puts a choice's preset properties (Mini Beholder's scale=50) in the box when it is empty or holds the last preset shown;
+    /// a choice without one clears a preset left there. Properties typed by hand stay.
+    /// </summary>
+    private void ShowPreset(string? preset)
+    {
+        if (PropertiesBox == null) return; // still being built
+        var typed = PropertiesBox.Text.Trim();
+        if (typed.Length > 0 && typed != _presetShown) return;
+        _presetShown = preset;
+        PropertiesBox.Text = preset ?? "";
     }
 
     private void PropertiesBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateItemPropNote();
 
-    /// <summary>For an ItemProp, what the game lays with the properties as typed, and what is wrong with them.</summary>
+    /// <summary>
+    /// For an ItemProp, what the game lays with the properties as typed; for a Beholder (Mini Beholder too), whether it is
+    /// Xantam or a mini beholder and how big; and what is wrong with them.
+    /// </summary>
     private void UpdateItemPropNote()
     {
         if (PropertiesHint == null || ItemPropProblem == null || PropertiesBox == null || ModelMode == null || ClassList == null ||
@@ -225,10 +279,10 @@ public partial class AddObjectWindow : Window
         }
 
         ItemPropNote? note = null;
-        if (ModelMode.IsChecked != true && ClassList.SelectedItem is ClassChoice { Name: LevelObjects.ItemPropClass })
+        if (ModelMode.IsChecked != true && ClassList.SelectedItem is ClassChoice choice)
         {
             var properties = PropertiesBox.Text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
-            note = LevelItemPropCheck.Describe(properties, App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
+            note = LevelObjectChecks.Describe(choice.Class.Name, properties, App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
                 new[] { _dataPath, App.Settings.Get("Files.DataPath", "") });
         }
 
@@ -360,7 +414,7 @@ public partial class AddObjectWindow : Window
         else
         {
             if (ClassList.SelectedItem is not ClassChoice choice) return "Choose what to add.";
-            className = choice.Name;
+            className = choice.Class.Name;
         }
 
         result = LevelObjects.Create(className, x, y, z, FacingBox.SelectedIndex * LevelObjects.FacingStep, properties);

@@ -19,7 +19,10 @@ using JetBlackEngineLib.Data.World;
 
 namespace WorldExplorer;
 
-/// <summary>What the level view says about an ItemProp: a line about the item, and what is wrong (null when nothing is).</summary>
+/// <summary>
+/// What the level view says about an object's properties (an ItemProp's item, a Beholder's size: LevelBeholderCheck): a line
+/// about what the game makes of them, and what is wrong (null when nothing is).
+/// </summary>
 public sealed record ItemPropNote(string Note, string? Problem);
 
 public static class LevelItemPropCheck
@@ -147,7 +150,8 @@ public static class LevelItemPropCheck
         return text;
     }
 
-    private static (BgdaExecutable? Exe, string? Error) LoadExecutable(string path)
+    /// <summary>The executable at <paramref name="path"/>, read once and again only when the file changes (LevelBeholderCheck too).</summary>
+    internal static (BgdaExecutable? Exe, string? Error) LoadExecutable(string path)
     {
         lock (Lock)
         {

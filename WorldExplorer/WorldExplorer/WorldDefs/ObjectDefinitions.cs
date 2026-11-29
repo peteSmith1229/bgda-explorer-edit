@@ -303,7 +303,18 @@ public class ObjectDefinitions
         if (vif == null || tex == null) return null;
 
         obj.Model = new ModelVisual3D();
-        obj.Model.Children.Add(LoadModelFromOtherLmp(archive.Name, vif, tex));
+        var model = LoadModelFromOtherLmp(archive.Name, vif, tex);
+        // a mini beholder (a Beholder with scale=, with Mini Beholders in the executable) is drawn at its size
+        if (obj.ObjectData.Name == LevelObjects.BeholderClass &&
+            LevelObjects.MiniBeholderScale(LevelObjects.BeholderScaleValue(obj.ObjectData.Properties)) is { } scale)
+        {
+            var s = scale / 100.0;
+            var sized = new ModelVisual3D { Transform = new ScaleTransform3D(s, s, s) };
+            sized.Children.Add(model);
+            model = sized;
+        }
+
+        obj.Model.Children.Add(model);
         return obj;
     }
 
