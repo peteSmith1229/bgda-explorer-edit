@@ -407,7 +407,7 @@ public sealed partial class ItemEditorModel
                  {
                      nameof(CorrosiveOn), nameof(CorrosiveWillBeIn), nameof(CanTurnOnCorrosive), nameof(CanTurnOffCorrosive), nameof(CorrosiveStatus),
                      nameof(CorrosiveUsersText), nameof(CorrosiveSettingsProblem), nameof(CorrosiveSettingsText), nameof(CorrosiveNamesStatus),
-                     nameof(CorrosiveIconStatus), nameof(CanAddAcidGlow), nameof(CorrosiveChanged)
+                     nameof(CorrosiveIconStatus), nameof(CanAddAcidGlow), nameof(CorrosiveChanged), nameof(LevelItemResult)
                  })
         {
             OnPropertyChanged(p);

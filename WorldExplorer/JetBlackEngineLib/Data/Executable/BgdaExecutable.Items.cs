@@ -95,9 +95,15 @@ public sealed class ItemEdits
     /// <summary>Takes the Corrosive patch out (after the items, shops and loot lists are written: nothing may use it then).</summary>
     public bool RemoveCorrosive { get; set; }
 
+    /// <summary>
+    /// Puts the ItemProp fix in (true: an ItemProp in a level is the item its item= property names) or takes it out (false);
+    /// null leaves it as it is (BgdaExecutable.ItemProp.cs).
+    /// </summary>
+    public bool? ItemPropFix { get; set; }
+
     public bool IsEmpty => Items.Count == 0 && AddedItems == null && Models.Count == 0 && ShopTexts.Count == 0 &&
                            MaterialMultipliers == null && StanceWeights == null && Glow == null && GlowStyles == null &&
-                           !RemoveGlowStyles && Loot.Count == 0 && Corrosive == null && !RemoveCorrosive;
+                           !RemoveGlowStyles && Loot.Count == 0 && Corrosive == null && !RemoveCorrosive && ItemPropFix == null;
 }
 
 public partial class BgdaExecutable
@@ -259,7 +265,8 @@ public partial class BgdaExecutable
     /// <summary>
     /// Applies item edits together: glow styles removed, the Corrosive patch put in, then the added items and the
     /// other items (so shops can sell a new or renamed record), then models, shops, materials, stance weights, the
-    /// glow colours, glow styles and the loot lists, and the Corrosive patch taken out. When any of them is refused
+    /// glow colours, glow styles and the loot lists, the ItemProp fix put in or taken out, and the Corrosive patch
+    /// taken out. When any of them is refused
     /// nothing changes, and the exception (<see cref="ArgumentException"/> for a bad value,
     /// <see cref="InvalidOperationException"/> when there is no room for added items or glow styles or the Corrosive
     /// patch can't be used) says which. An item can only have a glow setting other than automatic when the
@@ -287,6 +294,7 @@ public partial class BgdaExecutable
             if (edits.Glow is { } glow) SetEnchantGlow(glow);
             if (edits.GlowStyles != null) SetGlowSettings(edits.GlowStyles);
             foreach (var (list, values) in edits.Loot) SetLootModifiers(list, values);
+            if (edits.ItemPropFix is { } itemPropFix) SetItemPropFix(itemPropFix);
             if (edits.RemoveCorrosive) RemoveCorrosive();
             CheckShopsSellItems();
             CheckItemGlows();

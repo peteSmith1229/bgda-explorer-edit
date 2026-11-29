@@ -57,9 +57,12 @@
             <TextBlock Text="PROPERTIES" Style="{StaticResource Heading}" />
             <TextBox x:Name="PropertiesBox" AcceptsReturn="True" Height="74" VerticalContentAlignment="Top"
                      VerticalScrollBarVisibility="Auto" FontFamily="{StaticResource Font.Mono}" FontSize="12"
-                     controls:ControlAssist.Placeholder="name=value, one a line" />
+                     controls:ControlAssist.Placeholder="name=value, one a line" TextChanged="PropertiesBox_TextChanged" />
             <TextBlock x:Name="PropertiesHint" Style="{StaticResource Hint}"
                        Text="One name=value a line, e.g. callName=Patron1. The game reads the ones the class knows." />
+            <!-- An ItemProp's item= checked as you type (LevelItemPropCheck). -->
+            <TextBlock x:Name="ItemPropProblem" Style="{StaticResource Hint}" Foreground="{DynamicResource Brush.Danger}"
+                       Visibility="Collapsed" />
         </StackPanel>
 
         <!-- ── What to add ── -->

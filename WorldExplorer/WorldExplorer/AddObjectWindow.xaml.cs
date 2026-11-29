@@ -16,12 +16,15 @@ namespace WorldExplorer;
 /// Chooses a new object for a Dark Alliance level: one of the classes the
 /// game's object factory creates (its model comes from the class's archive),
 /// or a model from an archive, which the game shows with its UserParamProp
-/// object. Then where it goes, which way it faces and its properties.
+/// object. Then where it goes, which way it faces and its properties. An
+/// ItemProp's item= property is checked as it is typed (LevelItemPropCheck).
 /// </summary>
 public partial class AddObjectWindow : Window
 {
     private readonly GobFile? _gob;
     private readonly List<ClassChoice> _classes;
+    private readonly string? _dataPath;
+    private readonly string _propertiesHint;
 
     /// <summary>The object to add, once the dialog closes with Add.</summary>
     public ObjectData? Result { get; private set; }
@@ -31,12 +34,15 @@ public partial class AddObjectWindow : Window
     /// <param name="facing">Which way it starts facing, in degrees.</param>
     /// <param name="placementHint">Where that position came from, for the hint under it.</param>
     /// <param name="archive">An archive to start with: its classes, or its models when no class uses it.</param>
+    /// <param name="dataPath">The game's data folder, where an ItemProp's item is checked against the executable next to it.</param>
     public AddObjectWindow(GobFile? gob, (float X, float Y, float Z) position, double facing, string placementHint,
-        string? archive = null)
+        string? archive = null, string? dataPath = null)
     {
         InitializeComponent();
         ThemeManager.Attach(this);
         _gob = gob;
+        _dataPath = dataPath;
+        _propertiesHint = PropertiesHint.Text;
 
         _classes = BgdaObjectClasses.All
             .Select(c => new ClassChoice(c, KindName(c.Kind), Where(c.Archive)))
@@ -147,6 +153,7 @@ public partial class AddObjectWindow : Window
         ClassPanel.Visibility = model ? Visibility.Collapsed : Visibility.Visible;
         ModelPanel.Visibility = model ? Visibility.Visible : Visibility.Collapsed;
         ClearProblem();
+        UpdateItemPropNote();
     }
 
     private void ClassFilter_TextChanged(object sender, TextChangedEventArgs e)
@@ -173,7 +180,13 @@ public partial class AddObjectWindow : Window
         var c = choice.Class;
         var gobName = _gob?.Name ?? "the GOB";
         string text;
-        if (c.Archive == null)
+        if (c.Name == LevelObjects.ItemPropClass)
+        {
+            text = "An item lying on the ground: the one its item= property names in item text, as the shops have it " +
+                   "(item=ltMace+1), with the item's own model; without one it's a healing potion. The game reads item= only " +
+                   "with the ItemProp fix in the executable (Executable Tuning: Items, In levels).";
+        }
+        else if (c.Archive == null)
         {
             text = c.ArchiveProperty != null
                 ? $"It shows a model from the archive its {c.ArchiveProperty}= property names: choose “A model from an archive” to set one up."
@@ -197,6 +210,31 @@ public partial class AddObjectWindow : Window
         if (c.ExtraArchive != null) text += $" It also loads {c.ExtraArchive}.";
         text += $" It takes one of the level's {SlotName(c.Size)}.";
         ClassInfo.Text = text;
+        UpdateItemPropNote();
+    }
+
+    private void PropertiesBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateItemPropNote();
+
+    /// <summary>For an ItemProp, what the game lays with the properties as typed, and what is wrong with them.</summary>
+    private void UpdateItemPropNote()
+    {
+        if (PropertiesHint == null || ItemPropProblem == null || PropertiesBox == null || ModelMode == null || ClassList == null ||
+            _propertiesHint == null)
+        {
+            return; // still being built
+        }
+
+        ItemPropNote? note = null;
+        if (ModelMode.IsChecked != true && ClassList.SelectedItem is ClassChoice { Name: LevelObjects.ItemPropClass })
+        {
+            var properties = PropertiesBox.Text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
+            note = LevelItemPropCheck.Describe(properties, App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
+                new[] { _dataPath, App.Settings.Get("Files.DataPath", "") });
+        }
+
+        PropertiesHint.Text = note?.Note ?? _propertiesHint;
+        ItemPropProblem.Text = note?.Problem ?? "";
+        ItemPropProblem.Visibility = note?.Problem == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>The level-budget pool an object of <paramref name="size"/> bytes takes a slot in.</summary>

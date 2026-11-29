@@ -1666,6 +1666,13 @@ public partial class MainWindow : Window
             Filter = "PS2 Executable|SLES_506.72;SLUS_*;SLES_*;*.*|All Files|*.*",
             Multiselect = false
         };
+        var last = App.Settings.Get(LevelItemPropCheck.ExecutableSetting, "") ?? "";
+        if (last.Length > 0 && Path.GetDirectoryName(last) is { } folder && Directory.Exists(folder))
+        {
+            open.InitialDirectory = folder;
+            open.FileName = Path.GetFileName(last);
+        }
+
         if (open.ShowDialog(this) != true) return;
 
         JetBlackEngineLib.Data.Executable.BgdaExecutable exe;
@@ -1680,6 +1687,9 @@ public partial class MainWindow : Window
             return;
         }
 
+        // the level view checks ItemProp objects against the executable last opened or saved here
+        App.Settings[LevelItemPropCheck.ExecutableSetting] = open.FileName;
+        App.SaveSettings();
         new ExecutableEditorWindow(exe) { Owner = this }.ShowDialog();
     }
 
