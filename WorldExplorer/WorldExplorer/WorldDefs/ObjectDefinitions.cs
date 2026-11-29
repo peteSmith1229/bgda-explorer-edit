@@ -72,6 +72,9 @@ public class ObjectDefinitions
         // A model from any archive (Dark Alliance: lump=, model=, texture=)
         AddDef(LevelObjects.ModelPropClass, ParseUserParamPropObject);
 
+        // Xantam, or with scale= a mini beholder (Dark Alliance)
+        AddDef(LevelObjects.BeholderClass, ParseBeholderObject);
+
         // == RTA Objects
         // Characters
         AddDef("NPC", ParseObjectWithLumpProp("name"));
@@ -303,18 +306,37 @@ public class ObjectDefinitions
         if (vif == null || tex == null) return null;
 
         obj.Model = new ModelVisual3D();
-        var model = LoadModelFromOtherLmp(archive.Name, vif, tex);
-        // a mini beholder (a Beholder with scale=, with Mini Beholders in the executable) is drawn at its size
-        if (obj.ObjectData.Name == LevelObjects.BeholderClass &&
-            LevelObjects.MiniBeholderScale(LevelObjects.BeholderScaleValue(obj.ObjectData.Properties)) is { } scale)
+        obj.Model.Children.Add(LoadModelFromOtherLmp(archive.Name, vif, tex));
+        return obj;
+    }
+
+    /// <summary>The beholder's archive and his fighting model (beholder.lmp also holds xantamtalk, his talking face).</summary>
+    private const string BeholderArchive = "beholder.lmp", BeholderModel = "bh2.vif", BeholderTexture = "bh2.tex";
+
+    /// <summary>Xantam's draw scale (his constructor sets +0x168 to 1.5; most creatures draw at 1).</summary>
+    private const double XantamDrawScale = 1.5;
+
+    /// <summary>
+    /// A Dark Alliance Beholder: Xantam's fighting model from beholder.lmp (the GOB's, else the disc's), at his draw scale,
+    /// or with scale= a mini beholder at that percentage of it (as the Mini Beholders patch makes one).
+    /// </summary>
+    private VisualObjectData? ParseBeholderObject(VisualObjectData obj)
+    {
+        if (obj.ObjectData == null || _manager.LevelViewModel.MainViewModel.EngineVersion != EngineVersion.DarkAlliance)
         {
-            var s = scale / 100.0;
-            var sized = new ModelVisual3D { Transform = new ScaleTransform3D(s, s, s) };
-            sized.Children.Add(model);
-            model = sized;
+            return ParseClassObject(obj) ?? ParseBaseObject(obj);
         }
 
-        obj.Model.Children.Add(model);
+        var model = FindLevelArchive(BeholderArchive) != null
+            ? LoadModelFromOtherLmp(BeholderArchive, BeholderModel, BeholderTexture)
+            : LoadModelFromExternalLmp(BeholderArchive.ToUpperInvariant(), BeholderModel, BeholderTexture);
+        var size = XantamDrawScale *
+                   (LevelObjects.MiniBeholderScale(LevelObjects.BeholderScaleValue(obj.ObjectData.Properties)) ?? LevelObjects.XantamScale) /
+                   LevelObjects.XantamScale;
+        var sized = new ModelVisual3D { Transform = new ScaleTransform3D(size, size, size) };
+        sized.Children.Add(model);
+        obj.Model = new ModelVisual3D();
+        obj.Model.Children.Add(sized);
         return obj;
     }
 

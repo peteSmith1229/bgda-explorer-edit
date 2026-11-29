@@ -36,7 +36,9 @@ Alliance II files are read with the Dark Alliance formats for now.
     Beholders in the executable (Executable Tuning's Enhancements tab) it is Xantam at half his size, an ordinary
     monster (see below); `scale=` can be 10 to 300, a percentage of his size. A `Beholder` without `scale=` is
     Xantam himself, the boss. The note under the properties (here and in the properties panel) says which it is,
-    with its health, checked against the executable last opened or saved in Executable Tuning.
+    with its health, checked against the executable last opened or saved in Executable Tuning. The level view draws a
+    `Beholder` with Xantam's model (`beholder.lmp` from the GOB, else the game's data folder) at his size, and a mini
+    beholder at its own.
   - **A model from an archive** shows any model in one of the GOB's archives with a texture and an animation
     that loops, e.g. `barpatron.vif`, `bp_costume3.tex` and `bp_drinking1.anm` from `tman2.lmp`. This is a
     `UserParamProp` object. It can't talk, walk or fight; that needs a class (e.g. `TownMale1`, whose model
