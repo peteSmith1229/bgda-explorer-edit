@@ -1,0 +1,167 @@
+// ═══════════════════════════════════════════════════════════════════════════════
+// GENERATED FILE — do not edit by hand. Made by make_object_models.py (BGDA_patches/viewport-models-1/tools)
+// from the stock SLES_506.72 (PAL, md5 34874fe1aaed80fe52ad3911a7f304aa).
+// Drop into WorldExplorer/JetBlackEngineLib/Data/World/BgdaObjectModels.cs
+//
+// The archive, model and texture the game draws each object class with: from the resource table a
+// creature's constructor passes on (archive, models, textures, animations), or the files a class's case of
+// the object factory FUN_00121648 names, with a few classes settled by hand from what the disc holds.
+// Classes not listed have no model of their own (lights, effects, triggers, doors and other logic).
+// ═══════════════════════════════════════════════════════════════════════════════
+using System;
+using System.Collections.Generic;
+
+namespace JetBlackEngineLib.Data.World;
+
+/// <summary>What the game draws an object class with: a model and its texture from an archive.</summary>
+/// <param name="Archive">The .lmp archive (the level's GOB holds it, or the game loads it from the disc).</param>
+/// <param name="Model">The .vif model in it.</param>
+/// <param name="Texture">The .tex texture in it.</param>
+public sealed record BgdaObjectModel(string Archive, string Model, string Texture);
+
+public static class BgdaObjectModels
+{
+    /// <summary>The model of every class that has one, by class name (as objects.ob spells it).</summary>
+    public static readonly IReadOnlyDictionary<string, BgdaObjectModel> ByClass =
+        new Dictionary<string, BgdaObjectModel>(StringComparer.Ordinal)
+        {
+            ["Bartender"] = new("bartend.lmp", "bartender.vif", "bartender.tex"),
+            ["ShopKeep"] = new("bartley.lmp", "shopkeep1.vif", "shopkeep1.tex"),
+            ["Ethon"] = new("ethon.lmp", "ethon.vif", "ethon.tex"),
+            ["Fayed"] = new("fayed.lmp", "fayed.vif", "fayed.tex"),
+            ["Garik"] = new("garik.lmp", "garik.vif", "garik.tex"),
+            ["Bartley"] = new("bartley.lmp", "shopkeep1.vif", "shopkeep1.tex"),
+            ["Drunk"] = new("drunk.lmp", "drunk.vif", "drunk.tex"),
+            ["Lecher"] = new("nebbish.lmp", "nebbish.vif", "nebbish.tex"),
+            ["Uncle"] = new("uncle.lmp", "uncle.vif", "uncle.tex"),
+            ["CaravanGuard"] = new("cguard.lmp", "caravang.vif", "caravang.tex"),
+            ["Hoochie"] = new("hoochie.lmp", "hoochie.vif", "hoochie.tex"),
+            ["Peyton"] = new("bartend.lmp", "bartender.vif", "bartender.tex"),
+            ["Branoch"] = new("branoch.lmp", "branoch.vif", "branoch.tex"),
+            ["Brogan"] = new("brogan.lmp", "brogan.vif", "brogan.tex"),
+            ["Torrgeir"] = new("torrgeir.lmp", "tor.vif", "tor.tex"),
+            ["Kolgrim"] = new("kolgrim.lmp", "kolgrim.vif", "kolgrim.tex"),
+            ["Thief1"] = new("thief1.lmp", "thief_1.vif", "thief_1.tex"),
+            ["Thief2"] = new("thief2.lmp", "thief_2.vif", "thief_2.tex"),
+            ["Thief3"] = new("thief3.lmp", "thv3.vif", "thv3.tex"),
+            ["NPCGuard1"] = new("watchmen.lmp", "watchman1.vif", "watchman1.tex"),
+            ["NPCGuard2"] = new("watchmen.lmp", "watchman2.vif", "watchman2.tex"),
+            ["Sleyvas"] = new("sleyvas.lmp", "sleyvas.vif", "sleyvas.tex"),
+            ["Keledon"] = new("keledon.lmp", "keledon.vif", "keledon.tex"),
+            ["Guard"] = new("watchmen.lmp", "watchman1.vif", "watchman1.tex"),
+            ["AmbientRat"] = new("ratsmall.lmp", "rat_ambient_brown.vif", "rat_ambient_brown.tex"),
+            ["Beholder"] = new("beholder.lmp", "bh2.vif", "bh2.tex"),
+            ["BlackSteelGolem"] = new("g_bsteel.lmp", "blksteel_golem.vif", "blksteel_golem.tex"),
+            ["BrassGolem"] = new("g_brass.lmp", "brassgolem.vif", "brassgolem.tex"),
+            ["BronzeGolem"] = new("g_bronze.lmp", "bronze.vif", "bronze.tex"),
+            ["BugBear"] = new("bugbear.lmp", "bugbear.vif", "bugbear.tex"),
+            ["Bulette"] = new("bulette.lmp", "bulette.vif", "bulette.tex"),
+            ["Cat"] = new("cat.lmp", "cata.vif", "cata.tex"),
+            ["DisplacerBeast"] = new("dbeast.lmp", "dbeast.vif", "dbeast.tex"),
+            ["Dragon"] = new("dragon.lmp", "dragona.vif", "dragona.tex"),
+            ["DrowFemale"] = new("drow_f.lmp", "drowfemale.vif", "drowfemale.tex"),
+            ["DrowMale"] = new("drow_m.lmp", "darkmale.vif", "darkmale.tex"),
+            ["DrowRider"] = new("drow_r.lmp", "darkrider.vif", "darkrider.tex"),
+            ["Eldrith"] = new("eldrith.lmp", "eldrith.vif", "eldrith.tex"),
+            ["FireElemental"] = new("fireele.lmp", "fire.vif", "fire.tex"),
+            ["FrostGiant"] = new("fgiant.lmp", "frostg.vif", "frostg.tex"),
+            ["DeadDwarf"] = new("kolgrim.lmp", "kolgrim.vif", "kolgrim.tex"),
+            ["Gargoyle"] = new("gargoyle.lmp", "gargoyle.vif", "gargoyle.tex"),
+            ["GasSpore"] = new("spore.lmp", "spore.vif", "spore.tex"),
+            ["GelCube"] = new("cube.lmp", "gcube.vif", "gcube.tex"),
+            ["GiantRat"] = new("ratgiant.lmp", "giant_rat_brown.vif", "giant_rat_brown.tex"),
+            ["GhostMale"] = new("gtman1.lmp", "man1.vif", "man1.tex"),
+            ["Gnoll"] = new("gnoll.lmp", "gnoll.vif", "gnoll.tex"),
+            ["Karne"] = new("karne.lmp", "karne.vif", "karne.tex"),
+            ["Kobold"] = new("kobold.lmp", "kobold.vif", "kobold.tex"),
+            ["KoboldShaman"] = new("kshaman.lmp", "kbshaman.vif", "kbshaman.tex"),
+            ["Lilivarra"] = new("lilvarra.lmp", "lilivarra.vif", "lilivarra.tex"),
+            ["Lizardman"] = new("lizardm.lmp", "lizardman.vif", "lizardman.tex"),
+            ["Minotaur"] = new("minotaur.lmp", "minotaur.vif", "minotaur.tex"),
+            ["Ogre"] = new("ogre.lmp", "ogre.vif", "ogre.tex"),
+            ["OnyxGolem"] = new("g_onyx.lmp", "onyx.vif", "onyx.tex"),
+            ["Sessth"] = new("sessth.lmp", "sessth.vif", "sessth.tex"),
+            ["Skeleton"] = new("skeleton.lmp", "skeleton.vif", "skeleton.tex"),
+            ["Slime"] = new("slime.lmp", "slime.vif", "slime.tex"),
+            ["SmallSpider"] = new("spider.lmp", "spider.vif", "spider.tex"),
+            ["Spider"] = new("spider.lmp", "spider.vif", "spider.tex"),
+            ["SteelGolem"] = new("g_steel.lmp", "steelgolem.vif", "steelgolem.tex"),
+            ["TownDwarf"] = new("dwarf_m.lmp", "dwarf_1.vif", "dwarf_1.tex"),
+            ["TownFemale1"] = new("twoman1.lmp", "woman1.vif", "woman1.tex"),
+            ["TownFemale2"] = new("twoman2.lmp", "woman2.vif", "woman2.tex"),
+            ["TownMale1"] = new("tman1.lmp", "man1.vif", "man1.tex"),
+            ["Thief"] = new("thief.lmp", "thief.vif", "thief.tex"),
+            ["Umberhulk"] = new("uhulk.lmp", "hulk1.vif", "hulk1.tex"),
+            ["Wolf"] = new("wolf.lmp", "wolf_winter.vif", "wolf_winter.tex"),
+            ["Yeti"] = new("yeti.lmp", "yeti.vif", "yeti.tex"),
+            ["Zombie"] = new("zombie.lmp", "zombie.vif", "zombie.tex"),
+            ["SackSpill"] = new("sackburl.lmp", "sackburlap_spill.vif", "sackburlap_spill.tex"),
+            ["Chest"] = new("chest.lmp", "chest_large.vif", "chest_large.tex"),
+            ["Chest2"] = new("chest2.lmp", "chest2.vif", "chest2.tex"),
+            ["Chest3"] = new("chest3.lmp", "chest3.vif", "chest3.tex"),
+            ["WickBasketA"] = new("baskets.lmp", "wickbasketa.vif", "wickbasketa.tex"),
+            ["WickBasketB"] = new("baskets.lmp", "wickbasketb.vif", "wickbasketb.tex"),
+            ["OnyxPotA"] = new("onyxl1.lmp", "onyx_pota.vif", "onyx_pota.tex"),
+            ["OnyxPotB"] = new("onyxl1.lmp", "onyx_potb.vif", "onyx_potb.tex"),
+            ["OnyxPotC"] = new("onyxl1.lmp", "onyx_potc.vif", "onyx_potc.tex"),
+            ["OnyxPotD"] = new("onyxl1.lmp", "onyx_potd.vif", "onyx_potd.tex"),
+            ["OnyxChest"] = new("ox_chest.lmp", "onyx_chest.vif", "onyx_chest.tex"),
+            ["OnyxPalletEmpty"] = new("ox_plt.lmp", "onyx_pallet_empty.vif", "onyx_pallet_empty.tex"),
+            ["OnyxPalletLeaned"] = new("ox_plt.lmp", "onyx_pallet_leaned.vif", "onyx_pallet_leaned.tex"),
+            ["OnyxCrateLarge"] = new("ox_plt.lmp", "onyx_cratel.vif", "onyx_cratel.tex"),
+            ["OnyxCrateSmall"] = new("ox_plt.lmp", "onyx_crates.vif", "onyx_crates.tex"),
+            ["OnyxBarrel"] = new("ox_plt.lmp", "onyx_barrel.vif", "onyx_barrel.tex"),
+            ["Barrel"] = new("barrel.lmp", "barrel.vif", "barrel.tex"),
+            ["SnowBarrel"] = new("snobarel.lmp", "snow_barrel.vif", "snow_barrel.tex"),
+            ["Basket"] = new("baskets2.lmp", "lrg_basketa.vif", "lrg_basketa.tex"),
+            ["IceBarrel"] = new("icebarel.lmp", "ice_barrel.vif", "ice_barrel.tex"),
+            ["IceChestLarge"] = new("icechst1.lmp", "ice_chest_large.vif", "ice_chest_large.tex"),
+            ["IceCrate"] = new("icecrate.lmp", "ice_crate.vif", "ice_crate.tex"),
+            ["SnowCrate"] = new("crateb.lmp", "snow_crate.vif", "snow_crate.tex"),
+            ["HRBarrel"] = new("onyxhr.lmp", "hr_barrel.vif", "hr_barrel.tex"),
+            ["PowderKeg"] = new("powderk.lmp", "powderkeg.vif", "powderkeg.tex"),
+            ["PowderKegSnow"] = new("snowpkeg.lmp", "snow_powderkeg.vif", "snow_powderkeg.tex"),
+            ["PotA1"] = new("pot.lmp", "pota.vif", "pota.tex"),
+            ["PotA2"] = new("pot.lmp", "pota.vif", "pota.tex"),
+            ["PotB1"] = new("pot.lmp", "potb.vif", "potb.tex"),
+            ["PotB2"] = new("pot.lmp", "potb.vif", "potb.tex"),
+            ["PotC"] = new("pot.lmp", "potc.vif", "potc.tex"),
+            ["Crate"] = new("cratea.lmp", "cratea.vif", "cratea.tex"),
+            ["HRCratea"] = new("onyxhr.lmp", "hr_cratea.vif", "hr_cratea.tex"),
+            ["HRCrateb"] = new("onyxhr.lmp", "hr_crateb.vif", "hr_crateb.tex"),
+            ["Stonejar"] = new("stonejar.lmp", "stonejar.vif", "stonejar.tex"),
+            ["Stonejar2"] = new("stonejar.lmp", "stonejar2.vif", "stonejar2.tex"),
+            ["UrnBronze"] = new("urns.lmp", "urn_bronze.vif", "urn_bronze.tex"),
+            ["UrnSilver"] = new("urns.lmp", "urn_silver.vif", "urn_silver.tex"),
+            ["UrnGold"] = new("urns.lmp", "urn_gold.vif", "urn_gold.tex"),
+            ["Ice"] = new("icesheet.lmp", "icesheet.vif", "icesheet.tex"),
+            ["RollDoor"] = new("rolldoor.lmp", "rolldoor.vif", "rolldoor.tex"),
+            ["SaveCrystal"] = new("crystal.lmp", "book.vif", "book.tex"),
+            ["Watcher"] = new("watcher.lmp", "watcher.vif", "watcher.tex"),
+            ["Flag"] = new("flag.lmp", "flag.vif", "flag.tex"),
+            ["OnyxFlag1a"] = new("onyxl1.lmp", "banner1.vif", "banner1.tex"),
+            ["OnyxFlag2a"] = new("onyxl2.lmp", "bannerr2.vif", "bannerr2.tex"),
+            ["OnyxFlag3a"] = new("onyxhr.lmp", "banner1.vif", "banner1.tex"),
+            ["Lever"] = new("lever.lmp", "lever.vif", "lever.tex"),
+            ["MetalCrateLrg"] = new("mtlcrate.lmp", "metalcrate_large_push.vif", "metalcrate_large_push.tex"),
+            ["MetalCrateSml"] = new("mtlcrate.lmp", "metalcrate_small_push.vif", "metalcrate_small_push.tex"),
+            ["CryptPall"] = new("cryptpal.lmp", "cryptpall.vif", "cryptpall.tex"),
+            ["Orb"] = new("orb.lmp", "orb.vif", "orb.tex"),
+            ["BTube"] = new("btube.lmp", "glasstube_blue.vif", "glasstube_blue.tex"),
+            ["GTube"] = new("gtube.lmp", "glasstube_green.vif", "glasstube_green.tex"),
+            ["Bogtree"] = new("bogtree.lmp", "bogtree.vif", "bogtree.tex"),
+            ["Tree"] = new("trees.lmp", "tree.vif", "tree.tex"),
+            ["Hardwood"] = new("hardwood.lmp", "hardwood.vif", "hardwood.tex"),
+            ["EverSnw"] = new("treepine.lmp", "eversnw.vif", "eversnw.tex"),
+            ["EverGrn"] = new("treepine.lmp", "evergrn.vif", "evergrn.tex"),
+            ["CemetaryBlock"] = new("cemetary.lmp", "cemetaryblock.vif", "cemetaryblock.tex"),
+            ["CemetaryCorner"] = new("cemetary.lmp", "cemetarycorner.vif", "cemetarycorner.tex"),
+            ["CemetaryGate"] = new("cemetary.lmp", "cemetarygate.vif", "cemetarygate.tex"),
+            ["CemetaryWall"] = new("cemetary.lmp", "cemetarywall.vif", "cemetarywall.tex"),
+            ["Bush"] = new("bush.lmp", "bush.vif", "bush.tex"),
+            ["HutCloth"] = new("hutcloth.lmp", "hutcloth.vif", "hutcloth.tex"),
+        };
+
+    /// <summary>The model the game draws <paramref name="className"/> with, or null when the class has none.</summary>
+    public static BgdaObjectModel? Find(string className) => ByClass.TryGetValue(className, out var m) ? m : null;
+}

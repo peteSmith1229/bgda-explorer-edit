@@ -22,6 +22,19 @@ public class ObjectDefinitions
     private readonly ObjectManager _manager;
     private readonly Dictionary<string, ParseObjectDelegate> _objectDefinitions = new();
 
+    /// <summary>The lights and triggers: their own shapes in every render mode.</summary>
+    private readonly HashSet<string> _helperDefinitions = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The definitions Dark Alliance keeps in Rendered mode: UserParamProp's model comes from its own properties, and the
+    /// Beholder is sized by scale=. Every other Dark Alliance object is drawn from BgdaObjectModels (the definitions
+    /// below that load fixed archives, such as Player1's SELECT.LMP, are for Return to Arms).
+    /// </summary>
+    private static readonly HashSet<string> DarkAllianceDefinitions = new(StringComparer.Ordinal)
+    {
+        LevelObjects.ModelPropClass, LevelObjects.BeholderClass
+    };
+
     // Decoded object models, shared (frozen) between every object that uses
     // them. Previously each barrel / NPC re-read its LMP from disk and
     // re-decoded it — again on every undo, redo and paste. A null value
@@ -39,23 +52,23 @@ public class ObjectDefinitions
 
     private void SetupDefinitions()
     {
-        // Lights
-        AddDef("Ambient_Light", ParseLightObject);
-        AddDef("Ambient_Light2", ParseLightObject);
-        AddDef("charAmbient_Light", ParseLightObject);
-        AddDef("charAmbient_Light2", ParseLightObject);
-        AddDef("Directional_Light", ParseDirectionalObject);
-        AddDef("Directional_Light2", ParseDirectionalObject);
-        AddDef("Directional_LightD", ParseDirectionalObject);
-        AddDef("Directional_LightD2", ParseDirectionalObject);
-        AddDef("charDirectional_Light", ParseDirectionalObject);
-        AddDef("charDirectional_Light2", ParseDirectionalObject);
-        AddDef("charDirectional_LightD", ParseDirectionalObject);
-        AddDef("charDirectional_LightD2", ParseDirectionalObject);
-        AddDef("clearColor", ParseLightObject);
+        // Lights and triggers: their own shapes in every render mode
+        AddHelperDef("Ambient_Light", ParseLightObject);
+        AddHelperDef("Ambient_Light2", ParseLightObject);
+        AddHelperDef("charAmbient_Light", ParseLightObject);
+        AddHelperDef("charAmbient_Light2", ParseLightObject);
+        AddHelperDef("Directional_Light", ParseDirectionalObject);
+        AddHelperDef("Directional_Light2", ParseDirectionalObject);
+        AddHelperDef("Directional_LightD", ParseDirectionalObject);
+        AddHelperDef("Directional_LightD2", ParseDirectionalObject);
+        AddHelperDef("charDirectional_Light", ParseDirectionalObject);
+        AddHelperDef("charDirectional_Light2", ParseDirectionalObject);
+        AddHelperDef("charDirectional_LightD", ParseDirectionalObject);
+        AddHelperDef("charDirectional_LightD2", ParseDirectionalObject);
+        AddHelperDef("clearColor", ParseLightObject);
 
-        AddDef("Trigger", ParseTriggerObject);
-        AddDef("PushTrigger", ParsePushTriggerObject);
+        AddHelperDef("Trigger", ParseTriggerObject);
+        AddHelperDef("PushTrigger", ParsePushTriggerObject);
 
         AddDef("SaveCrystal", ParseSaveCrystalObject);
 
@@ -99,31 +112,78 @@ public class ObjectDefinitions
         AddDef("Wingedv", ParseToMappedLmp("BARREL.LMP", "barrel.vif", "barrel.tex"));
     }
 
+    /// <summary>
+    /// The visual for an object, by the render mode chosen in Settings (<see cref="ObjectMarkers.RenderMode"/>). Lights and
+    /// triggers keep their own shapes in every mode. Rendered (the default): a Dark Alliance object is drawn with the model
+    /// the game uses (<see cref="BgdaObjectModels"/>: from the level's GOB, else the game's data folder), or its
+    /// colour-coded marker when its class has no model; UserParamProp and Beholder keep their own definitions; other games
+    /// use the definitions below. Colour-coded markers: every object as its marker. Yellow cubes: every object as a yellow
+    /// cube. A model that can't be loaded is a red cube, and a class the game doesn't create a yellow cube.
+    /// </summary>
     public VisualObjectData? Parse(VisualObjectData obj)
     {
-        if (obj.ObjectData != null && _objectDefinitions.TryGetValue(obj.ObjectData.Name, out var del))
+        var name = obj.ObjectData?.Name ?? "";
+        if (_helperDefinitions.Contains(name)) return Invoke(_objectDefinitions[name], obj);
+
+        var darkAlliance = _manager.LevelViewModel.MainViewModel.EngineVersion == EngineVersion.DarkAlliance;
+        switch (ObjectMarkers.RenderMode)
         {
-            try
-            {
-                return del.Invoke(obj);
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine("Error parsing object definition\r\n" + ex);
-                obj.Model = new ModelVisual3D();
-                obj.Model.Children.Add(CreateBox(5, Color.FromRgb(255, 0, 0)));
-                return obj;
-            }
+            case ObjectRenderMode.YellowCubes:
+                return ParseBaseObject(obj);
+            case ObjectRenderMode.Markers:
+                // the markers know Dark Alliance's classes; other games' objects stay yellow cubes
+                return darkAlliance ? ParseMarker(obj) : ParseBaseObject(obj);
         }
 
-        // Didn't match anything: a Dark Alliance class whose archive is in the GOB shows its model
-        return ParseClassObject(obj) ?? ParseBaseObject(obj);
+        if (darkAlliance && !DarkAllianceDefinitions.Contains(name)) return Invoke(ParseDarkAllianceObject, obj);
+        return _objectDefinitions.TryGetValue(name, out var del) ? Invoke(del, obj) : ParseBaseObject(obj);
+    }
+
+    /// <summary>Runs a definition; one that throws (a model that can't be decoded) gives a red cube.</summary>
+    private static VisualObjectData? Invoke(ParseObjectDelegate del, VisualObjectData obj)
+    {
+        try
+        {
+            return del.Invoke(obj);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine("Error parsing object definition\r\n" + ex);
+            obj.Model = new ModelVisual3D();
+            obj.Model.Children.Add(CreateBox(5, ObjectMarkers.MissingModel));
+            return obj;
+        }
     }
 
     private VisualObjectData ParseBaseObject(VisualObjectData obj)
     {
-        obj.Model = CreateBox(5, Color.FromArgb(255, 255, 247, 0));
+        obj.Model = ObjectMarkers.CreateCube(5, ObjectMarkers.YellowCube);
 
+        return obj;
+    }
+
+    /// <summary>The object's colour-coded marker: what it is (BgdaObjectMarkers), or a yellow cube for a class the game doesn't create.</summary>
+    private static VisualObjectData ParseMarker(VisualObjectData obj)
+    {
+        obj.Model = ObjectMarkers.Create(BgdaObjectMarkers.KindOf(obj.ObjectData?.Name ?? ""));
+        return obj;
+    }
+
+    /// <summary>
+    /// A Dark Alliance object drawn as the game draws it: its class's model and texture (BgdaObjectModels) from the level's
+    /// GOB, or from the game's data folder when the GOB doesn't hold the archive (the game loads it from the disc then).
+    /// A class with no model of its own (a player start, a flame, a door, game logic) is drawn as its marker.
+    /// </summary>
+    private VisualObjectData? ParseDarkAllianceObject(VisualObjectData obj)
+    {
+        if (obj.ObjectData == null) return ParseBaseObject(obj);
+        var model = BgdaObjectModels.Find(obj.ObjectData.Name);
+        if (model == null) return ParseMarker(obj);
+
+        obj.Model = new ModelVisual3D();
+        obj.Model.Children.Add(FindLevelArchive(model.Archive) != null
+            ? LoadModelFromOtherLmp(model.Archive, model.Model, model.Texture)
+            : LoadModelFromExternalLmp(model.Archive, model.Model, model.Texture));
         return obj;
     }
 
@@ -131,6 +191,13 @@ public class ObjectDefinitions
     private void AddDef(string name, ParseObjectDelegate del)
     {
         _objectDefinitions.Add(name, del);
+    }
+
+    /// <summary>A light or trigger: drawn with its own shape whatever the render mode.</summary>
+    private void AddHelperDef(string name, ParseObjectDelegate del)
+    {
+        _objectDefinitions.Add(name, del);
+        _helperDefinitions.Add(name);
     }
 
     private Color ColorFromArray(float[] floats)
@@ -149,7 +216,7 @@ public class ObjectDefinitions
 
     private static Visual3D InstantiateObjectModel(Model3D? model)
     {
-        if (model == null) return CreateBox(5, Color.FromRgb(255, 0, 0));
+        if (model == null) return CreateBox(5, ObjectMarkers.MissingModel);
         return new ModelVisual3D
         {
             Content = model,
@@ -164,8 +231,7 @@ public class ObjectDefinitions
             throw new InvalidOperationException("Missing world instance");
         EnsureCacheMatchesWorld(world);
 
-        var dataPath = world.DataPath;
-        var lmpPath = Path.Combine(dataPath, lmpName.ToUpperInvariant());
+        var lmpPath = FindDataFile(world, lmpName);
         var cacheKey = lmpPath + "|" + file + "|" + textureFile;
 
         if (!_externalModelCache.TryGetValue(cacheKey, out var model))
@@ -175,6 +241,26 @@ public class ObjectDefinitions
         }
 
         return InstantiateObjectModel(model);
+    }
+
+    /// <summary>
+    /// An archive the GOB doesn't hold, as the game finds it on the disc: in the opened file's folder, else in the game's
+    /// data folder (Settings: Files). When it is in neither, the path in the opened file's folder (the model is missing).
+    /// </summary>
+    private static string FindDataFile(World world, string fileName)
+    {
+        var name = fileName.ToUpperInvariant();
+        var inFileFolder = Path.Combine(world.DataPath, name);
+        if (File.Exists(inFileFolder)) return inFileFolder;
+
+        var dataFolder = App.Settings.Get("Files.DataPath", "");
+        if (!string.IsNullOrWhiteSpace(dataFolder))
+        {
+            var inDataFolder = Path.Combine(dataFolder, name);
+            if (File.Exists(inDataFolder)) return inDataFolder;
+        }
+
+        return inFileFolder;
     }
 
     private static Model3D? DecodeExternalModel(World world, string lmpPath, string lmpName, string file,
@@ -220,7 +306,7 @@ public class ObjectDefinitions
         var archive = FindLevelArchive(lmpName);
         if (archive == null)
         {
-            return CreateBox(5, Color.FromRgb(255, 0, 0));
+            return CreateBox(5, ObjectMarkers.MissingModel);
         }
 
         var world = _manager.LevelViewModel.MainViewModel.World;
@@ -275,41 +361,6 @@ public class ObjectDefinitions
         return model;
     }
 
-    /// <summary>
-    /// A Dark Alliance object whose class takes its model from an archive in
-    /// the GOB, drawn with that model when the archive has one obvious model:
-    /// its only one, or the one named after the archive. Null otherwise.
-    /// </summary>
-    private VisualObjectData? ParseClassObject(VisualObjectData obj)
-    {
-        if (obj.ObjectData == null || _manager.LevelViewModel.MainViewModel.EngineVersion != EngineVersion.DarkAlliance)
-        {
-            return null;
-        }
-
-        var archiveName = BgdaObjectClasses.Find(obj.ObjectData.Name)?.Archive;
-        var archive = archiveName == null ? null : FindLevelArchive(archiveName);
-        if (archive == null) return null;
-
-        var names = archive.EffectiveEntryNames();
-        string? Pick(string extension)
-        {
-            var candidates = names.Where(n => n.EndsWith(extension, StringComparison.OrdinalIgnoreCase)).ToList();
-            if (candidates.Count == 1) return candidates[0];
-            var named = Path.GetFileNameWithoutExtension(archiveName) + extension;
-            return candidates.FirstOrDefault(n => string.Equals(n, named, StringComparison.OrdinalIgnoreCase));
-        }
-
-        var vif = Pick(".vif");
-        var tex = vif == null ? null : names.FirstOrDefault(n =>
-            string.Equals(n, Path.GetFileNameWithoutExtension(vif) + ".tex", StringComparison.OrdinalIgnoreCase)) ?? Pick(".tex");
-        if (vif == null || tex == null) return null;
-
-        obj.Model = new ModelVisual3D();
-        obj.Model.Children.Add(LoadModelFromOtherLmp(archive.Name, vif, tex));
-        return obj;
-    }
-
     /// <summary>The beholder's archive and his fighting model (beholder.lmp also holds xantamtalk, his talking face).</summary>
     private const string BeholderArchive = "beholder.lmp", BeholderModel = "bh2.vif", BeholderTexture = "bh2.tex";
 
@@ -324,7 +375,7 @@ public class ObjectDefinitions
     {
         if (obj.ObjectData == null || _manager.LevelViewModel.MainViewModel.EngineVersion != EngineVersion.DarkAlliance)
         {
-            return ParseClassObject(obj) ?? ParseBaseObject(obj);
+            return ParseBaseObject(obj);
         }
 
         var model = FindLevelArchive(BeholderArchive) != null
@@ -561,7 +612,7 @@ public class ObjectDefinitions
         obj.Model = new ModelVisual3D();
         if (string.IsNullOrEmpty(lump) || string.IsNullOrEmpty(model) || string.IsNullOrEmpty(texture))
         {
-            obj.Model.Children.Add(CreateBox(5, Color.FromRgb(255, 0, 0)));
+            obj.Model.Children.Add(CreateBox(5, ObjectMarkers.MissingModel));
         }
         else if (FindLevelArchive(lump) != null)
         {
@@ -593,7 +644,7 @@ public class ObjectDefinitions
                 else
                 {
                     obj.Model ??= new ModelVisual3D();
-                    obj.Model.Children.Add(CreateBox(5, Color.FromRgb(255, 0, 0)));
+                    obj.Model.Children.Add(CreateBox(5, ObjectMarkers.MissingModel));
                 }
             }
 

@@ -56,6 +56,20 @@
             <TextBlock Style="{StaticResource Hint}"
                        Text="On by default: textures are drawn fully opaque, so stray alpha values don't make them see-through. Turn it off to see the textures' transparency." />
 
+            <!-- ── Render models/objects ── -->
+            <TextBlock Text="RENDER MODELS/OBJECTS" Style="{StaticResource Heading}" />
+            <StackPanel Orientation="Horizontal">
+                <RadioButton x:Name="renderModelsRadio" Content="Rendered" GroupName="RenderObjects" Margin="0,0,20,0"
+                             Checked="RenderMode_Checked" />
+                <RadioButton x:Name="renderMarkersRadio" Content="Colour-coded markers" GroupName="RenderObjects"
+                             Margin="0,0,20,0" Checked="RenderMode_Checked" />
+                <RadioButton x:Name="renderCubesRadio" Content="Yellow cubes" GroupName="RenderObjects"
+                             Checked="RenderMode_Checked" />
+            </StackPanel>
+            <TextBlock x:Name="renderModeHint" Style="{StaticResource Hint}" />
+            <!-- Filled from ObjectMarkers.All: a swatch and a name for each kind of marker. -->
+            <WrapPanel x:Name="markerLegend" Margin="0,8,0,0" />
+
             <!-- ── Level editor ── -->
             <TextBlock Text="LEVEL EDITOR" Style="{StaticResource Heading}" />
             <DockPanel>

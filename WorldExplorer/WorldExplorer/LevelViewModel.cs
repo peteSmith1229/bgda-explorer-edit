@@ -495,6 +495,17 @@ public class LevelViewModel : BaseViewModel
         RaiseHistoryChanged();
     }
 
+    /// <summary>
+    /// Draws the level's objects again with the render mode now chosen in Settings (Render models/objects). Nothing in the
+    /// level changes, so there's nothing to save or undo; the selected object is cleared, as its visual is replaced.
+    /// </summary>
+    public void RefreshObjectVisuals()
+    {
+        ObjectManager.RebuildVisuals();
+        SelectedObject = null;
+        RebuildScene();
+    }
+
     /// <summary>Reverts the most recent edit.</summary>
     public void Undo()
     {

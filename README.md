@@ -332,6 +332,20 @@ Alliance II files are read with the Dark Alliance formats for now.
   the file is saved; you are asked before unsaved changes would be lost.
 - Level textures for a GOB come from the `.TEX` file with the same name next to it (e.g. `TAVERN.TEX`). They
   are drawn opaque by default; turn off Force opaque in Settings to see their transparency.
+- **How the Level view draws a level's objects** is set by Render models/objects in Settings:
+  - **Rendered** (the default) draws each Dark Alliance object with the model the game uses. The class's archive,
+    model and texture come from the executable (`BgdaObjectModels.cs`): Lizardmen, townsfolk, Onyx crates and every
+    other class draw their own model, not a guess from the archive. The archive comes from the level's GOB, or
+    else from the game's data folder (next to the GOB, or the one in Settings), as the game loads it from the disc.
+  - **Colour-coded markers** draws every object as a marker coloured by what it is: monster, character, animal,
+    player start, prop, item, effect (flames, lamps, steam), trap, door or mechanism, or game logic. No models
+    are loaded.
+  - **Yellow cubes** draws every object as a plain yellow cube.
+
+  In Rendered mode, objects with no model of their own get their marker: player starts, flames, doors, traps and
+  game logic such as blockers and timers. Lights and triggers keep their own shapes in every mode. A yellow cube
+  is a name the game's object factory doesn't create (e.g. `spittingFish`), and a red cube a model that couldn't
+  be loaded. Settings shows the colours; changing the mode redraws the open level's objects without reloading it.
 - Entries without a decoder, or that fail to decode, are shown in Details as a hex dump of their first 256
   bytes. Change Hex dump length in Settings (16 to 1,048,576 bytes) to see more or less of them.
 
