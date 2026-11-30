@@ -142,9 +142,92 @@ public static class LevelObjects
         return problems;
     }
 
-    private static bool IsScaleProperty(string property) =>
-        property.Length > BeholderScaleKey.Length && property.StartsWith(BeholderScaleKey, StringComparison.Ordinal) &&
-        property[BeholderScaleKey.Length] == '=';
+    private static bool IsScaleProperty(string property) => IsKeyProperty(property, BeholderScaleKey);
+
+    /// <summary>
+    /// The cat's class (no level of the game has one): it wanders, or with type= not 0 sits for good. With Friendly Cats in
+    /// the executable (BgdaExecutable.Cats.cs) it doesn't stop the heroes talking, and color=1 to 9 picks its coat.
+    /// </summary>
+    public const string CatClass = "Cat";
+
+    /// <summary>The property that makes a cat sit for good when it isn't 0 (the game compares the four letters, then wants '=').</summary>
+    public const string CatTypeKey = "type";
+
+    /// <summary>The property Friendly Cats reads a cat's coat from: 1 to 9 is cata.tex to cati.tex.</summary>
+    public const string CatColorKey = "color";
+
+    /// <summary>What Add Object puts in a new sitting cat's properties.</summary>
+    public const string SittingCatPreset = "type=1";
+
+    /// <summary>The value of a Cat's first type= as the game reads it (FUN_0012CB48: C's atoi); null when it has none.</summary>
+    public static int? CatTypeValue(IEnumerable<string> properties) => FirstIntValue(properties, CatTypeKey);
+
+    /// <summary>The value of a Cat's first color= as Friendly Cats reads it (FUN_0012CB48: C's atoi); null when it has none.</summary>
+    public static int? CatColorValue(IEnumerable<string> properties) => FirstIntValue(properties, CatColorKey);
+
+    /// <summary>The coat Friendly Cats gives a cat with color= <paramref name="color"/>: 0-8 (cata to cati) for 1-9, else null (random).</summary>
+    public static int? CatCoat(int? color) => color is >= 1 and <= 9 ? color - 1 : null;
+
+    /// <summary>
+    /// What in a Cat's <paramref name="properties"/> looks meant for its type or coat but isn't read as meant: a second type= or
+    /// color= (only the first counts), "Type=", "color =", " color=" (the game wants the names exactly), a value with no number
+    /// in front, or a color outside 1 to 9.
+    /// </summary>
+    public static IReadOnlyList<string> CatUnread(IEnumerable<string> properties)
+    {
+        var problems = new List<string>();
+        var list = properties as IReadOnlyCollection<string> ?? properties.ToList();
+        foreach (var key in new[] { CatTypeKey, CatColorKey })
+        {
+            var found = false;
+            foreach (var property in list)
+            {
+                if (IsKeyProperty(property, key))
+                {
+                    var value = property[(key.Length + 1)..];
+                    if (found)
+                    {
+                        problems.Add($"Only the first {key}= counts: the game doesn't read \"{property}\".");
+                    }
+                    else if (!StartsWithNumber(value))
+                    {
+                        problems.Add(key == CatTypeKey
+                            ? $"\"{property}\" has no number, so the game reads 0: this cat wanders."
+                            : $"\"{property}\" has no number, so the game reads 0: this cat's coat is random.");
+                    }
+                    else if (key == CatColorKey && Atoi(value) is var color && color != 0 && CatCoat(color) == null)
+                    {
+                        problems.Add($"\"{property}\" isn't 1 to 9, so this cat's coat is random.");
+                    }
+
+                    found = true;
+                    continue;
+                }
+
+                var equals = property.IndexOf('=');
+                var name = equals < 0 ? property : property[..equals];
+                if (name.Trim().Equals(key, StringComparison.OrdinalIgnoreCase))
+                    problems.Add($"The game doesn't read \"{property}\": it wants {key}= exactly (lower case, no spaces).");
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>True when <paramref name="property"/> starts with exactly <paramref name="key"/> and '=', as FUN_0012CB48 matches.</summary>
+    private static bool IsKeyProperty(string property, string key) =>
+        property.Length > key.Length && property.StartsWith(key, StringComparison.Ordinal) && property[key.Length] == '=';
+
+    /// <summary>The first property named exactly <paramref name="key"/>, its value as C's atoi reads it; null when there is none.</summary>
+    private static int? FirstIntValue(IEnumerable<string> properties, string key)
+    {
+        foreach (var property in properties)
+        {
+            if (IsKeyProperty(property, key)) return Atoi(property[(key.Length + 1)..]);
+        }
+
+        return null;
+    }
 
     private static bool IsCSpace(char c) => c is ' ' or '\t' or '\n' or '\v' or '\f' or '\r';
 

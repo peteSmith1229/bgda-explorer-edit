@@ -52,8 +52,8 @@ public partial class LevelObjectPropertiesArea : UserControl
 
     /// <summary>
     /// For an ItemProp, says what the game lays in the level with the properties as typed (LevelItemPropCheck); for a Beholder,
-    /// whether it is Xantam or a mini beholder and how big (LevelBeholderCheck); and what is wrong with them. Hidden for other
-    /// objects.
+    /// whether it is Xantam or a mini beholder and how big (LevelBeholderCheck); for a Cat, whether it wanders or sits, its
+    /// coat and whether it stops the heroes talking (LevelCatCheck); and what is wrong with them. Hidden for other objects.
     /// </summary>
     private void UpdateItemPropNote()
     {
@@ -151,6 +151,7 @@ public partial class LevelObjectPropertiesArea : UserControl
         double tempDoubleValue;
         var levelViewModel = (LevelViewModel)DataContext;
         levelViewModel.PushUndoSnapshot();   // ← ADD (capture state before edit)
+        ObjectData? appliedObject = null;     // the object whose changes are applied (a cat gets Friendly Cats below)
 
         if (SelectedElement != null)
         {
@@ -194,7 +195,8 @@ public partial class LevelObjectPropertiesArea : UserControl
         {
             // Ensure there's an ObjectData instance before changing it
             SelectedObject.ObjectData ??= ObjectData.Empty;
-                
+            appliedObject = SelectedObject.ObjectData;
+
             SelectedObject.ObjectData.Name = editor_Obj_NameBox.Text; // Name
             if (GetIntHex(editor_Obj_I6Box.Text, out tempIntValue)) // I6
             {
@@ -233,6 +235,15 @@ public partial class LevelObjectPropertiesArea : UserControl
         {
             levelViewModel.MainViewModel.MainWindow.UpdateTitle();
         }
+
+        if (appliedObject != null)
+        {
+            // a cat (one placed before WorldExplorer did this too): Friendly Cats into the executable, and the note says so
+            LevelView.PutFriendlyCatsIn(appliedObject, levelViewModel.MainViewModel.World?.DataPath,
+                levelViewModel.MainViewModel.Notifications);
+            UpdateItemPropNote();
+        }
+
         ChangesApplied?.Invoke(this, EventArgs.Empty);
     }
     
