@@ -17,9 +17,12 @@ namespace WorldExplorer;
 /// game's object factory creates (its model comes from the class's archive),
 /// or a model from an archive, which the game shows with its UserParamProp
 /// object. Then where it goes, which way it faces and its properties. An
-/// ItemProp's item= property is checked as it is typed (LevelItemPropCheck), and
-/// a Beholder's scale= (LevelBeholderCheck). Mini Beholder is a Beholder that
-/// starts with scale=50 (the Mini Beholders patch, Executable Tuning: Enhancements).
+/// ItemProp's item= property is checked as it is typed (LevelItemPropCheck),
+/// a Beholder's scale= (LevelBeholderCheck) and a Cat's type= and color=
+/// (LevelCatCheck). Mini Beholder is a Beholder that starts with scale=50 (the
+/// Mini Beholders patch, Executable Tuning: Enhancements); Sitting Cat is a Cat
+/// that starts with type=1. Adding a cat puts Friendly Cats into the executable
+/// (LevelView.PutFriendlyCatsIn).
 /// </summary>
 public partial class AddObjectWindow : Window
 {
@@ -57,6 +60,12 @@ public partial class AddObjectWindow : Window
                 LevelObjects.MiniBeholderPreset));
         }
 
+        if (BgdaObjectClasses.Find(LevelObjects.CatClass) is { } cat)
+        {
+            // a Cat with type=1: it sits for good (a cat by the fire)
+            choices.Add(new ClassChoice(cat, KindName(cat.Kind), Where(cat.Archive), SittingCatTitle, LevelObjects.SittingCatPreset));
+        }
+
         _classes = choices
             .OrderBy(c => KindOrder(c.Class.Kind))
             .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
@@ -92,6 +101,13 @@ public partial class AddObjectWindow : Window
     }
 
     private const string MiniBeholderTitle = "Mini Beholder";
+    private const string SittingCatTitle = "Sitting Cat";
+
+    /// <summary>What both cat choices say about the coat and Friendly Cats.</summary>
+    private const string CatIntro =
+        "color=1 to 9 picks its coat (cata to cati in CAT.LMP); without it the coat is random. Adding a cat puts Friendly Cats " +
+        "into the executable the note below is checked against, so cats don't stop the heroes talking to people near them and " +
+        "color= is read. ";
 
     /// <summary>
     /// A choice in the list: a class, or (with <paramref name="Title"/>) a class under another name that starts with
@@ -212,6 +228,16 @@ public partial class AddObjectWindow : Window
             intro = "Xantam, the boss: his boss bar, and his death stops the music, ends the Thieves' quest and starts Garik's " +
                     "cutscene. With a scale= property, and Mini Beholders in the executable (Executable Tuning: Enhancements), it " +
                     $"is a mini beholder instead: see {MiniBeholderTitle}. ";
+        }
+        else if (choice.Title == SittingCatTitle)
+        {
+            intro = "A Cat with type=1: it sits for good, now and then playing another sitting idle, like a cat by the fire. " +
+                    CatIntro;
+        }
+        else if (c.Name == LevelObjects.CatClass)
+        {
+            intro = "A cat that wanders: it stands, walks, gallops and sits down by itself (type=1 makes it sit for good: see " +
+                    $"{SittingCatTitle}). " + CatIntro;
         }
 
         string text;

@@ -39,6 +39,14 @@ Alliance II files are read with the Dark Alliance formats for now.
     with its health, checked against the executable last opened or saved in Executable Tuning. The level view draws a
     `Beholder` with Xantam's model (`beholder.lmp` from the GOB, else the game's data folder) at his size, and a mini
     beholder at its own.
+    A **Cat** wanders: it stands, walks, gallops and sits down by itself. **Sitting Cat** is a `Cat` with `type=1`:
+    it sits for good, now and then playing another sitting idle (a cat by the fire). `color=1` to `9` picks a
+    cat's coat (`cata` to `cati` in `CAT.LMP`); without it the coat is random. The game's Cat stops the heroes
+    talking to anyone within 180 units of it ("Cannot talk when monsters are near"). So adding a cat (or pasting,
+    duplicating, or applying changes to one) puts **Friendly Cats** into the executable: the one last opened or
+    saved in Executable Tuning, or `SLES_506.72` next to the game's data. With it in, cats don't block talking and
+    `color=` is read. A notification says when it's been written, and the note under a cat's properties says
+    whether the executable has it.
   - **A model from an archive** shows any model in one of the GOB's archives with a texture and an animation
     that loops, e.g. `barpatron.vif`, `bp_costume3.tex` and `bp_drinking1.anm` from `tman2.lmp`. This is a
     `UserParamProp` object. It can't talk, walk or fight; that needs a class (e.g. `TownMale1`, whose model

@@ -52,13 +52,15 @@ public static class LevelObjectChecks
 {
     /// <summary>
     /// The note for an object of <paramref name="className"/> with <paramref name="properties"/>: an ItemProp's item
-    /// (LevelItemPropCheck), a Beholder's size (LevelBeholderCheck); null for any other class.
+    /// (LevelItemPropCheck), a Beholder's size (LevelBeholderCheck), a Cat's ways, coat and talking (LevelCatCheck); null for
+    /// any other class.
     /// </summary>
     public static ItemPropNote? Describe(string className, IReadOnlyList<string> properties, string? remembered,
         IReadOnlyList<string?> dataFolders) => className switch
     {
         LevelObjects.ItemPropClass => LevelItemPropCheck.Describe(properties, remembered, dataFolders),
         LevelObjects.BeholderClass => LevelBeholderCheck.Describe(properties, remembered, dataFolders),
+        LevelObjects.CatClass => LevelCatCheck.Describe(properties, remembered, dataFolders),
         _ => null
     };
 }

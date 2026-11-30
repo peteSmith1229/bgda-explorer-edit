@@ -363,6 +363,8 @@ public partial class LevelView
             Notifications?.Info($"'{pasted.Name}' added",
                 "It has no visual (some object types, such as black lights, render nothing).");
         }
+
+        PutFriendlyCatsIn(pasted, _lvm.MainViewModel.World?.DataPath, Notifications);
     }
 
     private void AddObject_Click(object sender, RoutedEventArgs e) => AddObject();
@@ -402,6 +404,29 @@ public partial class LevelView
 
         Notifications?.Success($"{added.Name} added to {_lvm.WorldNode.Label}",
             "Save the GOB (Ctrl+S) to write it into the level.");
+        PutFriendlyCatsIn(added, _lvm.MainViewModel.World?.DataPath, Notifications);
+    }
+
+    /// <summary>
+    /// When <paramref name="obj"/> is a Cat, puts Friendly Cats into the executable the level view checks against
+    /// (LevelCatCheck: the one last opened or saved in Executable Tuning, or SLES_506.72 next to the game's data), so cats
+    /// don't stop the heroes talking and color= picks a cat's coat; says what it did, and nothing when the executable has it
+    /// already. Called when a cat is added, pasted or duplicated, and when a cat's changes are applied.
+    /// </summary>
+    internal static void PutFriendlyCatsIn(ObjectData? obj, string? dataPath, NotificationService? notifications)
+    {
+        if (obj?.Name?.Trim() != LevelObjects.CatClass) return;
+        var result = LevelCatCheck.PutFriendlyCatsIn(App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
+            new[] { dataPath, App.Settings.Get("Files.DataPath", "") });
+        switch (result.Outcome)
+        {
+            case FriendlyCatsOutcome.PutIn:
+                notifications?.Success(result.Title, result.Message);
+                break;
+            case FriendlyCatsOutcome.NotPutIn:
+                notifications?.Warning(result.Title, result.Message);
+                break;
+        }
     }
 
     /// <summary>Where a new object starts: under the mouse, next to the selection, or by the players' start.</summary>
@@ -461,6 +486,8 @@ public partial class LevelView
             {
                 ObjectSelected(vod);
             }
+
+            PutFriendlyCatsIn(clone, _lvm.MainViewModel.World?.DataPath, Notifications);
             return;
         }
 
