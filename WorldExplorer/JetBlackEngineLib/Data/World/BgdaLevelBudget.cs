@@ -704,7 +704,7 @@ public sealed class BgdaLevelBudget
         foreach (var e in entries)
         {
             if (e.Offset >= 0 && !seen.Add(e.Offset)) continue;   // shared data is stored once
-            len = Align(len + e.Length, 128);
+            len = Align(len + Math.Max(e.Length, 1), 128);        // an empty file still takes a 128-byte slot (LmpWriter)
         }
 
         return len;

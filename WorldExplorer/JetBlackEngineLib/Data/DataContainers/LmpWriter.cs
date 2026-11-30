@@ -32,8 +32,20 @@ namespace JetBlackEngineLib.Data.DataContainers;
 ///                [0..55]  null-terminated ASCII filename (max 55 chars + NUL)
 ///                [56..59] dataOffset — byte offset from the start of the file (int32 LE)
 ///                [60..63] dataLength (int32 LE)
-///   [variable] entry data blobs, packed sequentially, 4-byte aligned
+///   [variable] entry data blobs, in directory order, each starting at a
+///              multiple of 128 (0x80); an empty file still takes a slot of its own
 /// </code>
+///
+/// <para>
+/// <b>Why every file needs a start of its own:</b> when the game loads an
+/// archive (FUN_001390E8) it treats an entry whose file doesn't start past
+/// every earlier entry's as a second name for an earlier file, and never hands
+/// it to its type's setup code. The game's own archives give an empty file
+/// (the empty script.scr of Town, Windwalk, the Towers...) a 0x80 slot, so the
+/// .world after it starts later. Packed at the same offset, the .world is never
+/// set up: its pointers stay file offsets and the level hangs on its loading
+/// screen, in the texture streamer (FUN_00142A08).
+/// </para>
 ///
 /// <para><b>RTA / JLH on-disk layout:</b></para>
 /// <code>
@@ -137,7 +149,10 @@ public static class LmpWriter
             dataOffsets[i] = cursor;
             var end        = cursor + entries[i].Data.Length;
             totalSize      = end;                             // last entry's true end
-            cursor         = Align(end, BgdaEntryAlignment);  // next entry start
+            // Next entry start. An empty file still takes a 0x80 slot, as in the
+            // game's archives: the next file must start past this one, or the
+            // game takes it for another name of this file and never sets it up.
+            cursor         = Align(Math.Max(end, cursor + 1), BgdaEntryAlignment);
         }
  
         var result = new byte[totalSize];                     // no trailing pad
