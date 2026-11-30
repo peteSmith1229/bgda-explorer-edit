@@ -140,7 +140,7 @@ public partial class BgdaExecutable
     /// <summary>
     /// What the game makes of an ItemProp with these <paramref name="properties"/> with this executable: the item text it parses
     /// and what would make the item other than the properties say (no ItemProp fix, an item= the game doesn't read, an unknown
-    /// item name or word, Corrosive's words without the Corrosive patch).
+    /// item name or word, Corrosive's words without the Corrosive patch, of Wisdom's and of Charisma's without theirs).
     /// </summary>
     public ItemPropCheck CheckItemProp(IEnumerable<string> properties)
     {
@@ -165,6 +165,12 @@ public partial class BgdaExecutable
         {
             problems.Add("+acid and +acidburst need the Corrosive patch in the executable (Executable Tuning: Items, Corrosive, " +
                          "Use the Corrosive patch); without it the game skips them.");
+        }
+
+        if (parsed.ItemIndex >= 0 && WisdomCharisma.Uses(parsed.Flags) && GetWisdomCharismaState() != WisdomCharismaState.On)
+        {
+            problems.Add("+wisdom and +charisma need the Wisdom & Charisma patch in the executable (Executable Tuning: Items, Wisdom & " +
+                         "Charisma, Use the patch); without it the game skips them.");
         }
 
         var text = typed != null && state == ItemPropFixState.On ? typed : LevelObjects.ItemPropDefault;

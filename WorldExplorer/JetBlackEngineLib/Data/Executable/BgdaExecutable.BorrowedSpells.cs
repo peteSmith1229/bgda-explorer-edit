@@ -1052,12 +1052,15 @@ public partial class BgdaExecutable
 
     /// <summary>
     /// Every stretch of the pool holds the game's own code, but the mini beholders' while they are in
-    /// (BgdaExecutable.MiniBeholders.cs: six stretches version 26 leaves free, which no version takes).
+    /// (BgdaExecutable.MiniBeholders.cs: six stretches version 26 leaves free, which no version takes) and the Wisdom &amp;
+    /// Charisma patch's while it is in (BgdaExecutable.WisdomCharisma.cs: four more such stretches).
     /// </summary>
     private bool PoolIsGame()
     {
         var mini = MiniKeepsStretches();
-        return FeatPatch.Pool.All(s => mini && IsMiniStretch(s.Start) || BytesAre(s.Start, PoolOriginal(s.Start, s.End)));
+        var wich = WichKeepsStretches();
+        return FeatPatch.Pool.All(s => mini && IsMiniStretch(s.Start) || wich && IsWichStretch(s.Start) ||
+                                       BytesAre(s.Start, PoolOriginal(s.Start, s.End)));
     }
 
     /// <summary>A vtable copy as the patch writes it: the game's vtable as this file has it, with the patch's words.</summary>
@@ -2264,13 +2267,14 @@ public partial class BgdaExecutable
         RestorePool();
     }
 
-    /// <summary>The game's own code back in the pool: in every stretch but the mini beholders', while they are in.</summary>
+    /// <summary>The game's own code back in the pool: in every stretch but the mini beholders' and the Wisdom &amp; Charisma patch's, while they are in.</summary>
     private void RestorePool()
     {
         var mini = MiniKeepsStretches();
+        var wich = WichKeepsStretches();
         foreach (var (a, b) in FeatPatch.Pool)
         {
-            if (mini && IsMiniStretch(a)) continue;
+            if (mini && IsMiniStretch(a) || wich && IsWichStretch(a)) continue;
             PoolOriginal(a, b).CopyTo(_data.AsSpan(FileOffset(a)));
         }
     }

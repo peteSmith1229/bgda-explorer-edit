@@ -38,6 +38,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using JetBlackEngineLib.Data.Text;
 
 namespace JetBlackEngineLib.Data.Executable;
 
@@ -107,7 +108,7 @@ public static class ItemBits
         NoRandomLoot = 29, Protection = 31, Dexterity = 32, Constitution = 33, Strength = 34,
         Intelligence = 35, Regeneration = 36, Rejuvenation = 37, Jeweled = 38, Fine = 39,
         Serrated = 40, Adamantine = 41, Mithril = 42, Metal = 43, Rusty = 44,
-        Corrosive = 59, CorrosiveBurst = 60;
+        Corrosive = 59, CorrosiveBurst = 60, Wisdom = 61, Charisma = 62;
 
     /// <summary>Every bit, in bit order (bits 0-3 and 26-28 are listed once each).</summary>
     public static readonly IReadOnlyList<ItemBit> All = new[]
@@ -131,7 +132,8 @@ public static class ItemBits
         new ItemBit(Disruption, ItemBitKind.Modifier, "of Disruption", "disruption", "it_disruption",
             "Critical hits on undead do about 4x damage (confirmed in game); value x1.2. Random loot only puts it on blunt weapons."),
         new ItemBit(Elven, ItemBitKind.Modifier, "Elven", "elven", "it_elven", "Shown at half the weight; armour value x1.5."),
-        new ItemBit(Blunt, ItemBitKind.Kind, "Blunt weapon", null, null, "Names bit 40 \"Spiked\" instead of \"Serrated\"."),
+        new ItemBit(Blunt, ItemBitKind.Kind, "Blunt weapon", null, null,
+            "Set on the blunt weapons, the axes, the shortbow and arrows. (The game names bit 40 \"Spiked\" rather than \"Serrated\" by the attack type: on blunt ones.)"),
         new ItemBit(17, ItemBitKind.Kind, "Bladed weapon", null, null, "Swords, daggers, the halberd and the spear."),
         new ItemBit(18, ItemBitKind.Kind, "Scimitar", null, null, "Scimitars, the Onyx Sword, Icingdeath and Twinkle."),
         new ItemBit(19, ItemBitKind.Kind, "Axe, hammer or bow", null, null, "Axes, the warhammer, the shortbow and arrows."),
@@ -140,7 +142,7 @@ public static class ItemBits
         new ItemBit(Stackable, ItemBitKind.Kind, "Stacks", null, null, "Potions, gems and arrows: adding one to the inventory adds to the line already there."),
         new ItemBit(SuperHaste, ItemBitKind.Modifier, "of Super Haste", "superhaste", "it_superhaste", "Value x3 (weapons)."),
         new ItemBit(UniqueName, ItemBitKind.Kind, "Own name", null, null,
-            "Shown by its own name only, without modifiers or +N (Icingdeath, Twinkle, arrows)."),
+            "Shown by its own name only, without modifiers or +N (Icingdeath, Twinkle, arrows); random loot never adds modifiers to it."),
         new ItemBit(25, ItemBitKind.Kind, "Gem", null, null, "Set on the four gems."),
         new ItemBit(LooksShift, ItemBitKind.Looks, "Looks", null, null,
             "Bits 26-28: how many models in a row the item can use (1-7). Each item made gets one at random (weapons of a better material pick later ones)."),
@@ -192,13 +194,26 @@ public static class ItemBits
             "arrow's splash and poison (1-10 and 5 s with the tested settings), as Flaming Burst sets the target alight. " +
             "Value and power as Flaming Burst. Unused by the game itself: WorldExplorer puts the Corrosive patch in when it " +
             "saves an executable that uses it (Corrosive page)."),
-        new ItemBit(61, ItemBitKind.Unknown, "Bit 61", null, null, "Not set on any item."),
-        new ItemBit(62, ItemBitKind.Unknown, "Bit 62", null, null, "Not set on any item."),
+        new ItemBit(Wisdom, ItemBitKind.Modifier, "of Wisdom", "wisdom", "it_wisdom",
+            "Wisdom +N while worn: 3% more experience for every point of Wisdom above the rolled score, as the stats screen " +
+            "shows. Value and power as of Intellect. Unused by the game itself: WorldExplorer puts the Wisdom & Charisma patch in " +
+            "when it saves an executable that uses it (Wisdom & Charisma page)."),
+        new ItemBit(Charisma, ItemBitKind.Modifier, "of Charisma", "charisma", "it_charisma",
+            "Charisma +N while worn: shops sell 5% cheaper and buy 5% dearer for every point of Charisma above the rolled score, " +
+            "as the stats screen shows. Value and power as of Intellect. Unused by the game itself: WorldExplorer puts the " +
+            "Wisdom & Charisma patch in when it saves an executable that uses it (Wisdom & Charisma page)."),
         new ItemBit(63, ItemBitKind.Unknown, "Bit 63", null, null, "Not set on any item.")
     };
 
-    /// <summary>The modifiers (the bits the game names on an item), in the order the game names them.</summary>
-    public static IEnumerable<ItemBit> Modifiers => All.Where(b => b.Kind == ItemBitKind.Modifier);
+    /// <summary>
+    /// Every bit as WorldExplorer lists them: in bit order, but of Wisdom and of Charisma (bits 61 and 62) after of Intellect,
+    /// with the other stats.
+    /// </summary>
+    public static IEnumerable<ItemBit> InListOrder =>
+        All.OrderBy(b => b.Bit is Wisdom or Charisma ? Intelligence + (b.Bit - Wisdom + 1) / 4.0 : b.Bit);
+
+    /// <summary>The modifiers (the bits the game names on an item), in list order (<see cref="InListOrder"/>).</summary>
+    public static IEnumerable<ItemBit> Modifiers => InListOrder.Where(b => b.Kind == ItemBitKind.Modifier);
 
     /// <summary>The bit with this number (bits 1-3 give the +N entry, 27-28 the looks entry).</summary>
     public static ItemBit Get(int bit) =>
@@ -476,7 +491,8 @@ public static class ItemFormulas
     /// <summary>
     /// An item's power (FUN_00174098): drives regeneration and the value of potions and gems.
     /// The game adds 7 when bit 0 is set, so odd enchantments count for much more. With the Corrosive
-    /// patch, Corrosive adds 1 and Corrosive Burst 2, as Flaming and Flaming Burst do.
+    /// patch, Corrosive adds 1 and Corrosive Burst 2, as Flaming and Flaming Burst do; with the Wisdom &amp;
+    /// Charisma patch, of Wisdom and of Charisma add N each, as the other stats do.
     /// </summary>
     public static int Power(ulong flags)
     {
@@ -496,6 +512,9 @@ public static class ItemFormulas
         {
             if (ItemBits.Has(flags, bit)) v += n;
         }
+
+        if (ItemBits.Has(flags, ItemBits.Wisdom)) v += n;      // the Wisdom & Charisma patch: as the stats
+        if (ItemBits.Has(flags, ItemBits.Charisma)) v += n;
 
         return v;
     }
@@ -571,6 +590,8 @@ public static class ItemFormulas
                 if (Has(bit)) v = k;
             }
 
+            if (Has(ItemBits.Wisdom) || Has(ItemBits.Charisma)) v = WisdomCharisma.ValueFactor;   // the patch: of Intellect's
+
             v *= Pow(n + 1, 1.7f);
             if (item.Slot == ItemSlot.Ring) v *= 1.05f;
             return (int)(v * 300f + half);
@@ -612,4 +633,71 @@ public static class ItemFormulas
     }
 
     private static float Pow(float x, float y) => x <= 0f ? 0f : MathF.Pow(x, y);
+}
+
+/// <summary>
+/// The name the game shows for an item in English (FUN_001719E0, language 0, the inventory's form): checked against the
+/// game's own code run on every named record with random bits (gen_names.py, with the Corrosive and the Wisdom &amp; Charisma
+/// patches in).
+/// </summary>
+public static class ItemNames
+{
+    /// <summary>
+    /// The modifiers named before the item's name, in the game's order; the second key is used on items without the Metal bit,
+    /// or for Serrated on items whose record's attack type is blunt.
+    /// </summary>
+    private static readonly (int Bit, string Key, string? Other)[] Before =
+    {
+        (ItemBits.Keen, "it_keen", null), (ItemBits.Elven, "it_elven", null), (ItemBits.Jeweled, "it_jeweled", null),
+        (ItemBits.Fire, "it_flaming", null), (ItemBits.FireBurst, "it_flameburst", null), (ItemBits.Ice, "it_frost", null),
+        (ItemBits.IceBurst, "it_frostburst", null), (ItemBits.Shock, "it_shock", null), (ItemBits.ShockBurst, "it_shockburst", null),
+        (ItemBits.Wounding, "it_wounding", null), (ItemBits.Serrated, "it_serrated", "it_spiked"), (ItemBits.Fine, "it_fine", null),
+        (ItemBits.Rusty, "it_rusty", "it_worn"), (ItemBits.Masterwork, "it_masterwork", null),
+        (ItemBits.Adamantine, "it_adamantine", "it_oak"), (ItemBits.Mithril, "it_mithral", "it_darkwood")
+    };
+
+    /// <summary>The modifiers named after it, in the game's order (Corrosive's, then the +N, come last).</summary>
+    private static readonly (int Bit, string Key)[] After =
+    {
+        (ItemBits.Speed, "it_speed"), (ItemBits.SuperHaste, "it_superhaste"), (ItemBits.Disruption, "it_disruption"),
+        (ItemBits.Defence, "it_defense"), (ItemBits.Protection, "it_protection"), (ItemBits.Dexterity, "it_dexterity"),
+        (ItemBits.Constitution, "it_constitution"), (ItemBits.Strength, "it_strength"), (ItemBits.Intelligence, "it_intellect"),
+        (ItemBits.Regeneration, "it_health"), (ItemBits.Wisdom, "it_wisdom"), (ItemBits.Charisma, "it_charisma"),
+        (ItemBits.Rejuvenation, "it_mana"), (ItemBits.Corrosive, "it_corrosive"), (ItemBits.CorrosiveBurst, "it_corrosiveburst")
+    };
+
+    /// <summary>What the game shows for a text key it hasn't got: "NF:" and the key's first 16 characters (FUN_0013B148).</summary>
+    public static string NotFound(string key) => "NF:" + (key.Length > 16 ? key[..16] : key);
+
+    /// <summary>
+    /// The English name of an item of <paramref name="item"/> with these bits, as the inventory and the item card show it:
+    /// its own name alone with "Own name" (bit 24), otherwise the modifiers' words before and after it and " +N".
+    /// <paramref name="text"/> gives a text of GTEXT.LMP's English, or null when it hasn't got the key.
+    /// </summary>
+    public static string English(GameItem item, ulong flags, Func<string, string?> text)
+    {
+        var nameKey = item.Name + "_name";
+        var name = GameText.WithoutGender(text(nameKey)) ?? NotFound(nameKey);
+        if (ItemBits.Has(flags, ItemBits.UniqueName)) return name;
+        // the modifiers' words: an English item's name has no gender, so "_n", then "_N", then the key itself
+        string Word(string key) => text(key + "_n") ?? text(key + "_N") ?? text(key) ?? NotFound(key);
+        var metal = ItemBits.Has(flags, ItemBits.Metal);
+        var blunt = (item.DamageType & 1) != 0;     // Spiked: the record's attack type is blunt (+0x1C bit 0)
+        var parts = new List<string>();
+        foreach (var (bit, key, other) in Before)
+        {
+            if (!ItemBits.Has(flags, bit)) continue;
+            var useOther = other != null && (bit == ItemBits.Serrated ? blunt : !metal);
+            parts.Add(Word(useOther ? other! : key));
+        }
+
+        parts.Add(name);
+        parts.AddRange(After.Where(a => ItemBits.Has(flags, a.Bit)).Select(a => Word(a.Key)));
+        var n = ItemBits.Enchantment(flags);
+        if (n > 0) parts.Add("+" + n.ToString(CultureInfo.InvariantCulture));
+        return string.Join(" ", parts);
+    }
+
+    /// <summary><see cref="English(GameItem, ulong, Func{string, string?})"/> with GTEXT.LMP's English texts.</summary>
+    public static string English(GameItem item, ulong flags, GameText names) => English(item, flags, k => names.Get(k));
 }

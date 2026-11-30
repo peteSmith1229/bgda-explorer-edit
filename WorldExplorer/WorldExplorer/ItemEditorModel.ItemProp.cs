@@ -93,6 +93,8 @@ public sealed partial class ItemEditorModel
             if (!parsed.IsValid) return description;
             if (Corrosive.Uses(parsed.Flags) && !CorrosiveWillBeIn)
                 return description + " · the game skips +acid and +acidburst without the Corrosive patch (Corrosive page)";
+            if (WisdomCharisma.Uses(parsed.Flags) && !WisdomCharismaWillBeIn)
+                return description + " · the game skips +wisdom and +charisma without the Wisdom & Charisma patch (Wisdom & Charisma page)";
             return _itemPropFixOn ? description : description + " · without the ItemProp fix the game makes a healing potion instead";
         }
     }
