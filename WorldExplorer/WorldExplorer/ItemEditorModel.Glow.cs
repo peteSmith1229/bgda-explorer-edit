@@ -789,7 +789,7 @@ public sealed class GlowRuleRow : ObservableObject
 
     /// <summary>What a rule can look for: +8 or more, the modifiers and the kinds (not the +N's other bits or the looks).</summary>
     private static IEnumerable<ItemBit> RuleBits =>
-        new[] { HighEnchantment }.Concat(ItemBits.All.Where(b => b.Bit >= 4 && b.Bit != ItemBits.LooksShift));
+        new[] { HighEnchantment }.Concat(ItemBits.InListOrder.Where(b => b.Bit >= 4 && b.Bit != ItemBits.LooksShift));
 
     /// <summary>1, 2, 3 …: earlier rules win.</summary>
     public int Position => _owner.GlowRules.IndexOf(this) + 1;

@@ -182,9 +182,13 @@
                                                  Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
                                                  ToolTip="The name item text uses (shops, levels, scripts): longsword+1+fire. Only the unused scroll records and added items can be renamed." />
                                         <TextBlock Grid.Row="0" Grid.Column="2" Style="{StaticResource FieldLabel}" Text="Shown as" />
-                                        <TextBox Grid.Row="0" Grid.Column="3" Style="{StaticResource Field}" Margin="0,3,0,3" IsEnabled="{Binding NamesLoaded}"
-                                                 Text="{Binding ShownName, UpdateSourceTrigger=PropertyChanged}"
-                                                 ToolTip="The English name the game shows (GTEXT.LMP). Items with the same item name share it." />
+                                        <StackPanel Grid.Row="0" Grid.Column="3" Margin="0,3,0,3">
+                                            <TextBox Style="{StaticResource Field}" Margin="0" IsEnabled="{Binding NamesLoaded}"
+                                                     Text="{Binding ShownName, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="The English name the game shows (GTEXT.LMP). Items with the same item name share it." />
+                                            <CheckBox Margin="0,4,0,0" Content="Shown as is the whole name" IsChecked="{Binding ShownAsWholeName}"
+                                                      ToolTip="Ticked: the game shows this name alone, without the modifiers' words or +N (Own name, bit 24, as Icingdeath and Twinkle). Random loot then never adds modifiers to it. Unticked: the game adds the words of the modifiers ticked below, of +N and of any a shop, a level or random loot gives it. Items you add start ticked." />
+                                        </StackPanel>
 
                                         <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Category" />
                                         <ComboBox Grid.Row="1" Grid.Column="1" Style="{StaticResource Pick}" IsEnabled="{Binding CanChangeCategory}"
@@ -242,6 +246,7 @@
                                                   ItemTemplate="{StaticResource GlowChoiceTemplate}"
                                                   ToolTip="With glow styles (Glow tab): Automatic glows as the rules say; a style is this item's own, used when it has +N or a modifier a rule looks for; Never doesn't glow." />
                                     </Grid>
+                                    <TextBlock Style="{StaticResource Help}" Margin="0,4,0,0" Text="{Binding ShownByGameText}" />
 
                                     <TextBlock Style="{StaticResource Problem}" Text="{Binding Problem}"
                                                Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}" />
@@ -312,7 +317,7 @@
                                 <TextBlock Text="TRY ITEM TEXT" Style="{StaticResource Text.Section}" Margin="0,0,0,4" />
                                 <DockPanel>
                                     <TextBox DockPanel.Dock="Left" Width="300" Text="{Binding TryText, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Words the game knows: fire, ice, shock, fireburst, iceburst, shockburst, wound, keen, speed, superhaste, disruption, defense, elven, fine, masterwork, mithril, adamantine, rusty, protection, strength, dexterity, constitution, intelligence, healthregeneration, magicregeneration, and numbers 1-15; with the Corrosive patch (Corrosive page) also acid and acidburst." />
+                                             ToolTip="Words the game knows: fire, ice, shock, fireburst, iceburst, shockburst, wound, keen, speed, superhaste, disruption, defense, elven, fine, masterwork, mithril, adamantine, rusty, protection, strength, dexterity, constitution, intelligence, healthregeneration, magicregeneration, and numbers 1-15; with the Corrosive patch (Corrosive page) also acid and acidburst, and with the Wisdom &amp; Charisma patch also wisdom and charisma." />
                                     <TextBlock Style="{StaticResource Help}" VerticalAlignment="Center" Margin="12,0,0,0" Text="{Binding TryResult}" />
                                 </DockPanel>
                             </StackPanel>
@@ -358,7 +363,7 @@
                                 <DockPanel>
                                     <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Text="item=" />
                                     <TextBox DockPanel.Dock="Left" Width="300" Text="{Binding LevelItemText, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="Item text: an item name, then +N and modifier words joined by '+' (ltMace+masterwork+2+fire). Words the game knows: fire, ice, shock, fireburst, iceburst, shockburst, wound, keen, speed, superhaste, disruption, defense, elven, fine, masterwork, mithril, adamantine, rusty, protection, strength, dexterity, constitution, intelligence, healthregeneration, magicregeneration, and numbers 1-15; with the Corrosive patch also acid and acidburst." />
+                                             ToolTip="Item text: an item name, then +N and modifier words joined by '+' (ltMace+masterwork+2+fire). Words the game knows: fire, ice, shock, fireburst, iceburst, shockburst, wound, keen, speed, superhaste, disruption, defense, elven, fine, masterwork, mithril, adamantine, rusty, protection, strength, dexterity, constitution, intelligence, healthregeneration, magicregeneration, and numbers 1-15; with the Corrosive patch also acid and acidburst, and with the Wisdom &amp; Charisma patch also wisdom and charisma." />
                                     <TextBlock Style="{StaticResource Help}" VerticalAlignment="Center" Margin="12,0,0,0" Text="{Binding LevelItemResult}" />
                                 </DockPanel>
                             </StackPanel>
@@ -589,6 +594,33 @@
                             <Button Content="Add the acid glow" Click="AddAcidGlow_Click" IsEnabled="{Binding CanAddAcidGlow}" Margin="0,0,0,4" />
                             <TextBlock Style="{StaticResource Help}" Margin="12,0,0,0" VerticalAlignment="Center" Text="{Binding AcidGlowResult}" />
                         </WrapPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ═══════════════════════════════ Wisdom & Charisma ═══════════════════════════════ -->
+            <TabItem Header="Wisdom &amp; Charisma">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,4,14,8">
+                        <TextBlock Text="OF WISDOM AND OF CHARISMA" Style="{StaticResource Heading}" Margin="0,4,0,6" />
+                        <TextBlock Style="{StaticResource Help}" Text="Two item modifiers on property bits the game leaves unused, like of Dexterity and of Strength. The game has the two stats but no item that raises them. An item of Wisdom (item text +wisdom) adds its bonus to the hero's Wisdom while worn: 3% more experience for every point above the rolled score. An item of Charisma (+charisma) adds it to Charisma: shops sell 5% cheaper and buy 5% dearer for every point above it. The stats screen shows both. Rings and amulets with them are priced like of Intellect. Tick them on an item (Items page), sell them in a shop or put them in a random-loot list (Loot &amp; effects): the Wisdom &amp; Charisma patch that makes the game use them goes in when you save." />
+                        <TextBlock Style="{StaticResource Help}" Text="{Binding WisdomCharismaStatus}" />
+                        <TextBlock Style="{StaticResource Problem}" Margin="0,0,0,6" Text="{Binding WisdomCharismaProblem}"
+                                   Visibility="{Binding WisdomCharismaProblem, Converter={StaticResource NullToVisibility}}" />
+                        <WrapPanel Margin="0,0,0,4">
+                            <Button Content="Use the Wisdom &amp; Charisma patch" Click="UseWisdomCharisma_Click" IsEnabled="{Binding CanTurnOnWisdomCharisma}" Margin="0,0,8,4"
+                                    Visibility="{Binding WisdomCharismaOn, Converter={StaticResource InverseBoolToVisibility}}"
+                                    ToolTip="Puts the patch in when you save even while nothing in the executable uses of Wisdom or of Charisma: for item text in levels and scripts (chests, rewards), which WorldExplorer can't see." />
+                            <Button Content="Take Wisdom &amp; Charisma out" Click="RemoveWisdomCharisma_Click" IsEnabled="{Binding CanTurnOffWisdomCharisma}" Margin="0,0,8,4"
+                                    Visibility="{Binding WisdomCharismaOn, Converter={StaticResource BoolToVisibility}}"
+                                    ToolTip="Takes the patch out of the executable when you save (the game's code goes back as it was) and the names out of GTEXT.LMP. Only when nothing in the executable has of Wisdom or of Charisma; levels and scripts that name them would then make items without them." />
+                        </WrapPanel>
+                        <TextBlock Style="{StaticResource Help}" Text="{Binding WisdomCharismaUsersText}" />
+
+                        <TextBlock Text="NAMES" Style="{StaticResource Heading}" />
+                        <TextBlock Style="{StaticResource Help}" Text="The game names them just before of Rejuvenation: Ring of Wisdom +2, Amulet of Dexterity of Charisma +1." />
+                        <TextBlock Style="{StaticResource Help}" Text="{Binding WisdomCharismaNamesStatus}" />
+                        <TextBlock Style="{StaticResource Help}" Text="GTEXT.LMP is saved after the executable, where you say: put it in your game image with it." />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>

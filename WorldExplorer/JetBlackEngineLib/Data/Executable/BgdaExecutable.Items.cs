@@ -101,9 +101,16 @@ public sealed class ItemEdits
     /// </summary>
     public bool? ItemPropFix { get; set; }
 
+    /// <summary>
+    /// Puts the Wisdom &amp; Charisma patch in (true: before the items, shops and loot lists that use of Wisdom or of Charisma)
+    /// or takes it out (false: after them, when nothing may use it); null leaves it as it is (BgdaExecutable.WisdomCharisma.cs).
+    /// </summary>
+    public bool? WisdomCharisma { get; set; }
+
     public bool IsEmpty => Items.Count == 0 && AddedItems == null && Models.Count == 0 && ShopTexts.Count == 0 &&
                            MaterialMultipliers == null && StanceWeights == null && Glow == null && GlowStyles == null &&
-                           !RemoveGlowStyles && Loot.Count == 0 && Corrosive == null && !RemoveCorrosive && ItemPropFix == null;
+                           !RemoveGlowStyles && Loot.Count == 0 && Corrosive == null && !RemoveCorrosive && ItemPropFix == null &&
+                           WisdomCharisma == null;
 }
 
 public partial class BgdaExecutable
@@ -263,14 +270,15 @@ public partial class BgdaExecutable
     // ═══════════════════════════════ all at once ═══════════════════════════════
 
     /// <summary>
-    /// Applies item edits together: glow styles removed, the Corrosive patch put in, then the added items and the
-    /// other items (so shops can sell a new or renamed record), then models, shops, materials, stance weights, the
-    /// glow colours, glow styles and the loot lists, the ItemProp fix put in or taken out, and the Corrosive patch
-    /// taken out. When any of them is refused
+    /// Applies item edits together: glow styles removed, the Corrosive and the Wisdom &amp; Charisma patches put in, then the
+    /// added items and the other items (so shops can sell a new or renamed record), then models, shops, materials, stance
+    /// weights, the glow colours, glow styles and the loot lists, the ItemProp fix put in or taken out, and the Corrosive
+    /// and the Wisdom &amp; Charisma patches taken out. When any of them is refused
     /// nothing changes, and the exception (<see cref="ArgumentException"/> for a bad value,
     /// <see cref="InvalidOperationException"/> when there is no room for added items or glow styles or the Corrosive
     /// patch can't be used) says which. An item can only have a glow setting other than automatic when the
-    /// executable ends up with glow styles, and Corrosive or Corrosive Burst only when it ends up with the Corrosive patch.
+    /// executable ends up with glow styles, Corrosive or Corrosive Burst only when it ends up with the Corrosive patch, and
+    /// of Wisdom or of Charisma only when it ends up with the Wisdom &amp; Charisma patch.
     /// </summary>
     public void ApplyItemEdits(ItemEdits edits)
     {
@@ -285,6 +293,7 @@ public partial class BgdaExecutable
         {
             if (edits.RemoveGlowStyles) RemoveGlowStyles();
             if (edits.Corrosive is { } corrosive) SetCorrosive(corrosive);
+            if (edits.WisdomCharisma == true) SetWisdomCharisma(true);
             if (edits.AddedItems != null) SetAddedItems(edits.AddedItems);
             foreach (var item in edits.Items) SetItem(item);
             foreach (var (index, (vif, tex)) in edits.Models) SetItemModel(index, vif, tex);
@@ -296,9 +305,11 @@ public partial class BgdaExecutable
             foreach (var (list, values) in edits.Loot) SetLootModifiers(list, values);
             if (edits.ItemPropFix is { } itemPropFix) SetItemPropFix(itemPropFix);
             if (edits.RemoveCorrosive) RemoveCorrosive();
+            if (edits.WisdomCharisma == false) SetWisdomCharisma(false);
             CheckShopsSellItems();
             CheckItemGlows();
             CheckCorrosiveUse();
+            CheckWisdomCharismaUse();
         }
         catch
         {

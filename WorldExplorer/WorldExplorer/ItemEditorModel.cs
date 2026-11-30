@@ -112,6 +112,7 @@ public sealed partial class ItemEditorModel : ObservableObject
 
         LoadGlow();
         LoadCorrosive();
+        LoadWisdomCharisma();
         LoadItemProp();
         OnPropertyChanged(nameof(ShopRows));
         SelectedItem = Items.FirstOrDefault(i => i.Index == SelectedItem?.Index) ?? Items.FirstOrDefault();
@@ -153,14 +154,14 @@ public sealed partial class ItemEditorModel : ObservableObject
     public bool TypedNamesNeedSaving => Names != null && (Names.Changed || NamesChanged);
 
     /// <summary>
-    /// True when GTEXT.LMP has to be saved: names were typed, or put in it and not saved yet, or Corrosive's names go in or
-    /// come out (ItemEditorModel.Corrosive.cs).
+    /// True when GTEXT.LMP has to be saved: names were typed, or put in it and not saved yet, or Corrosive's names or of Wisdom's
+    /// and of Charisma's go in or come out (ItemEditorModel.Corrosive.cs, ItemEditorModel.WisdomCharisma.cs).
     /// </summary>
-    public bool NamesNeedSaving => TypedNamesNeedSaving || CorrosiveNamesPending;
+    public bool NamesNeedSaving => TypedNamesNeedSaving || CorrosiveNamesPending || WisdomCharismaNamesPending;
 
     /// <summary>
     /// Writes the changed names into <see cref="Names"/> (throws <see cref="ArgumentException"/> on a bad one), and Corrosive's
-    /// when they go in or come out.
+    /// and of Wisdom's and of Charisma's when they go in or come out.
     /// </summary>
     public void ApplyNames()
     {
@@ -172,6 +173,7 @@ public sealed partial class ItemEditorModel : ObservableObject
 
         foreach (var row in Items.Where(r => r.ShownNameChanged)) Names.SetItemName(row.Name.Trim(), row.ShownName);
         ApplyCorrosiveNames();
+        ApplyWisdomCharismaNames();
     }
 
     /// <summary>
@@ -279,7 +281,8 @@ public sealed partial class ItemEditorModel : ObservableObject
 
     /// <summary>
     /// Adds a copy of the selected item after the last one, under a name no item has ("longsword2"), shown as
-    /// the original's name and the same number; selects it and returns it (null when no item can be added).
+    /// the original's name and the same number, with "Shown as is the whole name" ticked (Own name: the game shows that
+    /// name alone, without the modifiers' words); selects it and returns it (null when no item can be added).
     /// </summary>
     public ItemRow? AddItem()
     {
@@ -288,6 +291,7 @@ public sealed partial class ItemEditorModel : ObservableObject
         var copy = (from.TryBuild(out _) ?? from.Source).AsAdded(Items.Count);
         var (name, number) = UniqueName(from.Name.Trim());
         copy.Name = name;
+        copy.Flags |= 1UL << ItemBits.UniqueName;
         var row = new ItemRow(this, copy, isNew: true);
         if (NamesLoaded) row.SetAutoShownName(NumberedName(from.DisplayName, number));
         Items.Add(row);
@@ -575,6 +579,7 @@ public sealed partial class ItemEditorModel : ObservableObject
         }
 
         BuildCorrosiveEdits(edits);
+        BuildWisdomCharismaEdits(edits);
         BuildItemPropEdits(edits);
         return edits;
     }
@@ -708,7 +713,7 @@ public sealed class ItemRow : ObservableObject
         _glow = source.Glow;
         _otherFlags = source.Flags & ~(ItemBits.EnchantmentMask | ItemBits.LooksMask);
         _shownName = owner.GameName(source.Name) ?? "";
-        Bits = ItemBits.All
+        Bits = ItemBits.InListOrder
             .Where(b => b.Kind is ItemBitKind.Modifier or ItemBitKind.Kind ||
                         b.Kind == ItemBitKind.Unknown && ItemBits.Has(source.Flags, b.Bit))
             .Select(b => new ItemBitRow(this, b))
@@ -787,6 +792,7 @@ public sealed class ItemRow : ObservableObject
             OnPropertyChanged(nameof(DisplayName));
             OnPropertyChanged(nameof(ShownNameChanged));
             OnPropertyChanged(nameof(Problem));
+            RefreshShownByGame();
             _owner.ShownNameEdited(this);
         }
     }
@@ -799,6 +805,7 @@ public sealed class ItemRow : ObservableObject
         OnPropertyChanged(nameof(DisplayName));
         OnPropertyChanged(nameof(ShownNameChanged));
         OnPropertyChanged(nameof(Problem));
+        RefreshShownByGame();
     }
 
     /// <summary>A shown name made up for a new item ("Long Sword 2"): renaming the item replaces it like GTEXT.LMP's.</summary>
@@ -821,6 +828,52 @@ public sealed class ItemRow : ObservableObject
 
     /// <summary>The shown name, or the item name when there is none.</summary>
     public string DisplayName => _shownName.Length > 0 ? _shownName : _name;
+
+    /// <summary>
+    /// "Shown as is the whole name" (the Own name bit, 24, also under Kind): the game shows the shown name alone, without the
+    /// modifiers' words or +N, whatever an item of it gets from a shop's or a level's item text; random loot never adds
+    /// modifiers to it either (the game skips records with the bit, as it does Icingdeath and Twinkle).
+    /// </summary>
+    public bool ShownAsWholeName
+    {
+        get => HasBit(ItemBits.UniqueName);
+        set => SetBit(ItemBits.UniqueName, value);
+    }
+
+    /// <summary>
+    /// The name the game shows for this item as it is now (English, as in the inventory and on the item card): GTEXT.LMP's texts
+    /// with the shown name typed here; "" when GTEXT.LMP isn't loaded.
+    /// </summary>
+    public string ShownByGame
+    {
+        get
+        {
+            if (!_owner.NamesLoaded) return "";
+            var item = Current;
+            var own = item.Name + "_name";
+            return ItemNames.English(item, item.Flags, key => key == own && _shownName.Length > 0 ? _shownName : _owner.EnglishText(key));
+        }
+    }
+
+    /// <summary>The line under Shown as: the name the game will show, and what changes it.</summary>
+    public string ShownByGameText
+    {
+        get
+        {
+            if (!_owner.NamesLoaded) return "Open GTEXT.LMP to see the name the game shows.";
+            var shown = ShownByGame;
+            return ShownAsWholeName
+                ? $"The game shows “{shown}”, whatever modifiers or +N an item of it has."
+                : $"The game shows “{shown}”: the modifiers' words and +N are added to the name, and a shop's, a level's or random loot's " +
+                  "modifiers add theirs. Tick “Shown as is the whole name” to show only the name above.";
+        }
+    }
+
+    internal void RefreshShownByGame()
+    {
+        OnPropertyChanged(nameof(ShownByGame));
+        OnPropertyChanged(nameof(ShownByGameText));
+    }
 
     public string Weight { get => _weight; set => Set(ref _weight, value); }
     public string StackSize { get => _stack; set => Set(ref _stack, value); }
@@ -998,6 +1051,8 @@ public sealed class ItemRow : ObservableObject
             if (!_owner.GlowStylesOn && !_glow.IsAutomatic) return "Glow: glow styles are off (Glow tab), so it has to be Automatic.";
             if (Corrosive.Uses(item.Flags) && _owner.CorrosiveProblem is { } corrosive)
                 return "Corrosive and Corrosive Burst can't be used with this executable: " + corrosive;
+            if (WisdomCharisma.Uses(item.Flags) && _owner.WisdomCharismaProblem is { } wich)
+                return "of Wisdom and of Charisma can't be used with this executable: " + wich;
             if (_owner.NamesLoaded && ShownNameChanged && GameText.CheckItemName(_shownName) is { } nameProblem)
                 return "Shown name: " + nameProblem;
             if (_owner.NamesLoaded && _shownName.Length == 0 && (_name.Trim() != Source.Name || IsNew))
@@ -1218,7 +1273,7 @@ public sealed class ItemRow : ObservableObject
                  {
                      nameof(Problem), nameof(Warning), nameof(IsEdited), nameof(KindText), nameof(DamageText), nameof(ArmourText), nameof(ValueText),
                      nameof(WeightText), nameof(ModifiersText), nameof(Preview), nameof(ModelHint), nameof(GlowText), nameof(GlowHaloSwatch),
-                     nameof(GlowCoreSwatch), nameof(CanEditGlow)
+                     nameof(GlowCoreSwatch), nameof(CanEditGlow), nameof(ShownAsWholeName), nameof(ShownByGame), nameof(ShownByGameText)
                  })
         {
             OnPropertyChanged(p);
@@ -1372,6 +1427,8 @@ public sealed class ShopRow : ObservableObject
                 return "This entry can only sell text the game has nearby: " + string.Join(", ", _owner.NearbyShopTexts) + ".";
             if (Corrosive.Uses(parsed.Flags) && _owner.CorrosiveProblem is { } corrosive)
                 return "Corrosive and Corrosive Burst can't be used with this executable: " + corrosive;
+            if (WisdomCharisma.Uses(parsed.Flags) && _owner.WisdomCharismaProblem is { } wich)
+                return "of Wisdom and of Charisma can't be used with this executable: " + wich;
             return null;
         }
     }

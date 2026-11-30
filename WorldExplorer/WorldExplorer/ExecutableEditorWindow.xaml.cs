@@ -531,12 +531,14 @@ public partial class ExecutableEditorWindow : Window
         if (iconsSaved) others.Add("INVENTRY.LMP");
         if (spellIconsSaved) others.Add("ICONS.LMP");
         var corrosive = _items.CorrosiveFilesNote();
+        var wisdomCharisma = _items.WisdomCharismaFilesNote();
         MessageBox.Show(this,
             "Saved. Replace the executable in your game image with this file " +
             (others.Count > 0 ? $"and {Join(others)} with the one{(others.Count > 1 ? "s" : "")} you saved " : "") +
             "(keep your originals as a backup). Stats and XP affect new characters and future level-ups; " +
             "items, shops and loot every game." +
             (corrosive is null ? "" : "\n\n" + corrosive) +
+            (wisdomCharisma is null ? "" : "\n\n" + wisdomCharisma) +
             (enhancements is null ? "" : "\n\n" + enhancements) +
             (cutscenes is null ? "" : "\n\n" + cutscenes),
             "Executable Tuning", MessageBoxButton.OK, MessageBoxImage.Information);

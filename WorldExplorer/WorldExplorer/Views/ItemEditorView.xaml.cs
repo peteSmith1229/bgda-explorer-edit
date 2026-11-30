@@ -12,7 +12,7 @@ using Microsoft.Win32;
 namespace WorldExplorer.Views;
 
 /// <summary>
-/// The Items tab of Executable Tuning: items, models, shops, glow, Corrosive, loot and effects (DataContext: ItemEditorModel).
+/// The Items tab of Executable Tuning: items, models, shops, glow, Corrosive, Wisdom &amp; Charisma, loot and effects (DataContext: ItemEditorModel).
 /// Everything is edited in the model; this only opens GTEXT.LMP, EQUIPMNT.LMP and INVENTRY.LMP, and asks before an added
 /// item is removed, glow settings are replaced or the Corrosive patch is taken out.
 /// </summary>
@@ -220,6 +220,21 @@ public partial class ItemEditorView : UserControl
     }
 
     private void CorrosiveDefaults_Click(object sender, RoutedEventArgs e) => Model?.CorrosiveDefaults();
+
+    // ── the Wisdom & Charisma page ──
+
+    private void UseWisdomCharisma_Click(object sender, RoutedEventArgs e) => Model?.TurnOnWisdomCharisma();
+
+    /// <summary>Takes the Wisdom &amp; Charisma patch out when the executable is saved; asks first, as levels and scripts may name the modifiers.</summary>
+    private void RemoveWisdomCharisma_Click(object sender, RoutedEventArgs e)
+    {
+        if (Model is not { CanTurnOffWisdomCharisma: true } model) return;
+        if (model.WisdomCharismaState == JetBlackEngineLib.Data.Executable.WisdomCharismaState.On &&
+            !Ask(Window.GetWindow(this), "Take the Wisdom & Charisma patch out when you save, with its names in GTEXT.LMP? Item text in " +
+                                         "levels and scripts that says wisdom or charisma would then make items without them."))
+            return;
+        model.TurnOffWisdomCharisma();
+    }
 
     private void OpenInventry_Click(object sender, RoutedEventArgs e)
     {

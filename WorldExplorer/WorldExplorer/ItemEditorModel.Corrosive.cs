@@ -412,6 +412,9 @@ public sealed partial class ItemEditorModel
         {
             OnPropertyChanged(p);
         }
+
+        // what uses of Wisdom and of Charisma changes with the same edits (items, shops, loot lists, GTEXT.LMP)
+        WisdomCharismaEdited();
     }
 
     /// <summary>True when saving changes the patch: puts it in, brings it up to date, changes its settings or takes it out.</summary>

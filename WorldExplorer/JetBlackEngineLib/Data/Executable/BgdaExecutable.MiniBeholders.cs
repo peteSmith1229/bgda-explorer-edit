@@ -181,8 +181,8 @@ public partial class BgdaExecutable
         word >= MiniBeholderPatch.TripwireBase && (word - MiniBeholderPatch.TripwireBase) % MiniBeholderPatch.TripwireStep == 0 &&
         (word - MiniBeholderPatch.TripwireBase) / MiniBeholderPatch.TripwireStep < MiniBeholderPatch.TripwireCount;
 
-    /// <summary>Every word of the stretch is the game's, or a test build's tripwire (and the nop beside one).</summary>
-    private bool MiniStretchFree(int start, int end)
+    /// <summary>Every word of the stretch of the feats pool is the game's, or a test build's tripwire (and the nop beside one).</summary>
+    private bool PoolStretchFree(int start, int end)
     {
         var game = PoolOriginal(start, end);
         var n = (end - start) / 4;
@@ -232,7 +232,7 @@ public partial class BgdaExecutable
             return "The executable's first program header isn't the game's.";
         foreach (var (start, end) in MiniBeholderPatch.Stretches)
         {
-            if (!MiniStretchFree(start, end))
+            if (!PoolStretchFree(start, end))
                 return $"The unused game code at 0x{start:X8}-0x{end - 1:X8}, where the mini beholders go, holds something else: " +
                        "another patch uses it.";
         }
