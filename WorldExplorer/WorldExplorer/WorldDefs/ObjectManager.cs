@@ -39,6 +39,19 @@ public class ObjectManager
         }
     }
 
+    /// <summary>
+    /// Builds every object's visual again from the same objects (Settings changed how objects are drawn). The objects
+    /// themselves, and so the level's objects.ob, don't change.
+    /// </summary>
+    public void RebuildVisuals()
+    {
+        _visualObjects.Clear();
+        foreach (var obj in _objects)
+        {
+            ParseObject(obj);
+        }
+    }
+
     public void AddObjectsToScene(List<ModelVisual3D> scene)
     {
         foreach (var vod in _visualObjects)

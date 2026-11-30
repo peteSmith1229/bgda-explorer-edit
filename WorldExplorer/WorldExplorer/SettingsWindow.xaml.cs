@@ -7,6 +7,9 @@ using System.Windows;
 using System.Windows.Forms;
 using WorldExplorer.Infrastructure;
 using WorldExplorer.Themes;
+using WorldExplorer.WorldDefs;
+using WpfControls = System.Windows.Controls;
+using Media = System.Windows.Media;
 
 namespace WorldExplorer;
 
@@ -35,6 +38,20 @@ public partial class SettingsWindow : Window
         forceOpaqueCheckBox.IsChecked = App.ForceOpaqueSetting;
         gizmoSizeSlider.Value = App.Settings.Get("Editor.GizmoScale", 1.0);
 
+        foreach (var style in ObjectMarkers.All)
+        {
+            markerLegend.Children.Add(LegendItem(style.Color, style.Label, style.Sphere));
+        }
+
+        markerLegend.Children.Add(LegendItem(ObjectMarkers.YellowCube, "Not a class the game creates", false));
+        _missingModelLegend = LegendItem(ObjectMarkers.MissingModel, "Model not found", false);
+        markerLegend.Children.Add(_missingModelLegend);
+        var renderMode = ObjectMarkers.RenderMode;
+        renderModelsRadio.IsChecked = renderMode == ObjectRenderMode.Rendered;
+        renderMarkersRadio.IsChecked = renderMode == ObjectRenderMode.Markers;
+        renderCubesRadio.IsChecked = renderMode == ObjectRenderMode.YellowCubes;
+        ShowRenderMode();
+
         var range = $"{App.MinHexDumpLength} to {App.MaxHexDumpLength:N0} bytes";
         hexDumpLengthHint.Text = "How much of an entry Details shows as a hex dump when there is no decoder for it, " +
                                  $"or decoding it fails: {range}, {HexDumpLineLength} to a line. " +
@@ -62,6 +79,7 @@ public partial class SettingsWindow : Window
         App.Settings["Files.ReopenLastFile"] = reopenLastFileCheckBox.IsChecked == true;
         App.Settings["Textures.ForceOpaque"] = forceOpaqueCheckBox.IsChecked == true;
         App.Settings["Editor.GizmoScale"] = gizmoSizeSlider.Value;
+        App.Settings[ObjectMarkers.RenderSetting] = SelectedRenderMode().ToString();
         App.Settings["Details.HexDumpLength"] = hexDumpLength;
         PalEntry.ForceOpaque = forceOpaqueCheckBox.IsChecked == true;
 
@@ -95,6 +113,71 @@ public partial class SettingsWindow : Window
         {
             dataPathTextblock.Text = dialog.SelectedPath;
         }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Render models/objects: Rendered (the default), colour-coded markers or yellow cubes
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>The legend's "Model not found" entry: shown for Rendered only, the one mode that loads models.</summary>
+    private WpfControls.StackPanel? _missingModelLegend;
+
+    private ObjectRenderMode SelectedRenderMode() =>
+        renderMarkersRadio.IsChecked == true ? ObjectRenderMode.Markers
+        : renderCubesRadio.IsChecked == true ? ObjectRenderMode.YellowCubes
+        : ObjectRenderMode.Rendered;
+
+    private void RenderMode_Checked(object sender, RoutedEventArgs e) => ShowRenderMode();
+
+    /// <summary>Says what the chosen mode draws, and shows the legend for the modes that use markers.</summary>
+    private void ShowRenderMode()
+    {
+        if (renderModeHint == null || markerLegend == null) return; // still being built
+
+        const string helpers = " Lights and triggers keep their own shapes.";
+        var mode = SelectedRenderMode();
+        renderModeHint.Text = mode switch
+        {
+            ObjectRenderMode.Markers =>
+                "Every object is a marker coloured by what it is, as below. No models are loaded. The markers know Dark " +
+                "Alliance's objects; other games' objects are yellow cubes." + helpers,
+            ObjectRenderMode.YellowCubes => "Every object is a plain yellow cube." + helpers,
+            _ => "Each object is drawn with the model the game uses, from the level's GOB, or else from the game's data " +
+                 "folder (as the game loads it from the disc). Objects with no model of their own, such as player starts, " +
+                 "flames, doors and game logic, are coloured markers, as below." + helpers
+        };
+        markerLegend.Visibility = mode == ObjectRenderMode.YellowCubes ? Visibility.Collapsed : Visibility.Visible;
+        if (_missingModelLegend != null)
+            _missingModelLegend.Visibility = mode == ObjectRenderMode.Rendered ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>A swatch of <paramref name="color"/> (round for a sphere) and its name, for the marker legend.</summary>
+    private static WpfControls.StackPanel LegendItem(Media.Color color, string label, bool round)
+    {
+        var brush = new Media.SolidColorBrush(color);
+        brush.Freeze();
+        var swatch = new WpfControls.Border
+        {
+            Width = 12,
+            Height = 12,
+            CornerRadius = new CornerRadius(round ? 6 : 2),
+            Background = brush,
+            BorderBrush = Media.Brushes.Black,
+            BorderThickness = new Thickness(0.5),
+            Margin = new Thickness(0, 0, 6, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var text = new WpfControls.TextBlock { Text = label, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        text.SetResourceReference(WpfControls.TextBlock.ForegroundProperty, "Brush.TextSecondary");
+
+        var item = new WpfControls.StackPanel
+        {
+            Orientation = WpfControls.Orientation.Horizontal,
+            Margin = new Thickness(0, 2, 16, 2)
+        };
+        item.Children.Add(swatch);
+        item.Children.Add(text);
+        return item;
     }
 
     // ─────────────────────────────────────────────────────────────────────────

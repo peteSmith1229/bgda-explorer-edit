@@ -783,6 +783,7 @@ public partial class MainWindow : Window
         var previousGame = ViewModel.SelectedGame;
         var previousOpaque = App.ForceOpaqueSetting;
         var previousHexDumpLength = App.HexDumpLengthSetting;
+        var previousRenderMode = WorldDefs.ObjectMarkers.RenderMode;
 
         var window = new SettingsWindow { Owner = this };
         if (window.ShowDialog() != true) return;
@@ -802,16 +803,25 @@ public partial class MainWindow : Window
             ViewModel.ApplyGame(newGame);
         }
 
+        var reloading = false;
         if ((gameChanged || opaqueChanged) && ViewModel.IsFileOpen)
         {
             if (ConfirmDiscardChanges("reloading with the new settings"))
             {
+                reloading = true;
                 _ = ReloadAsync();
             }
             else
             {
                 ViewModel.Notifications.Info("Settings saved", "Reload the file (F5) to apply them.");
             }
+        }
+
+        // How objects are drawn changes only their visuals: the open level's objects are drawn again, unsaved edits and all.
+        if (!reloading && WorldDefs.ObjectMarkers.RenderMode != previousRenderMode &&
+            ViewModel.TheLevelViewModel.WorldData != null)
+        {
+            ViewModel.TheLevelViewModel.RefreshObjectVisuals();
         }
     }
 
