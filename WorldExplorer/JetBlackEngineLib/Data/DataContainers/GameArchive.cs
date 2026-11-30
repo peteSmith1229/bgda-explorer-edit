@@ -211,7 +211,7 @@ public static class GameArchive
         if (k < 0) k = entries.Count;
         var next = FilesOfTheirOwn(entries).Where(i => i >= k).Select(i => (int?)i).FirstOrDefault();
         var at = next is { } n ? entries[n].Offset : Align(data.Length);
-        var size = Align(file.Length);
+        var size = Align(Math.Max(file.Length, 1));   // an empty file still takes a 0x80 slot, so the next file starts past it
 
         var list = entries.Select(e => e with { Offset = e.Offset >= at && next != null ? e.Offset + size : e.Offset }).ToList();
         list.Insert(k, new Entry(name, at, file.Length, k));
