@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using WorldExplorer.Themes;
 
@@ -23,6 +24,9 @@ namespace WorldExplorer;
 /// Mini Beholders patch, Executable Tuning: Enhancements); Sitting Cat is a Cat
 /// that starts with type=1. Adding a cat puts Friendly Cats into the executable
 /// (LevelView.PutFriendlyCatsIn).
+/// The classes are listed by group (BgdaObjectGroups: characters, monsters,
+/// containers…), each with what it is and how the game's levels use it
+/// (BgdaObjectUsage); Show picks one group, and the last one picked is kept.
 /// </summary>
 public partial class AddObjectWindow : Window
 {
@@ -31,6 +35,12 @@ public partial class AddObjectWindow : Window
     private readonly string? _dataPath;
     private readonly string _propertiesHint;
     private string? _presetShown;
+
+    /// <summary>The setting that keeps the group last shown.</summary>
+    private const string GroupSetting = "AddObject.Group";
+
+    /// <summary>False while the window is being built: what Show starts at isn't kept as a choice.</summary>
+    private bool _ready;
 
     /// <summary>The object to add, once the dialog closes with Add.</summary>
     public ObjectData? Result { get; private set; }
@@ -51,26 +61,31 @@ public partial class AddObjectWindow : Window
         _propertiesHint = PropertiesHint.Text;
 
         var choices = BgdaObjectClasses.All
-            .Select(c => new ClassChoice(c, KindName(c.Kind), Where(c.Archive)))
+            .Select(c => new ClassChoice(c, KindName(c.Kind), Where(c.Archive), BgdaObjectGroups.Of(c.Name),
+                BgdaObjectGroups.Description(c.Name)))
             .ToList();
         if (BgdaObjectClasses.Find(LevelObjects.BeholderClass) is { } beholder)
         {
-            // a Beholder with scale=: a mini beholder, with Mini Beholders in the executable
-            choices.Add(new ClassChoice(beholder, KindName(beholder.Kind), Where(beholder.Archive), MiniBeholderTitle,
-                LevelObjects.MiniBeholderPreset));
+            // a Beholder with scale=: a mini beholder, with Mini Beholders in the executable; an ordinary monster
+            choices.Add(new ClassChoice(beholder, KindName(beholder.Kind), Where(beholder.Archive), BgdaObjectGroup.Monsters,
+                "A small Xantam that fights as an ordinary monster (Mini Beholders, Executable Tuning: Enhancements).",
+                MiniBeholderTitle, LevelObjects.MiniBeholderPreset));
         }
 
         if (BgdaObjectClasses.Find(LevelObjects.CatClass) is { } cat)
         {
             // a Cat with type=1: it sits for good (a cat by the fire)
-            choices.Add(new ClassChoice(cat, KindName(cat.Kind), Where(cat.Archive), SittingCatTitle, LevelObjects.SittingCatPreset));
+            choices.Add(new ClassChoice(cat, KindName(cat.Kind), Where(cat.Archive), BgdaObjectGroup.Animals,
+                "A cat that sits for good, like a cat by the fire.", SittingCatTitle, LevelObjects.SittingCatPreset));
         }
 
         _classes = choices
-            .OrderBy(c => KindOrder(c.Class.Kind))
+            .OrderBy(c => c.Group)
             .ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        ClassList.ItemsSource = _classes;
+        var groups = new List<GroupChoice> { new(null, $"Everything ({_classes.Count})") };
+        groups.AddRange(BgdaObjectGroups.All.Select(g => new GroupChoice(g, $"{BgdaObjectGroups.Name(g)} ({_classes.Count(c => c.Group == g)})")));
+        GroupBox.ItemsSource = groups;
 
         var archives = gob?.Directory
             .Select(e => new ArchiveChoice(e.Key, e.Value, gob.AddedArchives.Contains(e.Key)))
@@ -95,9 +110,15 @@ public partial class AddObjectWindow : Window
         else
         {
             ClassMode.IsChecked = true;
-            if (archive != null) ClassFilter.Text = archive;
-            ClassList.SelectedIndex = 0;
         }
+
+        // the group last shown, or everything when an archive leads (its classes may be of any group)
+        var last = archive == null ? App.Settings.Get(GroupSetting, "") ?? "" : "";
+        GroupBox.SelectedItem = groups.FirstOrDefault(g => g.Group?.ToString() == last) ?? groups[0];
+        if (archive != null && ModelMode.IsChecked != true) ClassFilter.Text = archive;
+        ShowClasses();
+        if (ClassList.SelectedItem == null && ClassList.Items.Count > 0) ClassList.SelectedIndex = 0;
+        _ready = true;
     }
 
     private const string MiniBeholderTitle = "Mini Beholder";
@@ -113,14 +134,34 @@ public partial class AddObjectWindow : Window
     /// A choice in the list: a class, or (with <paramref name="Title"/>) a class under another name that starts with
     /// <paramref name="Preset"/> in its properties (Mini Beholder: a Beholder with scale=50).
     /// </summary>
-    private sealed record ClassChoice(BgdaObjectClass Class, string Kind, string Where, string? Title = null, string? Preset = null)
+    private sealed record ClassChoice(BgdaObjectClass Class, string Kind, string Where, BgdaObjectGroup Group, string Description,
+        string? Title = null, string? Preset = null)
     {
         public string Name => Title ?? Class.Name;
 
-        public string Detail => (Title != null ? $"{Class.Name} with {Preset} · " : "") + (Class.Archive == null
-            ? $"{Kind} · no model of its own"
-            : $"{Kind} · {Class.Archive} · {Where}");
+        /// <summary>The group's name: the list's heading.</summary>
+        public string GroupName => BgdaObjectGroups.Name(Group);
+
+        public string Detail => (Title != null ? $"{Class.Name} with {Preset} · " : "") +
+                                (Class.Archive == null ? "no model of its own" : $"{Class.Archive} · {Where}") +
+                                (BgdaObjectUsage.ByClass.TryGetValue(Class.Name, out var use)
+                                    ? $" · in {(use.Levels.Count == 1 ? "1 level" : $"{use.Levels.Count} levels")} of the game"
+                                    : " · in no level of the game");
+
+        /// <summary>True when every word is in its name, description, group, kind or archive, or in a level that uses it.</summary>
+        public bool Matches(IEnumerable<string> words) => words.All(w =>
+            Name.Contains(w, StringComparison.OrdinalIgnoreCase) ||
+            Class.Name.Contains(w, StringComparison.OrdinalIgnoreCase) ||
+            Description.Contains(w, StringComparison.OrdinalIgnoreCase) ||
+            GroupName.Contains(w, StringComparison.OrdinalIgnoreCase) ||
+            Kind.Contains(w, StringComparison.OrdinalIgnoreCase) ||
+            (Class.Archive?.Contains(w, StringComparison.OrdinalIgnoreCase) ?? false) ||
+            (BgdaObjectUsage.ByClass.TryGetValue(Class.Name, out var use) &&
+             use.Levels.Any(l => l.Equals(w, StringComparison.OrdinalIgnoreCase))));
     }
+
+    /// <summary>A choice of Show: one group, or everything (null).</summary>
+    private sealed record GroupChoice(BgdaObjectGroup? Group, string Text);
 
     private sealed record ArchiveChoice(string Name, LmpFile Lmp, bool Added)
     {
@@ -135,16 +176,6 @@ public partial class AddObjectWindow : Window
         BgdaObjectKind.PlayerStart => "Player start",
         BgdaObjectKind.Light => "Light",
         _ => "Object"
-    };
-
-    private static int KindOrder(BgdaObjectKind kind) => kind switch
-    {
-        BgdaObjectKind.Npc => 0,
-        BgdaObjectKind.Monster => 1,
-        BgdaObjectKind.Ambient => 2,
-        BgdaObjectKind.Object => 3,
-        BgdaObjectKind.PlayerStart => 4,
-        _ => 5
     };
 
     private bool InGob(string archive) =>
@@ -191,16 +222,34 @@ public partial class AddObjectWindow : Window
         UpdateItemPropNote();
     }
 
-    private void ClassFilter_TextChanged(object sender, TextChangedEventArgs e)
+    private void ClassFilter_TextChanged(object sender, TextChangedEventArgs e) => ShowClasses();
+
+    private void GroupBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (GroupBox.SelectedItem is not GroupChoice choice || ClassList == null) return;
+        if (_ready) App.Settings[GroupSetting] = choice.Group?.ToString() ?? "";
+        ShowClasses();
+    }
+
+    /// <summary>
+    /// Lists the classes of the group Show picks that match the search words, under their groups' headings; keeps the
+    /// selection when it is still listed.
+    /// </summary>
+    private void ShowClasses()
+    {
+        if (ClassList == null || GroupBox == null || ClassFilter == null || GroupInfo == null) return; // still being built
+        var group = (GroupBox.SelectedItem as GroupChoice)?.Group;
         var words = ClassFilter.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var selected = ClassList.SelectedItem;
-        var shown = _classes.Where(c => words.All(w =>
-            c.Name.Contains(w, StringComparison.OrdinalIgnoreCase) ||
-            c.Kind.Contains(w, StringComparison.OrdinalIgnoreCase) ||
-            (c.Class.Archive?.Contains(w, StringComparison.OrdinalIgnoreCase) ?? false))).ToList();
-        ClassList.ItemsSource = shown;
+        var shown = _classes.Where(c => (group == null || c.Group == group) && c.Matches(words)).ToList();
+        var view = new ListCollectionView(shown);
+        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ClassChoice.GroupName)));
+        ClassList.ItemsSource = view;
         ClassList.SelectedItem = shown.Contains(selected) ? selected : shown.FirstOrDefault();
+        if (ClassList.SelectedItem != null) ClassList.ScrollIntoView(ClassList.SelectedItem);
+        GroupInfo.Text = group == null
+            ? "Everything the game's object factory makes, by kind. Show picks one kind."
+            : BgdaObjectGroups.Summary(group.Value);
     }
 
     private void ClassList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -208,7 +257,11 @@ public partial class AddObjectWindow : Window
         ClearProblem();
         if (ClassList.SelectedItem is not ClassChoice choice)
         {
-            ClassInfo.Text = ClassList.Items.Count == 0 ? "Nothing matches the filter." : "";
+            ClassInfo.Text = ClassList.Items.Count == 0
+                ? (GroupBox.SelectedItem is GroupChoice { Group: not null }
+                    ? "Nothing of this kind matches the search: Show “Everything” looks through all of them."
+                    : "Nothing matches the search.")
+                : "";
             return;
         }
 
@@ -273,7 +326,7 @@ public partial class AddObjectWindow : Window
         if (c.Name == LevelObjects.BeholderClass && !InGob(c.Archive ?? ""))
             text += " Where the level hasn't Xantam already, his archive takes about 2.1 MB of its memory: the level budget shows " +
                     "whether it has room.";
-        ClassInfo.Text = intro + text;
+        ClassInfo.Text = intro + text + " " + BgdaObjectGroups.UsageText(c.Name);
         UpdateItemPropNote();
     }
 

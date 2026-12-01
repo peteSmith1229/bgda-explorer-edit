@@ -75,16 +75,41 @@
 
         <Grid Margin="0,12,0,0">
             <DockPanel x:Name="ClassPanel">
-                <TextBox x:Name="ClassFilter" DockPanel.Dock="Top"
-                         controls:ControlAssist.Placeholder="Filter, e.g. chest, guard, monster or tman1.lmp"
-                         TextChanged="ClassFilter_TextChanged" />
+                <!-- Which group to list (or all of them), then words to look for within it. -->
+                <Grid DockPanel.Dock="Top">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="230" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Show" Style="{StaticResource Label}" />
+                    <ComboBox Grid.Column="1" x:Name="GroupBox" DisplayMemberPath="Text" Margin="0,0,10,0"
+                              SelectionChanged="GroupBox_SelectionChanged"
+                              ToolTip="Show one kind of object only, or everything grouped by kind." />
+                    <TextBox Grid.Column="2" x:Name="ClassFilter"
+                             controls:ControlAssist.Placeholder="Search, e.g. barrel, guard, tavern or tman1.lmp"
+                             TextChanged="ClassFilter_TextChanged" />
+                </Grid>
+                <TextBlock x:Name="GroupInfo" DockPanel.Dock="Top" Style="{StaticResource Hint}" />
                 <TextBlock x:Name="ClassInfo" DockPanel.Dock="Bottom" Style="{StaticResource Hint}" />
                 <ListBox x:Name="ClassList" Margin="0,8,0,0" SelectionChanged="ClassList_SelectionChanged"
-                         MouseDoubleClick="ClassList_MouseDoubleClick">
+                         MouseDoubleClick="ClassList_MouseDoubleClick" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         VirtualizingPanel.IsVirtualizingWhenGrouping="True">
+                    <ListBox.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Section}" FontSize="11"
+                                               Margin="4,10,0,4" />
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListBox.GroupStyle>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
                             <StackPanel Margin="2,2">
                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding Detail}" Style="{StaticResource Text.Caption}" />
                             </StackPanel>
                         </DataTemplate>
