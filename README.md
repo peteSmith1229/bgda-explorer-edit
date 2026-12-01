@@ -30,9 +30,13 @@ Alliance II files are read with the Dark Alliance formats for now.
 - **Add objects to a level** (Dark Alliance): in the Level view, click + on its toolbar or right-click and
   choose Add Object…. You can also right-click an archive in the GOB and choose Place in Level…. There are two
   kinds of object:
-  - **A character or object** is one of the classes the game creates: NPCs, monsters, chests and so on. The
-    list shows each class with the archive its model comes from, and whether that archive is in the GOB,
-    added to it, loaded from the disc or not found. **Mini Beholder** is a `Beholder` with `scale=50`: with Mini
+  - **A character or object** is one of the classes the game creates: NPCs, monsters, chests and so on.
+    **Show** picks a group, e.g. Containers (chests, barrels, crates, pots, jars and urns), Monsters or Lights
+    and fire, or Everything; the window remembers it. The list has a heading for each group, and each class a
+    line saying what it is, the archive its model comes from (in the GOB, added to it, loaded from the disc or
+    not found) and how many of the game's levels have one. The search box also finds descriptions, groups and
+    level names (`barrel`, `tavern`). The note under the list says how many the game's levels hold, where, and
+    the properties they usually have. **Mini Beholder** is a `Beholder` with `scale=50`: with Mini
     Beholders in the executable (Executable Tuning's Enhancements tab) it is Xantam at half his size, an ordinary
     monster (see below); `scale=` can be 10 to 300, a percentage of his size. A `Beholder` without `scale=` is
     Xantam himself, the boss. The note under the properties (here and in the properties panel) says which it is,
@@ -364,6 +368,10 @@ archive and text tests use the game files in `Test_files` (`SLES_506.72`, `TAVER
 `Test_files/SLUS_206.75` (USA v1.03), `Test_files/Da2Builds` (older builds of the mod's cheat file,
 `da2_3p_build16.pnach` …) and `Test_files/Da2Data` (level files of the game, `BG/DATA/*.gob`); they aren't
 included, and those tests are skipped without them.
+
+`tools/make_object_usage.py` remakes `BgdaObjectUsage.cs` (how the game's levels use each object class, shown in
+Add Object) from the stock disc's data folder: `python tools/make_object_usage.py "<game>/BG/DATA"`. It needs
+Python 3.8 or later.
 
 ## Credits:
 

@@ -1,7 +1,6 @@
 // ═══════════════════════════════════════════════════════════════════════════════
-// GENERATED FILE — do not edit by hand. Made by make_object_usage.py from the objects.ob of the stock PAL disc's
-// 49 level GOBs (BG/DATA; OLD, SAVE, SHELLS1, TEST aren't levels the game loads, so they're left out).
-// Drop into WorldExplorer/JetBlackEngineLib/Data/World/BgdaObjectUsage.cs
+// GENERATED FILE — do not edit by hand. Made by tools/make_object_usage.py from the objects.ob of the stock
+// PAL disc's 49 level GOBs (BG/DATA; OLD, SAVE, SHELLS1, TEST aren't levels the game loads, so they're left out).
 // ═══════════════════════════════════════════════════════════════════════════════
 using System;
 using System.Collections.Generic;
