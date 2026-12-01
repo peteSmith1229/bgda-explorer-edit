@@ -30,9 +30,13 @@ Alliance II files are read with the Dark Alliance formats for now.
 - **Add objects to a level** (Dark Alliance): in the Level view, click + on its toolbar or right-click and
   choose Add Object…. You can also right-click an archive in the GOB and choose Place in Level…. There are two
   kinds of object:
-  - **A character or object** is one of the classes the game creates: NPCs, monsters, chests and so on. The
-    list shows each class with the archive its model comes from, and whether that archive is in the GOB,
-    added to it, loaded from the disc or not found. **Mini Beholder** is a `Beholder` with `scale=50`: with Mini
+  - **A character or object** is one of the classes the game creates: NPCs, monsters, chests and so on.
+    **Show** picks a group, e.g. Containers (chests, barrels, crates, pots, jars and urns), Monsters or Lights
+    and fire, or Everything; the window remembers it. The list has a heading for each group, and each class a
+    line saying what it is, the archive its model comes from (in the GOB, added to it, loaded from the disc or
+    not found) and how many of the game's levels have one. The search box also finds descriptions, groups and
+    level names (`barrel`, `tavern`). The note under the list says how many the game's levels hold, where, and
+    the properties they usually have. **Mini Beholder** is a `Beholder` with `scale=50`: with Mini
     Beholders in the executable (Executable Tuning's Enhancements tab) it is Xantam at half his size, an ordinary
     monster (see below); `scale=` can be 10 to 300, a percentage of his size. A `Beholder` without `scale=` is
     Xantam himself, the boss. The note under the properties (here and in the properties panel) says which it is,
@@ -44,9 +48,11 @@ Alliance II files are read with the Dark Alliance formats for now.
     cat's coat (`cata` to `cati` in `CAT.LMP`); without it the coat is random. The game's Cat stops the heroes
     talking to anyone within 180 units of it ("Cannot talk when monsters are near"). So adding a cat (or pasting,
     duplicating, or applying changes to one) puts **Friendly Cats** into the executable: the one last opened or
-    saved in Executable Tuning, or `SLES_506.72` next to the game's data. With it in, cats don't block talking and
-    `color=` is read. A notification says when it's been written, and the note under a cat's properties says
-    whether the executable has it.
+    saved in Executable Tuning, or `SLES_506.72` next to the game's data. With it in, cats don't block talking,
+    `color=` is read, and a sitting cat stays seated through cutscenes and conversations (without it, they make
+    the cat stand up and wander). An executable with the first version of Friendly Cats is updated the same way.
+    A notification says when it's been written, and the note under a cat's properties says whether the
+    executable has it.
   - **A model from an archive** shows any model in one of the GOB's archives with a texture and an animation
     that loops, e.g. `barpatron.vif`, `bp_costume3.tex` and `bp_drinking1.anm` from `tman2.lmp`. This is a
     `UserParamProp` object. It can't talk, walk or fight; that needs a class (e.g. `TownMale1`, whose model
@@ -119,6 +125,12 @@ Alliance II files are read with the Dark Alliance formats for now.
   the Corrosive patch goes in the executable when it is saved (its dice and poison can be set); their names
   (in all five languages) go in `GTEXT.LMP` and the item card's acid drop in `INVENTRY.LMP`, each saved after the
   executable. "Take Corrosive out" takes all three out again, and the acid glow is one click away.
+- **Keep an item to some heroes** with the Items page's "Who may use it" ticks (Archer, Sorceress, Fighter,
+  Drizzt), such as a robe only the Sorceress can wear. A hero left unticked is refused the item with the game's
+  own "Cannot Equip" box ("The Archer cannot use this item."), and it shows red in their inventory and the shops,
+  as the Sorceress's big weapons do. The record's unused padding byte holds the ticks; the patch that makes the
+  game read them goes in the executable when it is saved with such an item, and its texts (five languages) go in
+  `GTEXT.LMP`. With every item back to all four, both come out again.
 - **Add enhancements** on Executable Tuning's Enhancements tab: additions to the game that work with or without
   three players, each turned on or off by itself. Eight spells borrowed from the game's monsters, the game's own
   unused vines, three feats the game has but never offers and three new ones, each a feat on its hero's level-up screen (5 ranks,
@@ -362,6 +374,10 @@ archive and text tests use the game files in `Test_files` (`SLES_506.72`, `TAVER
 `Test_files/SLUS_206.75` (USA v1.03), `Test_files/Da2Builds` (older builds of the mod's cheat file,
 `da2_3p_build16.pnach` …) and `Test_files/Da2Data` (level files of the game, `BG/DATA/*.gob`); they aren't
 included, and those tests are skipped without them.
+
+`tools/make_object_usage.py` remakes `BgdaObjectUsage.cs` (how the game's levels use each object class, shown in
+Add Object) from the stock disc's data folder: `python tools/make_object_usage.py "<game>/BG/DATA"`. It needs
+Python 3.8 or later.
 
 ## Credits:
 

@@ -107,10 +107,16 @@ public sealed class ItemEdits
     /// </summary>
     public bool? WisdomCharisma { get; set; }
 
+    /// <summary>
+    /// Puts the "who may use it" patch in (true: before the items, some of which are for some heroes only) or takes it out
+    /// (false: after them, when every item is for anyone); null leaves it as it is (BgdaExecutable.WhoMayUse.cs).
+    /// </summary>
+    public bool? WhoMayUse { get; set; }
+
     public bool IsEmpty => Items.Count == 0 && AddedItems == null && Models.Count == 0 && ShopTexts.Count == 0 &&
                            MaterialMultipliers == null && StanceWeights == null && Glow == null && GlowStyles == null &&
                            !RemoveGlowStyles && Loot.Count == 0 && Corrosive == null && !RemoveCorrosive && ItemPropFix == null &&
-                           WisdomCharisma == null;
+                           WisdomCharisma == null && WhoMayUse == null;
 }
 
 public partial class BgdaExecutable
@@ -270,15 +276,16 @@ public partial class BgdaExecutable
     // ═══════════════════════════════ all at once ═══════════════════════════════
 
     /// <summary>
-    /// Applies item edits together: glow styles removed, the Corrosive and the Wisdom &amp; Charisma patches put in, then the
-    /// added items and the other items (so shops can sell a new or renamed record), then models, shops, materials, stance
-    /// weights, the glow colours, glow styles and the loot lists, the ItemProp fix put in or taken out, and the Corrosive
-    /// and the Wisdom &amp; Charisma patches taken out. When any of them is refused
+    /// Applies item edits together: glow styles removed, the Corrosive, the Wisdom &amp; Charisma and the "who may use it"
+    /// patches put in, then the added items and the other items (so shops can sell a new or renamed record), then models,
+    /// shops, materials, stance weights, the glow colours, glow styles and the loot lists, the ItemProp fix put in or taken
+    /// out, and the Corrosive, the Wisdom &amp; Charisma and the "who may use it" patches taken out. When any of them is refused
     /// nothing changes, and the exception (<see cref="ArgumentException"/> for a bad value,
     /// <see cref="InvalidOperationException"/> when there is no room for added items or glow styles or the Corrosive
     /// patch can't be used) says which. An item can only have a glow setting other than automatic when the
     /// executable ends up with glow styles, Corrosive or Corrosive Burst only when it ends up with the Corrosive patch, and
-    /// of Wisdom or of Charisma only when it ends up with the Wisdom &amp; Charisma patch.
+    /// of Wisdom or of Charisma only when it ends up with the Wisdom &amp; Charisma patch, and be for some heroes only when it
+    /// ends up with the "who may use it" patch.
     /// </summary>
     public void ApplyItemEdits(ItemEdits edits)
     {
@@ -294,6 +301,7 @@ public partial class BgdaExecutable
             if (edits.RemoveGlowStyles) RemoveGlowStyles();
             if (edits.Corrosive is { } corrosive) SetCorrosive(corrosive);
             if (edits.WisdomCharisma == true) SetWisdomCharisma(true);
+            if (edits.WhoMayUse == true) SetWhoMayUse(true);
             if (edits.AddedItems != null) SetAddedItems(edits.AddedItems);
             foreach (var item in edits.Items) SetItem(item);
             foreach (var (index, (vif, tex)) in edits.Models) SetItemModel(index, vif, tex);
@@ -306,10 +314,12 @@ public partial class BgdaExecutable
             if (edits.ItemPropFix is { } itemPropFix) SetItemPropFix(itemPropFix);
             if (edits.RemoveCorrosive) RemoveCorrosive();
             if (edits.WisdomCharisma == false) SetWisdomCharisma(false);
+            if (edits.WhoMayUse == false) SetWhoMayUse(false);
             CheckShopsSellItems();
             CheckItemGlows();
             CheckCorrosiveUse();
             CheckWisdomCharismaUse();
+            CheckWhoMayUseUse();
         }
         catch
         {
@@ -372,7 +382,8 @@ public partial class BgdaExecutable
                 Flags = ReadU64(r + ItFlags),
                 Model = (short)ReadU16(r + ItModel),
                 PickupModel = (short)ReadU16(r + ItPickup),
-                Glow = new ItemGlow(_data[r + ItemGlowOffset])
+                Glow = new ItemGlow(_data[r + ItemGlowOffset]),
+                UsableBy = (Heroes)_data[r + ItemHeroesOffset]
             });
         }
 
@@ -429,6 +440,7 @@ public partial class BgdaExecutable
         WriteU16(r + ItModel, item.Model);
         WriteU16(r + ItPickup, item.PickupModel);
         _data[r + ItemGlowOffset] = item.Glow.Value;
+        _data[r + ItemHeroesOffset] = (byte)item.UsableBy;
     }
 
     /// <summary>Why <paramref name="item"/> can't replace <paramref name="old"/>, or null when it can.</summary>
@@ -444,6 +456,7 @@ public partial class BgdaExecutable
         if (item.Armour < 0 || item.Armour > MaxItemArmour) return $"Armour must be 0 to {MaxItemArmour}.";
         if (item.DamageType < 0) return "The damage type can't be negative.";
         if (!item.Glow.IsValid) return "Glow: automatic, a style from 0 to 15, or never.";
+        if ((item.UsableBy & ~Heroes.All) != 0) return "Who may use it: the Archer, the Sorceress, the Fighter and Drizzt (bits 0 to 3) only.";
 
         // the unused scroll records and added items can become any item; an added item's name is always checked
         var open = old.IsSpare || old.IsAdded;
@@ -470,6 +483,8 @@ public partial class BgdaExecutable
             _ => Array.Empty<ItemSlot>()
         };
         if (!slots.Contains(item.Slot)) return $"A {item.Category.ToString().ToLowerInvariant()} can't go in the {item.Slot} slot.";
+        if (item.UsableBy != Heroes.Anyone && !WhoMayUse.SlotTakesMask(item.Slot))
+            return "A usable item (a potion, a scroll, a key ...) can't be kept to some heroes: the game uses it without equipping it.";
         if (!open && item.Category != ItemCategory.Weapon && item.Slot != old.Slot)
             return "Only weapons, the unused scroll records and added items can change slot.";
         if (item.Category == ItemCategory.Weapon)

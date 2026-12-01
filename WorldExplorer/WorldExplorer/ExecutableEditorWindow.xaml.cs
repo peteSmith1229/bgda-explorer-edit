@@ -532,6 +532,7 @@ public partial class ExecutableEditorWindow : Window
         if (spellIconsSaved) others.Add("ICONS.LMP");
         var corrosive = _items.CorrosiveFilesNote();
         var wisdomCharisma = _items.WisdomCharismaFilesNote();
+        var whoMayUse = _items.WhoMayUseFilesNote();
         MessageBox.Show(this,
             "Saved. Replace the executable in your game image with this file " +
             (others.Count > 0 ? $"and {Join(others)} with the one{(others.Count > 1 ? "s" : "")} you saved " : "") +
@@ -539,6 +540,7 @@ public partial class ExecutableEditorWindow : Window
             "items, shops and loot every game." +
             (corrosive is null ? "" : "\n\n" + corrosive) +
             (wisdomCharisma is null ? "" : "\n\n" + wisdomCharisma) +
+            (whoMayUse is null ? "" : "\n\n" + whoMayUse) +
             (enhancements is null ? "" : "\n\n" + enhancements) +
             (cutscenes is null ? "" : "\n\n" + cutscenes),
             "Executable Tuning", MessageBoxButton.OK, MessageBoxImage.Information);
