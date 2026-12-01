@@ -1,7 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // NEW FILE: WorldExplorer/JetBlackEngineLib/Data/Executable/BgdaExecutable.Cats.cs
 //
-// Friendly Cats: a Cat no longer stops the heroes talking, and its color= property picks its coat.
+// Friendly Cats: a Cat no longer stops the heroes talking, its color= property picks its coat, and a sitting cat (type=1) stays
+// seated through cutscenes and conversations.
 //
 // The talk check FUN_001EF2A8 refuses ("Cannot talk when monsters are near", key CannotTalk) when any object
 // within 180 units of the person spoken to has flag 0x10 in its flags word (+0xC) and none of 0x4, 0x20 and
@@ -26,7 +27,24 @@
 //
 // Tested in PCSX2 (Pete's build, 30 Nov 2026): with these words in memory and the Tavern reloaded, its cat with
 // color=3 and type=1 came out with coat 2 (catc), state 0xB, flags 0x00040010, and Pete talked to the Tavern's
-// people with it close by. BGDA_patches/cat-friendly-1 (catpatch.py) writes the same bytes.
+// people with it close by.
+//
+// Sitting cats (1 Dec 2026). A cutscene start (FUN_00158848) and a conversation start (FUN_001880A0) run FUN_0011D9A0
+// on every creature not in the scene, which calls its SetState(0), "stand". A sitting type=1 cat stood up, walked off
+// and sat again only by chance. Worse, a stock bug could freeze any cat: FUN_00199BA8 runs every frame a cat isn't
+// moving and sets animation layers 2 and 3 fading out (rate -0.04), meant for the walk's turn layers but done whatever
+// they hold. A pose pushed into layer 2 (a stand order during a sitting idle) never blended in, the layers never
+// collapsed back to one, and the think starts a walk only with one layer: the cat froze, twitching. Three more changes:
+//   • the Cat's SetState (FUN_001990B0): its walk and gallop handlers were the same code but for the speed (20.0,
+//     40.0), so they are one, the speed taken from the state (sll at,s1,22; lui t0,0x4160; addu). That frees 14 words
+//     at 0x00199200 for: states 0, 1 and 3 with type= not 0 go to the sit handler (state 0xB); and a fade check;
+//   • the SetState jump table at 0x00311F00: entries 0, 1 and 3 go to the type checks;
+//   • the think (0x00198D24) calls the fade check, which fades layers 2 and 3 only when layer 2 is the walk blend
+//     (layer flag 0x200).
+// None of these is in the feats pool. Tested in PCSX2 (Pete's game, 1 Dec 2026): a stand order sent to a frozen type=1
+// cat sat it down, and one sent during a sitting idle blended in and collapsed the layers to one.
+// BGDA_patches/cat-friendly-2 (catpatch.py) writes the same bytes; executables with the first version
+// (cat-friendly-1: the constructor only) are updated.
 // ═══════════════════════════════════════════════════════════════════════════════
 using System;
 using System.Collections.Generic;
@@ -44,12 +62,18 @@ public enum FriendlyCatsState
     On,
 
     /// <summary>The code there isn't the game's: WorldExplorer leaves it alone.</summary>
-    Unknown
+    Unknown,
+
+    /// <summary>
+    /// The first Friendly Cats (cat-friendly-1, before 1 Dec 2026): cats don't stop talking and color= picks a coat, but a cutscene
+    /// or a conversation stands a sitting cat up, and can leave a cat frozen. Putting Friendly Cats in updates it.
+    /// </summary>
+    FirstVersion
 }
 
 /// <summary>What the game makes of a Cat's properties with an executable (<see cref="BgdaExecutable.CheckCat"/>).</summary>
 /// <param name="Coat">The coat, 0-8 (cata to cati), or null when it is random.</param>
-/// <param name="Sits">True when the cat sits for good (type= not 0); false when it wanders.</param>
+/// <param name="Sits">True when the cat sits (type= not 0); false when it wanders.</param>
 /// <param name="Note">What the game makes of the cat, in a sentence or two.</param>
 /// <param name="Problems">What would make the cat other than its properties say, worst first; empty when nothing does.</param>
 public sealed record CatCheck(int? Coat, bool Sits, string Note, IReadOnlyList<string> Problems);
@@ -63,6 +87,15 @@ public partial class BgdaExecutable
     public const int FriendlyCatsLength = 0xD8;
 
     private const int CatConstructorVa = 0x00198AC0;
+
+    /// <summary>The Cat's SetState FUN_001990B0: its walk and gallop handlers, which Friendly Cats merges to make room.</summary>
+    private const int CatSetStateHandlersVa = 0x00199200;
+
+    /// <summary>The Cat's SetState jump table, entries 0 (stand) to 3 (gallop).</summary>
+    private const int CatSetStateTableVa = 0x00311F00;
+
+    /// <summary>The Cat's think FUN_00198C98: its call of FUN_00199BA8, the layer fade.</summary>
+    private const int CatThinkFadeCallVa = 0x00198D24;
     private const int CatColorNameVa = 0x00325418, CatTypeNameVa = 0x003253E0;
 
     /// <summary>The constructor before the part the patch rewrites, as in the game: it leaves the registers the patch uses.</summary>
@@ -112,13 +145,62 @@ public partial class BgdaExecutable
         0x0200202D, 0x0200102D, 0xDFBF0040, 0xDFB10030, 0xDFB00020, 0xC7B40050, 0x03E00008, 0x27BD0060, 0x00000000
     };
 
+    /// <summary>The game's words at <see cref="CatSetStateHandlersVa"/>: the walk handler, then the gallop handler.</summary>
+    private static readonly uint[] CatSetStateGame =
+    {
+        0x0C04A5F2, 0x0200202D, 0x0200202D, 0x0C04648E, 0x2405012C, 0x8F84A49C, 0x3C020019, 0x3442660D, 0x3C033C6E,
+        0x00822018, 0x3463F35F, 0x44801000, 0x3C0141A0, 0x44810800, 0x10000010, 0x240500FA, 0x0C04A5F2, 0x0200202D,
+        0x0200202D, 0x0C04648E, 0x2405012C, 0x8F84A49C, 0x3C020019, 0x3442660D, 0x3C033C6E, 0x00822018, 0x3463F35F,
+        0x240500FA, 0x44801000, 0x3C014220, 0x44810800
+    };
+
+    /// <summary>
+    /// Friendly Cats' words at <see cref="CatSetStateHandlersVa"/>:
+    /// <code>
+    /// 0x00199200  lw v0,0x294(s0); bnel v0,zero,0x00199170; li s1,0xB    stand (0): type not 0 -> the sit handler
+    ///             b 0x001990F0; lw v0,-0x5B64(gp)                         else the game's stand handler
+    /// 0x00199214  lhu v0,0xA4(a0); andi v0,v0,0x200                       the fade check: layer 2's flags
+    ///             bnel v0,zero,0x00199BAC; lwc1 f0,-0x7158(gp); jr ra; nop    the walk blend: fade layers 2 and 3
+    /// 0x0019922C  lw v0,0x294(s0); bnel v0,zero,0x00199170; li s1,0xB    walk (1), gallop (3): type not 0 -> sit
+    /// 0x00199238  the walk and gallop handler, as the game's but with the speed from the state:
+    ///             sll at,s1,22; lui t0,0x4160; addu at,at,t0; mtc1 at,f1     1: 20.0, 3: 40.0
+    /// </code>
+    /// </summary>
+    private static readonly uint[] CatSetStateSitting =
+    {
+        0x8E020294, 0x5440FFDA, 0x2411000B, 0x1000FFB8, 0x8F82A49C, 0x948200A4, 0x30420200, 0x54400263, 0xC7808EA8,
+        0x03E00008, 0x00000000, 0x8E020294, 0x5440FFCF, 0x2411000B, 0x0C04A5F2, 0x0200202D, 0x0200202D, 0x0C04648E,
+        0x2405012C, 0x8F84A49C, 0x3C020019, 0x3442660D, 0x3C033C6E, 0x00822018, 0x3463F35F, 0x240500FA, 0x44801000,
+        0x00110D80, 0x3C084160, 0x00280821, 0x44810800
+    };
+
+    /// <summary>The game's jump table entries 0-3 at <see cref="CatSetStateTableVa"/>: stand, walk, (2), gallop.</summary>
+    private static readonly uint[] CatSetStateTableGame = { 0x001990EC, 0x00199200, 0x001992D4, 0x00199240 };
+
+    /// <summary>Friendly Cats' entries: stand to the first type check, walk and gallop to the second; 2 as the game's.</summary>
+    private static readonly uint[] CatSetStateTableSitting = { 0x00199200, 0x0019922C, 0x001992D4, 0x0019922C };
+
+    /// <summary>The think's call: jal FUN_00199BA8 in the game, jal 0x00199214 (the fade check) with Friendly Cats.</summary>
+    private static readonly uint[] CatThinkFadeCallGame = { 0x0C0666EA };
+
+    private static readonly uint[] CatThinkFadeCallSitting = { 0x0C066485 };
+
+    /// <summary>Everything Friendly Cats writes after the constructor: where, its name, the game's words and the patch's.</summary>
+    private static readonly (int Va, string Name, uint[] Game, uint[] Patch)[] CatSittingParts =
+    {
+        (CatSetStateHandlersVa, "the Cat's SetState handlers", CatSetStateGame, CatSetStateSitting),
+        (CatSetStateTableVa, "the Cat's SetState jump table", CatSetStateTableGame, CatSetStateTableSitting),
+        (CatThinkFadeCallVa, "the Cat's think", CatThinkFadeCallGame, CatThinkFadeCallSitting),
+    };
+
     /// <summary>The coats a cat can have: cata.tex to cati.tex in CAT.LMP.</summary>
     public const int CatCoats = 9;
 
     /// <summary>Whether this executable has Friendly Cats; <paramref name="detail"/> says what that means in a sentence.</summary>
     public FriendlyCatsState GetFriendlyCatsState(out string detail)
     {
-        if (FileOffset(FriendlyCatsVa) + FriendlyCatsLength > _data.Length || FileOffset(CatColorNameVa) + 8 > _data.Length)
+        if (FileOffset(FriendlyCatsVa) + FriendlyCatsLength > _data.Length || FileOffset(CatColorNameVa) + 8 > _data.Length ||
+            FileOffset(CatSetStateTableVa) + 4 * CatSetStateTableGame.Length > _data.Length)
         {
             detail = "The file is too short to be this build, so Friendly Cats can't go in.";
             return FriendlyCatsState.Unknown;
@@ -143,21 +225,54 @@ public partial class BgdaExecutable
             return FriendlyCatsState.Unknown;
         }
 
-        if (CatEndIs(CatGameEnd))
+        var gameEnd = WordsAre(FriendlyCatsVa, CatGameEnd);
+        var friendlyEnd = !gameEnd && WordsAre(FriendlyCatsVa, CatFriendlyEnd);
+        if (!gameEnd && !friendlyEnd)
+        {
+            detail = $"The Cat constructor has been changed at 0x{FriendlyCatsVa:X8}-0x{FriendlyCatsVa + FriendlyCatsLength - 1:X8} " +
+                     "by something else, so WorldExplorer leaves Friendly Cats alone.";
+            return FriendlyCatsState.Unknown;
+        }
+
+        var sittingGame = true;
+        var sittingPatched = true;
+        foreach (var (va, name, game, patch) in CatSittingParts)
+        {
+            var isGame = WordsAre(va, game);
+            var isPatch = !isGame && WordsAre(va, patch);
+            if (!isGame && !isPatch)
+            {
+                detail = $"{char.ToUpperInvariant(name[0])}{name[1..]} has been changed at 0x{va:X8}-0x{va + 4 * game.Length - 1:X8} " +
+                         "by something else, so WorldExplorer leaves Friendly Cats alone.";
+                return FriendlyCatsState.Unknown;
+            }
+
+            sittingGame &= isGame;
+            sittingPatched &= isPatch;
+        }
+
+        if (gameEnd && sittingGame)
         {
             detail = "The game's Cat: a cat stops the heroes talking to people near it (\"Cannot talk when monsters are near\"), " +
-                     "and its coat is random.";
+                     "its coat is random, and a cutscene or a conversation makes a sitting cat stand up.";
             return FriendlyCatsState.Off;
         }
 
-        if (CatEndIs(CatFriendlyEnd))
+        if (friendlyEnd && sittingPatched)
         {
-            detail = "Friendly Cats is in: cats don't stop the heroes talking, and color=1 to 9 picks a cat's coat.";
+            detail = "Friendly Cats is in: cats don't stop the heroes talking, color=1 to 9 picks a cat's coat, and a sitting cat " +
+                     "stays seated through cutscenes and conversations.";
             return FriendlyCatsState.On;
         }
 
-        detail = $"The Cat constructor has been changed at 0x{FriendlyCatsVa:X8}-0x{FriendlyCatsVa + FriendlyCatsLength - 1:X8} " +
-                 "by something else, so WorldExplorer leaves Friendly Cats alone.";
+        if (friendlyEnd && sittingGame)
+        {
+            detail = "The first version of Friendly Cats is in: cats don't stop the heroes talking and color=1 to 9 picks a cat's " +
+                     "coat, but a cutscene or a conversation makes a sitting cat stand up and wander, and can leave a cat frozen.";
+            return FriendlyCatsState.FirstVersion;
+        }
+
+        detail = "The Cat's code is part game's and part Friendly Cats', so WorldExplorer leaves Friendly Cats alone.";
         return FriendlyCatsState.Unknown;
     }
 
@@ -167,31 +282,27 @@ public partial class BgdaExecutable
     public bool HasFriendlyCats => GetFriendlyCatsState() == FriendlyCatsState.On;
 
     /// <summary>
-    /// Puts Friendly Cats in (the end of the Cat constructor becomes the patch's) or takes it out (the game's words go back).
+    /// Puts Friendly Cats in (the end of the Cat constructor, its SetState handlers and jump table, and its think's fade call become
+    /// the patch's; the first version is updated) or takes it out (the game's words go back).
     /// Throws <see cref="InvalidOperationException"/> when the code there isn't the game's (<see cref="FriendlyCatsState.Unknown"/>).
     /// </summary>
     public void SetFriendlyCats(bool on)
     {
         if (GetFriendlyCatsState(out var detail) == FriendlyCatsState.Unknown) throw new InvalidOperationException(detail);
-        var words = on ? CatFriendlyEnd : CatGameEnd;
-        for (var i = 0; i < words.Length; i++) WriteU32(FileOffset(FriendlyCatsVa + 4 * i), words[i]);
+        WriteWords(FriendlyCatsVa, on ? CatFriendlyEnd : CatGameEnd);
+        foreach (var (va, _, game, patch) in CatSittingParts) WriteWords(va, on ? patch : game);
     }
 
-    private bool CatEndIs(uint[] words)
+    private void WriteWords(int va, uint[] words)
     {
-        for (var i = 0; i < words.Length; i++)
-        {
-            if (ReadU32(FileOffset(FriendlyCatsVa + 4 * i)) != words[i]) return false;
-        }
-
-        return true;
+        for (var i = 0; i < words.Length; i++) WriteU32(FileOffset(va + 4 * i), words[i]);
     }
 
     /// <summary>What the game makes of a Cat with <paramref name="properties"/> with this executable.</summary>
     public CatCheck CheckCat(IReadOnlyList<string> properties)
     {
         var state = GetFriendlyCatsState(out var detail);
-        var check = DescribeCat(properties, state == FriendlyCatsState.Unknown ? null : state == FriendlyCatsState.On);
+        var check = DescribeCatWith(properties, state == FriendlyCatsState.Unknown ? null : state);
         if (state != FriendlyCatsState.Unknown) return check;
         var problems = new List<string> { detail + " Unless that code makes cats friendly, this cat stops the heroes talking." };
         problems.AddRange(check.Problems);
@@ -202,17 +313,42 @@ public partial class BgdaExecutable
     /// What the game makes of a Cat with <paramref name="properties"/>: with Friendly Cats in (<paramref name="friendly"/> true),
     /// out (false), or not known (null: no executable, or one WorldExplorer doesn't patch).
     /// </summary>
-    public static CatCheck DescribeCat(IReadOnlyList<string> properties, bool? friendly)
+    public static CatCheck DescribeCat(IReadOnlyList<string> properties, bool? friendly) =>
+        DescribeCatWith(properties, friendly switch
+        {
+            true => FriendlyCatsState.On,
+            false => FriendlyCatsState.Off,
+            null => (FriendlyCatsState?)null
+        });
+
+    /// <summary>What the game makes of a Cat with <paramref name="properties"/> with Friendly Cats <paramref name="state"/> (null: not known).</summary>
+    private static CatCheck DescribeCatWith(IReadOnlyList<string> properties, FriendlyCatsState? state)
     {
+        bool? friendly = state switch
+        {
+            FriendlyCatsState.On or FriendlyCatsState.FirstVersion => true,
+            FriendlyCatsState.Off => false,
+            _ => null
+        };
         var problems = new List<string>(LevelObjects.CatUnread(properties));
         var type = LevelObjects.CatTypeValue(properties) ?? 0;
         var sits = type != 0;
         var color = LevelObjects.CatColorValue(properties);
         var coat = LevelObjects.CatCoat(color);
 
-        var does = sits
-            ? $"It sits for good (type={type}), now and then playing another sitting idle."
-            : "It wanders: it stands, walks, gallops and sits down by itself (type=1 would make it sit for good).";
+        var does = !sits
+            ? "It wanders: it stands, walks, gallops and sits down by itself (type=1 would make it sit for good)."
+            : state switch
+            {
+                FriendlyCatsState.On =>
+                    $"It sits for good (type={type}), even through cutscenes and conversations, now and then playing another sitting idle.",
+                null =>
+                    $"It sits (type={type}), now and then playing another sitting idle; with Friendly Cats it stays seated even " +
+                    "through cutscenes and conversations.",
+                _ =>
+                    $"It sits (type={type}), now and then playing another sitting idle, but a cutscene or a conversation makes it " +
+                    "stand up and wander until it happens to sit again."
+            };
         string coatText;
         if (friendly == false)
         {
@@ -238,6 +374,10 @@ public partial class BgdaExecutable
             problems.Insert(0, "The executable hasn't Friendly Cats: this cat stops the heroes talking to anyone within 180 " +
                                "units of it (X and Y, as the position boxes give them). Adding a cat, or applying changes to " +
                                "one, puts it in.");
+        if (state == FriendlyCatsState.FirstVersion)
+            problems.Insert(0, "The executable has the first version of Friendly Cats: a cutscene or a conversation makes a " +
+                               "sitting cat stand up and wander, and can leave a cat frozen on the spot. Adding a cat, or " +
+                               "applying changes to one, updates it.");
 
         var note = string.Join(" ", new[] { does, coatText, talk }).Trim();
         return new CatCheck(friendly == false ? null : coat, sits, note, problems);

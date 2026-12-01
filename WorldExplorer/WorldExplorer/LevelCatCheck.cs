@@ -6,8 +6,9 @@
 // the heroes talking. PutFriendlyCatsIn puts Friendly Cats (BgdaExecutable.Cats.cs) into the executable when a cat is added,
 // pasted or duplicated, or has its changes applied, so a level with cats never runs with cats that block talking. The
 // executable is the one LevelItemPropCheck finds (the one last opened or saved in Executable Tuning, or SLES_506.72 next to the
-// game's data). It is read fresh and written in place only when Friendly Cats isn't in it yet; one WorldExplorer doesn't
-// recognise is left alone. No WPF types, so it runs in tests.
+// game's data). It is read fresh and written in place only when Friendly Cats isn't in it yet, or is the first version (which
+// lets cutscenes and conversations stand a sitting cat up): that is updated. One WorldExplorer doesn't recognise is left alone.
+// No WPF types, so it runs in tests.
 // ═══════════════════════════════════════════════════════════════════════════════
 using System;
 using System.Collections.Generic;
@@ -22,7 +23,7 @@ public enum FriendlyCatsOutcome
     /// <summary>The executable had Friendly Cats already: nothing was written.</summary>
     AlreadyIn,
 
-    /// <summary>Friendly Cats was put into the executable.</summary>
+    /// <summary>Friendly Cats was put into the executable, or its first version there was updated.</summary>
     PutIn,
 
     /// <summary>It couldn't be put in: there's no executable, it isn't one WorldExplorer patches, or it couldn't be written.</summary>
@@ -66,8 +67,8 @@ public static class LevelCatCheck
     }
 
     /// <summary>
-    /// Puts Friendly Cats into the executable <see cref="LevelItemPropCheck.FindExecutable"/> finds, unless it has it already.
-    /// The file is read fresh (not the level view's cached copy) and written in place.
+    /// Puts Friendly Cats into the executable <see cref="LevelItemPropCheck.FindExecutable"/> finds, unless it has it already, and
+    /// updates the first version. The file is read fresh (not the level view's cached copy) and written in place.
     /// </summary>
     public static FriendlyCatsResult PutFriendlyCatsIn(string? remembered, IReadOnlyList<string?> dataFolders)
     {
@@ -91,7 +92,8 @@ public static class LevelCatCheck
                 $"{path}: {ex.Message} {Blocks}", path);
         }
 
-        switch (exe.GetFriendlyCatsState(out var detail))
+        var state = exe.GetFriendlyCatsState(out var detail);
+        switch (state)
         {
             case FriendlyCatsState.On:
                 return new FriendlyCatsResult(FriendlyCatsOutcome.AlreadyIn, $"{name} has Friendly Cats", detail, path);
@@ -115,8 +117,17 @@ public static class LevelCatCheck
                 $"{path}: {ex.Message}{readOnly} {Blocks}", path);
         }
 
+        if (state == FriendlyCatsState.FirstVersion)
+        {
+            return new FriendlyCatsResult(FriendlyCatsOutcome.PutIn, $"Friendly Cats updated in {name}",
+                "A sitting cat (type=1) now stays seated through cutscenes and conversations instead of standing up and " +
+                "wandering, and no cat is left frozen after one. Cats still don't stop the heroes talking, and color= still picks " +
+                $"the coat. Written to {where}: {path}. Put it in your game image along with the level.", path);
+        }
+
         return new FriendlyCatsResult(FriendlyCatsOutcome.PutIn, $"Friendly Cats put into {name}",
-            "Cats no longer stop the heroes talking to people near them, and color=1 to 9 picks a cat's coat (cata to cati). " +
+            "Cats no longer stop the heroes talking to people near them, color=1 to 9 picks a cat's coat (cata to cati), and a " +
+            "sitting cat (type=1) stays seated through cutscenes and conversations. " +
             $"Written to {where}: {path}. Put it in your game image along with the level.", path);
     }
 }

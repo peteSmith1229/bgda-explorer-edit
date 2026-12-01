@@ -106,8 +106,8 @@ public partial class AddObjectWindow : Window
     /// <summary>What both cat choices say about the coat and Friendly Cats.</summary>
     private const string CatIntro =
         "color=1 to 9 picks its coat (cata to cati in CAT.LMP); without it the coat is random. Adding a cat puts Friendly Cats " +
-        "into the executable the note below is checked against, so cats don't stop the heroes talking to people near them and " +
-        "color= is read. ";
+        "into the executable the note below is checked against, so cats don't stop the heroes talking to people near them, " +
+        "color= is read, and a sitting cat stays seated through cutscenes and conversations. ";
 
     /// <summary>
     /// A choice in the list: a class, or (with <paramref name="Title"/>) a class under another name that starts with
