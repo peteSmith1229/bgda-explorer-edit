@@ -324,6 +324,12 @@ public sealed class GameItem
     /// <summary>Its own glow setting (+0x2C, used with glow styles): automatic, a style, or never.</summary>
     public ItemGlow Glow { get; set; }
 
+    /// <summary>
+    /// The heroes who may use it (+0x1B, the record's padding; used with the "who may use it" patch): anyone, or some of the four
+    /// (BgdaExecutable.WhoMayUse.cs).
+    /// </summary>
+    public Heroes UsableBy { get; set; }
+
     public bool WornFromArmorYak => Category == ItemCategory.Armour && Slot != ItemSlot.Shield;
 
     public GameItem Clone() => (GameItem)MemberwiseClone();
@@ -354,7 +360,8 @@ public sealed class GameItem
         Flags = Flags,
         Model = Model,
         PickupModel = PickupModel,
-        Glow = Glow
+        Glow = Glow,
+        UsableBy = UsableBy
     };
 }
 

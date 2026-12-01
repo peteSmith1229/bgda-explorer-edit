@@ -125,6 +125,12 @@ Alliance II files are read with the Dark Alliance formats for now.
   the Corrosive patch goes in the executable when it is saved (its dice and poison can be set); their names
   (in all five languages) go in `GTEXT.LMP` and the item card's acid drop in `INVENTRY.LMP`, each saved after the
   executable. "Take Corrosive out" takes all three out again, and the acid glow is one click away.
+- **Keep an item to some heroes** with the Items page's "Who may use it" ticks (Archer, Sorceress, Fighter,
+  Drizzt), such as a robe only the Sorceress can wear. A hero left unticked is refused the item with the game's
+  own "Cannot Equip" box ("The Archer cannot use this item."), and it shows red in their inventory and the shops,
+  as the Sorceress's big weapons do. The record's unused padding byte holds the ticks; the patch that makes the
+  game read them goes in the executable when it is saved with such an item, and its texts (five languages) go in
+  `GTEXT.LMP`. With every item back to all four, both come out again.
 - **Add enhancements** on Executable Tuning's Enhancements tab: additions to the game that work with or without
   three players, each turned on or off by itself. Eight spells borrowed from the game's monsters, the game's own
   unused vines, three feats the game has but never offers and three new ones, each a feat on its hero's level-up screen (5 ranks,

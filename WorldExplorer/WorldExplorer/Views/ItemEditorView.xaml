@@ -138,6 +138,7 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="For" Binding="{Binding HeroesText}" Width="90" />
                                     <DataGridTextColumn Header="Modifiers" Binding="{Binding ModifiersText}" Width="*" />
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -166,6 +167,7 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="Auto" />
@@ -245,7 +247,18 @@
                                                   ItemsSource="{Binding GlowChoices}" SelectedValuePath="Value" SelectedValue="{Binding Glow}"
                                                   ItemTemplate="{StaticResource GlowChoiceTemplate}"
                                                   ToolTip="With glow styles (Glow tab): Automatic glows as the rules say; a style is this item's own, used when it has +N or a modifier a rule looks for; Never doesn't glow." />
+
+                                        <TextBlock Grid.Row="9" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Who may use it" />
+                                        <WrapPanel Grid.Row="9" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,5,0,3" IsEnabled="{Binding CanEditHeroes}"
+                                                   ToolTip="The heroes who may equip it. All four ticked is anyone, as every item of the game is. A hero left unticked is refused it with the game's “Cannot Equip” box (“The Archer cannot use this item.”), and it shows red in their inventory and in the shops. The patch that does this goes in when you save, and its texts go in GTEXT.LMP.">
+                                            <CheckBox Content="Archer" IsChecked="{Binding ForArcher}" Margin="0,0,14,0" />
+                                            <CheckBox Content="Sorceress" IsChecked="{Binding ForSorceress}" Margin="0,0,14,0" />
+                                            <CheckBox Content="Fighter" IsChecked="{Binding ForFighter}" Margin="0,0,14,0" />
+                                            <CheckBox Content="Drizzt" IsChecked="{Binding ForDrizzt}" />
+                                        </WrapPanel>
                                     </Grid>
+                                    <TextBlock Style="{StaticResource Help}" Margin="0,4,0,0" Text="{Binding HeroesHelp}"
+                                               Visibility="{Binding HeroesHelp, Converter={StaticResource NullToVisibility}}" />
                                     <TextBlock Style="{StaticResource Help}" Margin="0,4,0,0" Text="{Binding ShownByGameText}" />
 
                                     <TextBlock Style="{StaticResource Problem}" Text="{Binding Problem}"

@@ -113,6 +113,7 @@ public sealed partial class ItemEditorModel : ObservableObject
         LoadGlow();
         LoadCorrosive();
         LoadWisdomCharisma();
+        LoadWhoMayUse();
         LoadItemProp();
         OnPropertyChanged(nameof(ShopRows));
         SelectedItem = Items.FirstOrDefault(i => i.Index == SelectedItem?.Index) ?? Items.FirstOrDefault();
@@ -142,6 +143,7 @@ public sealed partial class ItemEditorModel : ObservableObject
         OnPropertyChanged(nameof(NamesStatus));
         RefreshShops();
         CorrosiveEdited();
+        WhoMayUseEdited();
     }
 
     /// <summary>The name the game shows for an item name, from GTEXT.LMP (null when not loaded or missing).</summary>
@@ -154,10 +156,11 @@ public sealed partial class ItemEditorModel : ObservableObject
     public bool TypedNamesNeedSaving => Names != null && (Names.Changed || NamesChanged);
 
     /// <summary>
-    /// True when GTEXT.LMP has to be saved: names were typed, or put in it and not saved yet, or Corrosive's names or of Wisdom's
-    /// and of Charisma's go in or come out (ItemEditorModel.Corrosive.cs, ItemEditorModel.WisdomCharisma.cs).
+    /// True when GTEXT.LMP has to be saved: names were typed, or put in it and not saved yet, or Corrosive's names, of Wisdom's
+    /// and of Charisma's or the "who may use it" texts go in or come out (ItemEditorModel.Corrosive.cs,
+    /// ItemEditorModel.WisdomCharisma.cs, ItemEditorModel.WhoMayUse.cs).
     /// </summary>
-    public bool NamesNeedSaving => TypedNamesNeedSaving || CorrosiveNamesPending || WisdomCharismaNamesPending;
+    public bool NamesNeedSaving => TypedNamesNeedSaving || CorrosiveNamesPending || WisdomCharismaNamesPending || WhoMayUseTextsPending;
 
     /// <summary>
     /// Writes the changed names into <see cref="Names"/> (throws <see cref="ArgumentException"/> on a bad one), and Corrosive's
@@ -174,6 +177,7 @@ public sealed partial class ItemEditorModel : ObservableObject
         foreach (var row in Items.Where(r => r.ShownNameChanged)) Names.SetItemName(row.Name.Trim(), row.ShownName);
         ApplyCorrosiveNames();
         ApplyWisdomCharismaNames();
+        ApplyWhoMayUseTexts();
     }
 
     /// <summary>
@@ -383,6 +387,7 @@ public sealed partial class ItemEditorModel : ObservableObject
         if (Quiet) return;
         GlowEdited();
         CorrosiveEdited();
+        WhoMayUseEdited();
         foreach (var m in Models) m.Refresh();
     }
 
@@ -580,6 +585,7 @@ public sealed partial class ItemEditorModel : ObservableObject
 
         BuildCorrosiveEdits(edits);
         BuildWisdomCharismaEdits(edits);
+        BuildWhoMayUseEdits(edits);
         BuildItemPropEdits(edits);
         return edits;
     }
@@ -686,6 +692,7 @@ public sealed class ItemRow : ObservableObject
     private ItemStance _stance;
     private int _damageType;
     private ItemGlow _glow;
+    private Heroes _ticked;
     private int _index;
     private string? _autoShownName, _newShownName;
 
@@ -711,6 +718,7 @@ public sealed class ItemRow : ObservableObject
         _stance = source.Stance;
         _damageType = source.DamageType;
         _glow = source.Glow;
+        _ticked = Ticks(source.UsableBy);
         _otherFlags = source.Flags & ~(ItemBits.EnchantmentMask | ItemBits.LooksMask);
         _shownName = owner.GameName(source.Name) ?? "";
         Bits = ItemBits.InListOrder
@@ -894,6 +902,7 @@ public sealed class ItemRow : ObservableObject
             if (!Set(ref _category, value)) return;
             var slots = SlotsOf(value);
             if (!slots.Any(s => s.Value == _slot)) Set(ref _slot, slots[0].Value, nameof(Slot));
+            KeepTicksFit();
             if (value != ItemCategory.Weapon) Set(ref _stance, ItemStance.OneHanded, nameof(Stance));
             else if (_damageType == 0) Set(ref _damageType, 8, nameof(DamageType));     // bladed, the commonest
             OnPropertyChanged(nameof(SlotChoices));
@@ -908,6 +917,7 @@ public sealed class ItemRow : ObservableObject
         set
         {
             if (!Set(ref _slot, value)) return;
+            KeepTicksFit();
             if (value == ItemSlot.Ammunition) Set(ref _stance, ItemStance.Ammunition, nameof(Stance));
             else if (_stance == ItemStance.Ammunition) Set(ref _stance, ItemStance.OneHanded, nameof(Stance));
         }
@@ -939,6 +949,80 @@ public sealed class ItemRow : ObservableObject
 
     public string GlowHaloSwatch => _owner.GlowStylesOn && _glow.Style is { } s && s < _owner.GlowStyles.Count ? _owner.GlowStyles[s].HaloSwatch : "#00000000";
     public string GlowCoreSwatch => _owner.GlowStylesOn && _glow.Style is { } s && s < _owner.GlowStyles.Count ? _owner.GlowStyles[s].CoreSwatch : "#00000000";
+
+    // ── who may use it ──
+
+    /// <summary>The ticks of a record's mask: anyone is all four.</summary>
+    private static Heroes Ticks(Heroes mask) => WhoMayUse.Normalize(mask) == Heroes.Anyone ? Heroes.All : mask & Heroes.All;
+
+    public bool ForArcher { get => (_ticked & Heroes.Archer) != 0; set => Tick(Heroes.Archer, value); }
+    public bool ForSorceress { get => (_ticked & Heroes.Sorceress) != 0; set => Tick(Heroes.Sorceress, value); }
+    public bool ForFighter { get => (_ticked & Heroes.Fighter) != 0; set => Tick(Heroes.Fighter, value); }
+    public bool ForDrizzt { get => (_ticked & Heroes.Drizzt) != 0; set => Tick(Heroes.Drizzt, value); }
+
+    private void Tick(Heroes hero, bool on)
+    {
+        var ticked = on ? _ticked | hero : _ticked & ~hero;
+        if (ticked == _ticked) return;
+        _ticked = ticked;
+        OnPropertyChanged(nameof(ForArcher));
+        OnPropertyChanged(nameof(ForSorceress));
+        OnPropertyChanged(nameof(ForFighter));
+        OnPropertyChanged(nameof(ForDrizzt));
+        Changed(nameof(HeroesNow));
+    }
+
+    /// <summary>A usable item (potions ...) is anyone's: the game uses it without equipping it, so its ticks go back to all four.</summary>
+    private void KeepTicksFit()
+    {
+        if (WhoMayUse.SlotTakesMask(_slot) || _ticked == Heroes.All) return;
+        _ticked = Heroes.All;
+        foreach (var p in new[] { nameof(ForArcher), nameof(ForSorceress), nameof(ForFighter), nameof(ForDrizzt) }) OnPropertyChanged(p);
+    }
+
+    /// <summary>The heroes ticked, as the record will have them (anyone when all four, or none, are ticked).</summary>
+    internal Heroes HeroesNow => WhoMayUse.Normalize(_ticked);
+
+    /// <summary>The ticks can be changed: the patch is in or can go in, and the item is worn or held.</summary>
+    public bool CanEditHeroes => _owner.WhoMayUseUsable && WhoMayUse.SlotTakesMask(_slot);
+
+    /// <summary>The grid's column: nothing for anyone, else who may use it.</summary>
+    public string HeroesText
+    {
+        get
+        {
+            var mask = HeroesNow;
+            if (mask == Heroes.Anyone) return "";
+            return string.Join(", ", new[] { (Heroes.Archer, "Archer"), (Heroes.Sorceress, "Sorceress"), (Heroes.Fighter, "Fighter"), (Heroes.Drizzt, "Drizzt") }
+                .Where(h => (mask & h.Item1) != 0).Select(h => h.Item2));
+        }
+    }
+
+    /// <summary>The line under the ticks: who may use it, what the others see, and what saving does.</summary>
+    public string HeroesHelp
+    {
+        get
+        {
+            if (!WhoMayUse.SlotTakesMask(_slot)) return "Potions and the other usable items are used without being equipped: any hero can use them.";
+            if (_ticked == Heroes.Anyone) return "";
+            var mask = HeroesNow;
+            if (mask == Heroes.Anyone)
+                return "Any hero may equip it, as far as the game's own rules go (no big weapons for the Sorceress, only his own blades for " +
+                       "Drizzt). Untick a hero to keep it from them." + (_owner.WhoMayUseProblem != null ? " " + _owner.WhoMayUseStatus : "");
+            var left = WhoMayUse.LeftOut(mask);
+            var several = WhoMayUse.HeroList.Count(h => !WhoMayUse.Allows(mask, h.Class)) > 1;
+            return $"{char.ToUpperInvariant(WhoMayUse.Describe(mask)[0])}{WhoMayUse.Describe(mask)[1..]} may equip it. " +
+                   $"{char.ToUpperInvariant(left[0])}{left[1..]} {(several ? "are" : "is")} refused it with the game's “Cannot Equip” box, " +
+                   "and it shows red in their inventory and in the shops. A hero who already wears it in a saved game keeps it on. " +
+                   _owner.WhoMayUseStatus;
+        }
+    }
+
+    /// <summary>The patch's state or GTEXT.LMP changed.</summary>
+    internal void RefreshHeroes()
+    {
+        foreach (var p in new[] { nameof(CanEditHeroes), nameof(HeroesHelp), nameof(Problem), nameof(Warning) }) OnPropertyChanged(p);
+    }
 
     internal bool HasBit(int bit) => ItemBits.Has(_otherFlags, bit);
 
@@ -1026,6 +1110,13 @@ public sealed class ItemRow : ObservableObject
         item.Stance = _stance;
         item.DamageType = _damageType;
         item.Glow = _glow;
+        if (_ticked == Heroes.Anyone)
+        {
+            problem = "Who may use it: tick at least one hero (all four ticked is anyone).";
+            return null;
+        }
+
+        item.UsableBy = WhoMayUse.Normalize(_ticked);
         var keepLooksBits = looks == ItemBits.Looks(Source.Flags) ? Source.Flags & ItemBits.LooksMask : ItemBits.WithLooks(0, looks);
         item.Flags = _otherFlags | (uint)enchantment | keepLooksBits;
 
@@ -1040,7 +1131,7 @@ public sealed class ItemRow : ObservableObject
         built.Price != Source.Price || built.Armour != Source.Armour || built.Slot != Source.Slot ||
         built.Category != Source.Category || built.Stance != Source.Stance || built.DamageType != Source.DamageType ||
         built.Flags != Source.Flags || built.Model != Source.Model || built.PickupModel != Source.PickupModel ||
-        built.Glow != Source.Glow;
+        built.Glow != Source.Glow || built.UsableBy != Source.UsableBy;
 
     /// <summary>What is wrong with the boxes, or null.</summary>
     public string? Problem
@@ -1053,6 +1144,8 @@ public sealed class ItemRow : ObservableObject
                 return "Corrosive and Corrosive Burst can't be used with this executable: " + corrosive;
             if (WisdomCharisma.Uses(item.Flags) && _owner.WisdomCharismaProblem is { } wich)
                 return "of Wisdom and of Charisma can't be used with this executable: " + wich;
+            if (item.UsableBy != Heroes.Anyone && _owner.WhoMayUseProblem is { } who)
+                return "Who may use it: items can't be kept to some heroes with this executable: " + who;
             if (_owner.NamesLoaded && ShownNameChanged && GameText.CheckItemName(_shownName) is { } nameProblem)
                 return "Shown name: " + nameProblem;
             if (_owner.NamesLoaded && _shownName.Length == 0 && (_name.Trim() != Source.Name || IsNew))
@@ -1067,8 +1160,11 @@ public sealed class ItemRow : ObservableObject
         get
         {
             var name = _name.Trim();
-            if (name == Source.Name && !IsNew || _owner.NamesLoaded || GameText.ReadyMadeItemNames.Contains(name)) return null;
-            return $"Open GTEXT.LMP to give \"{name}\" a name: without one the game shows NF:{(name + "_name")[..Math.Min(16, name.Length + 5)]}.";
+            var warnings = new List<string>();
+            if (!(name == Source.Name && !IsNew || _owner.NamesLoaded || GameText.ReadyMadeItemNames.Contains(name)))
+                warnings.Add($"Open GTEXT.LMP to give \"{name}\" a name: without one the game shows NF:{(name + "_name")[..Math.Min(16, name.Length + 5)]}.");
+            if (WhoMayUse.StartingGearProblem(name, HeroesNow) is { } kit) warnings.Add(kit);
+            return warnings.Count == 0 ? null : string.Join(Environment.NewLine, warnings);
         }
     }
 
@@ -1237,6 +1333,7 @@ public sealed class ItemRow : ObservableObject
         _stance = Source.Stance;
         _damageType = Source.DamageType;
         _glow = Source.Glow;
+        _ticked = Ticks(Source.UsableBy);
         _otherFlags = Source.Flags & ~(ItemBits.EnchantmentMask | ItemBits.LooksMask);
         _shownName = _owner.GameName(Source.Name) ?? _newShownName ?? "";
         _autoShownName = _newShownName;
@@ -1273,7 +1370,8 @@ public sealed class ItemRow : ObservableObject
                  {
                      nameof(Problem), nameof(Warning), nameof(IsEdited), nameof(KindText), nameof(DamageText), nameof(ArmourText), nameof(ValueText),
                      nameof(WeightText), nameof(ModifiersText), nameof(Preview), nameof(ModelHint), nameof(GlowText), nameof(GlowHaloSwatch),
-                     nameof(GlowCoreSwatch), nameof(CanEditGlow), nameof(ShownAsWholeName), nameof(ShownByGame), nameof(ShownByGameText)
+                     nameof(GlowCoreSwatch), nameof(CanEditGlow), nameof(ShownAsWholeName), nameof(ShownByGame), nameof(ShownByGameText),
+                     nameof(HeroesText), nameof(HeroesHelp), nameof(CanEditHeroes)
                  })
         {
             OnPropertyChanged(p);

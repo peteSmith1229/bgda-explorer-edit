@@ -1052,14 +1052,16 @@ public partial class BgdaExecutable
 
     /// <summary>
     /// Every stretch of the pool holds the game's own code, but the mini beholders' while they are in
-    /// (BgdaExecutable.MiniBeholders.cs: six stretches version 26 leaves free, which no version takes) and the Wisdom &amp;
-    /// Charisma patch's while it is in (BgdaExecutable.WisdomCharisma.cs: four more such stretches).
+    /// (BgdaExecutable.MiniBeholders.cs: six stretches version 26 leaves free, which no version takes), the Wisdom &amp;
+    /// Charisma patch's while it is in (BgdaExecutable.WisdomCharisma.cs: four more such stretches) and the "who may use it"
+    /// patch's while it is in (BgdaExecutable.WhoMayUse.cs: one more).
     /// </summary>
     private bool PoolIsGame()
     {
         var mini = MiniKeepsStretches();
         var wich = WichKeepsStretches();
-        return FeatPatch.Pool.All(s => mini && IsMiniStretch(s.Start) || wich && IsWichStretch(s.Start) ||
+        var who = WhoKeepsStretch();
+        return FeatPatch.Pool.All(s => mini && IsMiniStretch(s.Start) || wich && IsWichStretch(s.Start) || who && IsWhoStretch(s.Start) ||
                                        BytesAre(s.Start, PoolOriginal(s.Start, s.End)));
     }
 
@@ -2267,14 +2269,15 @@ public partial class BgdaExecutable
         RestorePool();
     }
 
-    /// <summary>The game's own code back in the pool: in every stretch but the mini beholders' and the Wisdom &amp; Charisma patch's, while they are in.</summary>
+    /// <summary>The game's own code back in the pool: in every stretch but the mini beholders', the Wisdom &amp; Charisma patch's and the "who may use it" patch's, while they are in.</summary>
     private void RestorePool()
     {
         var mini = MiniKeepsStretches();
         var wich = WichKeepsStretches();
+        var who = WhoKeepsStretch();
         foreach (var (a, b) in FeatPatch.Pool)
         {
-            if (mini && IsMiniStretch(a) || wich && IsWichStretch(a)) continue;
+            if (mini && IsMiniStretch(a) || wich && IsWichStretch(a) || who && IsWhoStretch(a)) continue;
             PoolOriginal(a, b).CopyTo(_data.AsSpan(FileOffset(a)));
         }
     }
