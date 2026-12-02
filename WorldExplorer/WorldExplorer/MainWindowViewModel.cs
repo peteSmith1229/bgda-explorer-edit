@@ -779,16 +779,16 @@ public class MainWindowViewModel : ObservableObject
                 overview.Facts.Add(new("Archives", gob.Directory.Count.ToString("N0")));
 
                 var entries = 0;
-                var rows = new List<(string Name, long Size)>();
+                var files = new List<(LmpFile Lmp, string Name, long Size)>();
                 foreach (var lmp in gob.Directory.Values)
                 {
                     if (lmp.Directory.Count == 0) lmp.ReadDirectory();
                     entries += lmp.Directory.Count;
-                    rows.AddRange(lmp.Directory.Select(e => (e.Key, (long)e.Value.Length)));
+                    files.AddRange(ArchiveFiles(lmp));
                 }
 
                 overview.Facts.Add(new("Entries", entries.ToString("N0")));
-                AddBreakdown(overview, rows);
+                AddContents(overview, files, showArchive: true);
                 foreach (var lmp in gob.Directory.Values) AddPendingChanges(overview, lmp, prefixArchive: true);
                 overview.Facts.Add(new("Level textures", World.WorldTex != null
                     ? $"{World.WorldTex.FileName} (companion .TEX)"
@@ -808,7 +808,7 @@ public class MainWindowViewModel : ObservableObject
                 if (lmpNode.Parent != null) overview.Facts.Add(new("Contained in", lmpNode.Location));
                 else if (World != null) overview.Facts.Add(new("Location", World.FilePath));
                 if (lmp is ClpFile) overview.Note = "CLP archives are hash-indexed and can be browsed but not edited.";
-                AddBreakdown(overview, lmp.Directory.Select(e => (e.Key, (long)e.Value.Length)));
+                AddContents(overview, ArchiveFiles(lmp), showArchive: false);
                 AddPendingChanges(overview, lmp, prefixArchive: false);
                 break;
             }
@@ -908,18 +908,42 @@ public class MainWindowViewModel : ObservableObject
         }
     }
 
-    private static void AddBreakdown(OverviewModel overview, IEnumerable<(string Name, long Size)> entries)
+    /// <summary>
+    /// The Contents tree: <paramref name="files"/> grouped by kind (the largest group first), each file opening as
+    /// it would from the explorer. <paramref name="showArchive"/> names each file's archive (a GOB's page).
+    /// </summary>
+    private void AddContents(OverviewModel overview, IEnumerable<(LmpFile Lmp, string Name, long Size)> files,
+        bool showArchive)
     {
-        var groups = entries
-            .GroupBy(e => NodeKinds.FromFileName(e.Name))
-            .Select(g => (Kind: g.Key, Count: g.Count(), Size: g.Sum(e => e.Size)))
-            .OrderByDescending(g => g.Count);
+        var groups = files
+            .GroupBy(f => NodeKinds.FromFileName(f.Name))
+            .Select(g => (Kind: g.Key, Files: g.OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToList()))
+            .OrderByDescending(g => g.Files.Count)
+            .ThenBy(g => NodeKinds.Describe(g.Kind), StringComparer.Ordinal);
 
-        foreach (var (kind, count, size) in groups)
+        foreach (var (kind, list) in groups)
         {
-            overview.Breakdown.Add(new OverviewBreakdownRow(NodeKinds.IconKey(kind), NodeKinds.BrushKey(kind),
-                NodeKinds.Describe(kind), count, FileSizeConverter.Format(size)));
+            var icon = NodeKinds.IconKey(kind);
+            var brush = NodeKinds.BrushKey(kind);
+            var rows = list.Select(f => new OverviewContentFile(f.Name, showArchive ? f.Lmp.Name : null,
+                FileSizeConverter.Format(f.Size), icon, brush, () => MainWindow.RevealEntry(f.Lmp, f.Name))).ToList();
+            overview.Contents.Add(new OverviewContentGroup(icon, brush, NodeKinds.Describe(kind),
+                FileSizeConverter.Format(list.Sum(f => f.Size)), rows));
         }
+    }
+
+    /// <summary>An archive's entries as they will be saved (added ones in, deleted ones out), with their sizes.</summary>
+    private static IEnumerable<(LmpFile Lmp, string Name, long Size)> ArchiveFiles(LmpFile lmp)
+    {
+        // a CLP archive can't be edited: the explorer lists its directory as it is
+        if (lmp is ClpFile) return lmp.Directory.Select(e => (lmp, e.Key, (long)e.Value.Length));
+        return lmp.EffectiveEntryNames().Select(name => (lmp, name, EntrySize(lmp, name)));
+    }
+
+    private static long EntrySize(LmpFile lmp, string name)
+    {
+        if (lmp.IsAdded(name) || lmp.PendingEdits.ContainsKey(name)) return lmp.GetEntryBytes(name)?.Length ?? 0;
+        return lmp.Directory.TryGetValue(name, out var entry) ? entry.Length : 0;
     }
 
     private void AddPendingChanges(OverviewModel overview, LmpFile lmp, bool prefixArchive)

@@ -9,7 +9,7 @@
              d:DataContext="{d:DesignInstance Type=local:OverviewModel}">
     <!-- Summary of a container node. DataContext: OverviewModel. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="28,24,28,28" MaxWidth="920" HorizontalAlignment="Left" Grid.IsSharedSizeScope="True">
+        <StackPanel Margin="28,24,28,28" MaxWidth="1340" HorizontalAlignment="Left" Grid.IsSharedSizeScope="True">
 
             <!-- Quick actions -->
             <ItemsControl ItemsSource="{Binding Actions}"
@@ -39,8 +39,17 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <!-- Facts -->
-            <Border Style="{StaticResource Card}" Margin="0,8,0,0" Padding="18,12">
+            <!-- Facts, with the Contents tree to their right (below them when the page is narrow: see SizeChanged) -->
+            <Grid x:Name="TopRow" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+            <Border Style="{StaticResource Card}" Padding="18,12" VerticalAlignment="Top">
                 <ItemsControl ItemsSource="{Binding Facts}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type local:OverviewFact}">
@@ -58,6 +67,72 @@
                 </ItemsControl>
             </Border>
 
+            <!-- Contents: the files by kind, as a tree; clicking a file opens it as the explorer does -->
+            <Border x:Name="ContentsCard" Grid.Column="1" Style="{StaticResource Card}" Padding="2,10,2,6"
+                    Width="420" Margin="14,0,0,0" VerticalAlignment="Top"
+                    Visibility="{Binding HasContents, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="CONTENTS" Style="{StaticResource Text.Section}" FontSize="11"
+                               Margin="14,0,0,6" />
+                    <TreeView x:Name="ContentsTree" ItemsSource="{Binding Contents}" MaxHeight="440"
+                              PreviewMouseLeftButtonDown="ContentsTree_PreviewMouseLeftButtonDown"
+                              MouseLeftButtonUp="ContentsTree_MouseLeftButtonUp" KeyDown="ContentsTree_KeyDown">
+                        <TreeView.Resources>
+                            <HierarchicalDataTemplate DataType="{x:Type local:OverviewContentGroup}" ItemsSource="{Binding Files}">
+                                <Grid Background="Transparent">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:GeometryIcon Width="16" Height="16" Margin="0,0,8,0"
+                                                           controls:IconAssist.DataKey="{Binding IconKey}"
+                                                           controls:IconAssist.FillKey="{Binding BrushKey}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Count, StringFormat={}{0:N0}}" FontWeight="SemiBold"
+                                               TextAlignment="Right" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Text="{Binding Size}" Style="{StaticResource Text.Caption}"
+                                               TextAlignment="Right" MinWidth="64" Margin="12,0,8,0" VerticalAlignment="Center" />
+                                </Grid>
+                                <HierarchicalDataTemplate.ItemContainerStyle>
+                                    <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}" />
+                                </HierarchicalDataTemplate.ItemContainerStyle>
+                            </HierarchicalDataTemplate>
+                            <DataTemplate DataType="{x:Type local:OverviewContentFile}">
+                                <Grid Background="Transparent" Cursor="Hand" ToolTip="{Binding Name}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <controls:GeometryIcon Width="16" Height="16" Margin="0,0,8,0"
+                                                           controls:IconAssist.DataKey="{Binding IconKey}"
+                                                           controls:IconAssist.FillKey="{Binding BrushKey}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Archive}" Style="{StaticResource Text.Caption}"
+                                               Margin="12,0,0,0" VerticalAlignment="Center"
+                                               Visibility="{Binding HasArchive, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock Grid.Column="3" Text="{Binding Size}" Style="{StaticResource Text.Caption}"
+                                               TextAlignment="Right" MinWidth="64" Margin="12,0,8,0" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </TreeView.Resources>
+                        <TreeView.ItemContainerStyle>
+                            <Style TargetType="TreeViewItem" BasedOn="{StaticResource {x:Type TreeViewItem}}">
+                                <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                            </Style>
+                        </TreeView.ItemContainerStyle>
+                    </TreeView>
+                </DockPanel>
+            </Border>
+            </Grid>
+
+            <!-- Everything below keeps the page's former width -->
+            <StackPanel MaxWidth="920" HorizontalAlignment="Left">
             <Border Style="{StaticResource Callout}" Margin="0,14,0,0"
                     Visibility="{Binding Note, Converter={StaticResource NullToVisibility}}">
                 <TextBlock Text="{Binding Note}" TextWrapping="Wrap" />
@@ -263,34 +338,6 @@
                 </Border>
             </StackPanel>
 
-            <!-- Contents breakdown -->
-            <StackPanel Visibility="{Binding HasBreakdown, Converter={StaticResource BoolToVisibility}}">
-                <TextBlock Text="CONTENTS" Style="{StaticResource Text.Section}" Margin="2,22,0,8" FontSize="11" />
-                <Border Style="{StaticResource Card}" Padding="8">
-                    <ItemsControl ItemsSource="{Binding Breakdown}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate DataType="{x:Type local:OverviewBreakdownRow}">
-                                <Grid Margin="8,6">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" MinWidth="160" />
-                                        <ColumnDefinition Width="Auto" SharedSizeGroup="BreakdownCount" />
-                                        <ColumnDefinition Width="Auto" SharedSizeGroup="BreakdownSize" />
-                                    </Grid.ColumnDefinitions>
-                                    <controls:GeometryIcon Width="18" Height="18" Margin="0,0,12,0"
-                                                           controls:IconAssist.DataKey="{Binding IconKey}"
-                                                           controls:IconAssist.FillKey="{Binding BrushKey}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Text="{Binding Count, StringFormat={}{0:N0}}"
-                                               FontWeight="SemiBold" TextAlignment="Right" Margin="24,0,0,0"
-                                               VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="3" Text="{Binding Size}" Style="{StaticResource Text.Caption}"
-                                               TextAlignment="Right" Margin="24,0,4,0" VerticalAlignment="Center" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </Border>
             </StackPanel>
         </StackPanel>
     </ScrollViewer>
