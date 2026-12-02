@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Models;
 using JetBlackEngineLib.Data.World;
 using System;
 using System.Collections.Generic;
@@ -23,7 +24,8 @@ namespace WorldExplorer;
 /// (LevelCatCheck). Mini Beholder is a Beholder that starts with scale=50 (the
 /// Mini Beholders patch, Executable Tuning: Enhancements); Sitting Cat is a Cat
 /// that starts with type=1. Adding a cat puts Friendly Cats into the executable
-/// (LevelView.PutFriendlyCatsIn).
+/// (LevelView.PutFriendlyCatsIn). A model from an archive whose model has parts to pick (a bar patron's tankard, hats and
+/// hair: VifMeshOptions) offers them as choices; the ones ticked go into its animMask= property.
 /// The classes are listed by group (BgdaObjectGroups: characters, monsters,
 /// containers…), each with what it is and how the game's levels use it
 /// (BgdaObjectUsage); Show picks one group, and the last one picked is kept.
@@ -35,6 +37,11 @@ public partial class AddObjectWindow : Window
     private readonly string? _dataPath;
     private readonly string _propertiesHint;
     private string? _presetShown;
+
+    /// <summary>The chosen model's parts (VifMeshOptions), or null when it has none to pick.</summary>
+    private VifMeshOptions? _parts;
+
+    private List<PartChoice> _partChoices = new();
 
     /// <summary>The setting that keeps the group last shown.</summary>
     private const string GroupSetting = "AddObject.Group";
@@ -166,6 +173,22 @@ public partial class AddObjectWindow : Window
     private sealed record ArchiveChoice(string Name, LmpFile Lmp, bool Added)
     {
         public string Display => Added ? $"{Name}  (added)" : Name;
+    }
+
+    /// <summary>A part of the chosen model, ticked or not.</summary>
+    private sealed class PartChoice
+    {
+        public PartChoice(VifMeshOption option, string label, string tip)
+        {
+            Option = option;
+            Label = label;
+            Tip = tip;
+        }
+
+        public VifMeshOption Option { get; }
+        public string Label { get; }
+        public string Tip { get; }
+        public bool IsChosen { get; set; }
     }
 
     private static string KindName(BgdaObjectKind kind) => kind switch
@@ -343,7 +366,15 @@ public partial class AddObjectWindow : Window
         PropertiesBox.Text = preset ?? "";
     }
 
-    private void PropertiesBox_TextChanged(object sender, TextChangedEventArgs e) => UpdateItemPropNote();
+    private void PropertiesBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        UpdateItemPropNote();
+        UpdateParts();
+    }
+
+    /// <summary>The properties typed in the box, one a line.</summary>
+    private List<string> TypedProperties() =>
+        PropertiesBox.Text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
 
     /// <summary>
     /// For an ItemProp, what the game lays with the properties as typed; for a Beholder (Mini Beholder too), whether it is
@@ -413,6 +444,7 @@ public partial class AddObjectWindow : Window
         AnimationBox.SelectedIndex = AnimationBox.Items.Count > 0 ? 0 : -1;
         if (TextureBox.SelectedIndex < 0 && TextureBox.Items.Count > 0) TextureBox.SelectedIndex = 0;
 
+        ShowParts();
         ModelInfo.Text =
             "The game shows it with its UserParamProp object: the model, with the texture, playing the animation " +
             "over and over. It doesn't talk, walk about or fight. It takes one of the level's " +
@@ -422,15 +454,96 @@ public partial class AddObjectWindow : Window
                 : "");
     }
 
-    /// <summary>The texture named like the model, when the archive has one.</summary>
+    /// <summary>The texture named like the model, when the archive has one, and the model's parts.</summary>
     private void ModelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        ShowParts();
         if (ModelBox.SelectedItem is not string model) return;
         var texture = Path.GetFileNameWithoutExtension(model) + ".tex";
         var match = TextureBox.Items.OfType<string>()
             .FirstOrDefault(t => t.Equals(texture, StringComparison.OrdinalIgnoreCase));
         if (match != null) TextureBox.SelectedItem = match;
         else if (TextureBox.SelectedIndex < 0 && TextureBox.Items.Count > 0) TextureBox.SelectedIndex = 0;
+    }
+
+    /// <summary>Lists the chosen model's parts to tick (none ticked), or hides the list when it has none.</summary>
+    private void ShowParts()
+    {
+        if (PartsPanel == null || PartsList == null) return; // still being built
+        _parts = null;
+        if (ArchiveBox.SelectedItem is ArchiveChoice archive && ModelBox.SelectedItem is string model)
+        {
+            try
+            {
+                if (archive.Lmp.GetEntryBytes(model) is { } bytes) _parts = VifMeshOptions.Read(bytes, model);
+            }
+            catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or InvalidDataException)
+            {
+                // Not a model whose parts can be read: nothing to pick.
+            }
+        }
+
+        var parts = _parts;
+        _partChoices = parts == null
+            ? new List<PartChoice>()
+            : parts.Options.Select(o => new PartChoice(o, LevelModelPropCheck.PartLabel(parts, o), PartTip(parts, o))).ToList();
+        PartsList.ItemsSource = _partChoices;
+        PartsPanel.Visibility = _partChoices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateParts();
+    }
+
+    /// <summary>"+16384: adds the wide-brimmed hat, takes away the bald scalp and the cap".</summary>
+    private static string PartTip(VifMeshOptions parts, VifMeshOption option) =>
+        $"+{option.Value}" +
+        (option.Show != 0 ? $": adds {parts.DescribeMeshes(option.Show)}" : ":") +
+        (option.Hide != 0 ? $"{(option.Show != 0 ? "," : "")} takes away {parts.DescribeMeshes(option.Hide)}" : "");
+
+    private void Part_Changed(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox { DataContext: PartChoice part } box) return;
+        part.IsChosen = box.IsChecked == true;
+        ClearProblem();
+        UpdateParts();
+    }
+
+    /// <summary>The animMask the ticked parts add up to (0: none ticked).</summary>
+    private uint ChosenAnimMask() => _partChoices.Where(p => p.IsChosen).Aggregate(0u, (mask, p) => mask | p.Option.Value);
+
+    /// <summary>What the game draws of the model with the parts ticked (or an animMask= typed), and a part taken off again.</summary>
+    private void UpdateParts()
+    {
+        if (PartsInfo == null || PartsProblem == null || PropertiesBox == null) return; // still being built
+        var parts = _parts;
+        if (parts == null || _partChoices.Count == 0)
+        {
+            PartsInfo.Text = "";
+            PartsProblem.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var chosen = ChosenAnimMask();
+        var typed = LevelObjects.AnimMaskValue(TypedProperties());
+        uint used;
+        if (chosen != 0)
+        {
+            used = chosen;
+            PartsInfo.Text = LevelModelPropCheck.DrawnText(parts, chosen) + $" animMask={chosen} goes into its properties" +
+                             (typed != null ? ", before the one typed below, so the game reads this one." : ".");
+        }
+        else if (typed is { } value and not 0)
+        {
+            used = value;
+            PartsInfo.Text = LevelModelPropCheck.DrawnText(parts, value) + " (the animMask= typed below)";
+        }
+        else
+        {
+            used = 0;
+            PartsInfo.Text = LevelModelPropCheck.DrawnText(parts, null) + " Tick the parts to add.";
+        }
+
+        var takenOff = LevelModelPropCheck.TakenOff(parts, used);
+        PartsProblem.Text = takenOff ?? "";
+        PartsProblem.Visibility = takenOff == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -467,10 +580,7 @@ public partial class AddObjectWindow : Window
             return "Enter the position as numbers, such as -120.5.";
         }
 
-        var properties = PropertiesBox.Text.Split('\n')
-            .Select(line => line.Trim())
-            .Where(line => line.Length > 0)
-            .ToList();
+        var properties = TypedProperties();
         foreach (var property in properties)
         {
             if (LevelObjects.CheckProperty(property) is { } bad) return bad;
@@ -487,7 +597,7 @@ public partial class AddObjectWindow : Window
 
             // The game reads the first property of a name, so these come before any typed below.
             properties = LevelObjects.ModelPropProperties(archive.Name, model, texture, animation,
-                NoCollideBox.IsChecked == true).Concat(properties).ToList();
+                NoCollideBox.IsChecked == true, ChosenAnimMask()).Concat(properties).ToList();
             className = LevelObjects.ModelPropClass;
         }
         else

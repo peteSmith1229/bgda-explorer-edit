@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.DataContainers;
+using System.Globalization;
 
 namespace JetBlackEngineLib.Data.World;
 
@@ -315,9 +316,12 @@ public static class LevelObjects
         return new ObjectData(className, FacingToI6(degrees), new[] { x, y, z }, list);
     }
 
-    /// <summary>The properties of a <see cref="ModelPropClass"/> showing <paramref name="model"/> from <paramref name="archive"/>.</summary>
+    /// <summary>
+    /// The properties of a <see cref="ModelPropClass"/> showing <paramref name="model"/> from <paramref name="archive"/>, with
+    /// <paramref name="animMask"/> (the model's options, VifMeshOptions) when it isn't 0.
+    /// </summary>
     public static List<string> ModelPropProperties(string archive, string model, string texture, string anim,
-        bool noCollide)
+        bool noCollide, uint animMask = 0)
     {
         var properties = new List<string>();
         if (noCollide) properties.Add("noCollide=1");
@@ -325,7 +329,46 @@ public static class LevelObjects
         properties.Add($"model={model}");
         properties.Add($"texture={texture}");
         properties.Add($"anim={anim}");
+        if (animMask != 0) properties.Add($"{AnimMaskKey}={animMask.ToString(CultureInfo.InvariantCulture)}");
         return properties;
+    }
+
+    /// <summary>
+    /// The <see cref="ModelPropClass"/> property that picks which parts of its model are drawn (VifMeshOptions): FUN_001133A8
+    /// reads the first one with sscanf "%d".
+    /// </summary>
+    public const string AnimMaskKey = "animMask";
+
+    /// <summary>The first animMask= as the game reads it (a 32-bit number; -1 is every bit), or null when there is none.</summary>
+    public static uint? AnimMaskValue(IEnumerable<string> properties) =>
+        FirstIntValue(properties, AnimMaskKey) is { } value ? unchecked((uint)value) : null;
+
+    /// <summary>
+    /// What in a model prop's <paramref name="properties"/> looks meant for animMask but isn't read as meant: a second animMask=
+    /// (only the first counts), "animmask=" or " animMask=" (the game wants the name exactly), or a value with no number in front.
+    /// </summary>
+    public static IReadOnlyList<string> AnimMaskUnread(IEnumerable<string> properties)
+    {
+        var problems = new List<string>();
+        var found = false;
+        foreach (var property in properties)
+        {
+            if (IsKeyProperty(property, AnimMaskKey))
+            {
+                if (found) problems.Add($"Only the first {AnimMaskKey}= counts: the game doesn't read \"{property}\".");
+                else if (!StartsWithNumber(property[(AnimMaskKey.Length + 1)..]))
+                    problems.Add($"\"{property}\" has no number in front, so the game doesn't read it as one.");
+                found = true;
+                continue;
+            }
+
+            var equals = property.IndexOf('=');
+            var name = equals < 0 ? property : property[..equals];
+            if (name.Trim().Equals(AnimMaskKey, StringComparison.OrdinalIgnoreCase))
+                problems.Add($"The game doesn't read \"{property}\": it wants {AnimMaskKey}= exactly (that case, no spaces).");
+        }
+
+        return problems;
     }
 
     /// <summary>

@@ -129,9 +129,13 @@ public partial class LevelObjectPropertiesArea : UserControl
         ItemPropNote? note = null;
         if (editor_ObjectGrid.Visibility == Visibility.Visible)
         {
-            var dataPath = (DataContext as LevelViewModel)?.MainViewModel.World?.DataPath;
-            note = LevelObjectChecks.Describe((editor_Obj_NameBox.Text ?? "").Trim(), TypedProperties(),
-                App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""), new[] { dataPath, App.Settings.Get("Files.DataPath", "") });
+            var world = (DataContext as LevelViewModel)?.MainViewModel.World;
+            var dataFolders = new[] { world?.DataPath, App.Settings.Get("Files.DataPath", "") };
+            var className = (editor_Obj_NameBox.Text ?? "").Trim();
+            note = className == LevelObjects.ModelPropClass
+                ? LevelModelPropCheck.Describe(TypedProperties(), world?.WorldGob, dataFolders) // which parts its animMask draws
+                : LevelObjectChecks.Describe(className, TypedProperties(), App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
+                    dataFolders);
         }
 
         editor_Obj_ItemNote.Text = note?.Note ?? "";
