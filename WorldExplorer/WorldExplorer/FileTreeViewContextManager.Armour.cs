@@ -3,7 +3,9 @@
 // child's texture (PNG), shape (OBJ) and model (glTF: any new shape, through
 // ArmorModelWriter), recolour, reshape, choose the body parts it hides, switch the
 // enchant glow on or off, copy an entry as a new look, and put children back as they
-// were. Every edit is pending until the YAK is saved (File › Save, or the YAK's own menu).
+// were. Every edit is pending until the YAK is saved (File › Save, or the YAK's own menu). Who May Wear It… is the
+// exception: it keeps the items that wear an entry to some heroes in the executable, and saves it there and then
+// (ArmourWhoMayWear.cs).
 // ═══════════════════════════════════════════════════════════════════════════════
 using JetBlackEngineLib;
 using JetBlackEngineLib.Data.Armour;
@@ -50,6 +52,7 @@ internal partial class FileTreeViewContextManager
         var allGlow = Enumerable.Range(0, 4).All(c => ArmorModel.GlowsIn(yak.GetChild(e, c).Vif));
         Add(allGlow ? "Stop the Enchant Glow" : "Glow When Enchanted", "Icon.Light",
             () => SetGlow(yak, e, Enumerable.Range(0, 4).ToArray(), !allGlow));
+        Add("Who May Wear It…", "Icon.People", () => WhoMayWear(node, yak, e, null));
         if (e < yak.OriginalEntryCount && Enumerable.Range(0, 4).Any(c => yak.IsChildEdited(e, c)))
         {
             Add("Revert to the Original", "Icon.Undo", () => RevertArmour(node, yak, e, null));
@@ -80,6 +83,7 @@ internal partial class FileTreeViewContextManager
         var glows = ArmorModel.GlowsIn(node.Value.Vif);
         Add(glows ? "Stop the Enchant Glow" : "Glow When Enchanted", "Icon.Light",
             () => SetGlow(yak, node.EntryIndex, new[] { node.ChildIndex }, !glows));
+        Add("Who May Wear It…", "Icon.People", () => WhoMayWear(node, yak, node.EntryIndex, node.ChildIndex));
         if (node.EntryIndex < yak.OriginalEntryCount && yak.IsChildEdited(node.EntryIndex, node.ChildIndex))
         {
             AddSeparator();
@@ -445,6 +449,27 @@ internal partial class FileTreeViewContextManager
         ViewModel.Notifications.Info("Back as it was when the file was opened", PendingYak);
         ReselectArmour(yak, entry);
         Reselect(node);
+    }
+
+    /// <summary>
+    /// Who May Wear It… (ArmourWhoMayWear.cs): ticks for the four heroes on each item that wears <paramref name="entry"/>, kept in
+    /// the executable WorldExplorer remembers (or SLES_506.72 next to the game's data), with the refusal's texts in GTEXT.LMP
+    /// (ARMOR.YAK's folder first). Saved there and then; ARMOR.YAK doesn't change.
+    /// </summary>
+    public void WhoMayWear(TreeViewItemViewModel node, YakFile yak, int entry, int? child)
+    {
+        var dataFolders = new[] { ViewModel.World?.DataPath, App.Settings.Get("Files.DataPath", "") };
+        var exe = LevelItemPropCheck.FindExecutable(App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""), dataFolders, out var where);
+        var names = ItemEditorModel.FindGameFile("GTEXT.LMP",
+            dataFolders.Append(exe == null ? null : Path.GetDirectoryName(exe)));
+        var title = YakTreeViewModel.EntryLabel(yak, entry) +
+                    (child is { } c ? $", {ArmorYakInfo.Characters[c]} ({ArmourWhoMayWear.HeroOf(c)})" : "");
+        var window = new ArmourWhoMayWearWindow(entry, child, title, exe, where, names, ViewModel.World?.DataPath) { Owner = _window };
+        if (window.ShowDialog() != true || window.Result is not { } result) return;
+        if (result.IsWarning) ViewModel.Notifications.Warning(result.Title, result.Message);
+        else ViewModel.Notifications.Success(result.Title, result.Message);
+        // the selected look's Details say who may wear its entry (an item wears two entries: its look and its enchanted look)
+        if (ViewModel.SelectedNode is YakChildTreeViewItem selected && ReferenceEquals(selected.YakFile, yak)) Reselect(selected);
     }
 
     /// <summary>Re-displays the selected child when it belongs to <paramref name="entry"/>, so the preview shows the edit.</summary>

@@ -189,6 +189,24 @@ public static class WhoMayUse
 
     /// <summary>True when an item of <paramref name="slot"/> can be kept from a hero: everything that is worn or held (not the usable items, which the equip function passes by).</summary>
     public static bool SlotTakesMask(ItemSlot slot) => slot != ItemSlot.Usable;
+
+    /// <summary>
+    /// Puts <see cref="Texts"/> in <paramref name="text"/> when the executable has the patch (<paramref name="patchIn"/>) and it lacks
+    /// any of them, or takes them out when it hasn't and some are there. True when <paramref name="text"/> changed.
+    /// </summary>
+    public static bool UpdateTexts(GameText text, bool patchIn)
+    {
+        if (patchIn)
+        {
+            if (HasTexts(text)) return false;
+            AddTexts(text);
+            return true;
+        }
+
+        if (!HasAnyText(text)) return false;
+        RemoveTexts(text);
+        return true;
+    }
 }
 
 public partial class BgdaExecutable

@@ -2035,7 +2035,7 @@ public class MainWindowViewModel : ObservableObject
                 _modelViewModel.VifModel = model;
             }
 
-            facts = ArmourFacts(childEntry) + "\n" +
+            facts = ArmourFacts(childEntry) + "\n" + WhoMayWearLine(childEntry) + "\n" +
                     ArmourScene.Describe(wearer, childEntry.EntryIndex, problem, ArmourScene.ShowWearer) + ".";
         }
         else
@@ -2051,6 +2051,27 @@ public class MainWindowViewModel : ObservableObject
     internal void RefreshArmourModel()
     {
         if (SelectedNode is YakChildTreeViewItem child) OnYakChildElementSelected(child, resetCamera: false);
+    }
+
+    /// <summary>
+    /// Who may wear the child's entry (ArmourWhoMayWear.DetailsLine): its items and their heroes, from the executable WorldExplorer
+    /// remembers (or SLES_506.72 next to the game's data), read once and again only when it changes.
+    /// </summary>
+    private string WhoMayWearLine(YakChildTreeViewItem node)
+    {
+        var dataFolders = new[] { World?.DataPath, App.Settings.Get("Files.DataPath", "") };
+        var path = LevelItemPropCheck.FindExecutable(App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""), dataFolders, out _);
+        if (path == null)
+        {
+            return ArmourWhoMayWear.DetailsLine(null, null, "There's no executable to read it from: open yours in Executable Tuning, " +
+                                                            "or keep SLES_506.72 next to the game's data.", null, node.EntryIndex, node.ChildIndex);
+        }
+
+        var (exe, error) = LevelItemPropCheck.LoadExecutable(path);
+        if (exe == null)
+            return ArmourWhoMayWear.DetailsLine(null, null, $"{path} can't be read: {error}", null, node.EntryIndex, node.ChildIndex);
+        var names = LevelItemPropCheck.LoadNames(dataFolders.Append(Path.GetDirectoryName(path)));
+        return ArmourWhoMayWear.DetailsLine(exe, Path.GetFileName(path), null, names, node.EntryIndex, node.ChildIndex);
     }
 
     /// <summary>What ARMOR.YAK says about the child: its slot and buffer, size, texture, model and hidden body parts.</summary>

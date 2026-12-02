@@ -108,7 +108,12 @@ Alliance II files are read with the Dark Alliance formats for now.
   Look: the game reads up to 85 entries, so 26 more fit, and the Items tab can point an item at them. Details shows
   the piece's slot, size and buffer: the game reads a piece into a fixed buffer (body 210 KB, boots and gloves 40
   KB, helmet 26 KB) without checking, so Save warns about one that doesn't fit. Saving keeps every piece where it
-  was when it still fits; a file that grew must be rebuilt into the ISO.
+  was when it still fits; a file that grew must be rebuilt into the ISO. **Who May Wear It…** (right-click an entry
+  or a child) ticks the heroes who may equip each item that wears the entry (Archer, Sorceress, Fighter, Drizzt:
+  the human, elf, dwarf and fourth looks), as the Items page does. That setting is the item's, kept in the
+  executable (the one last opened or saved in Executable Tuning, or `SLES_506.72` next to the game's data; the
+  dialog shows which and can pick another), so it is saved there and then, with the refusal's texts in `GTEXT.LMP`;
+  Details says who may wear the entry, and when a look's hero can't wear it, that the look isn't seen in the game.
 - **Tools** for the selected game are in the Tools menu, the Tools drop-down on the toolbar and the start page. For
   Dark Alliance: Executable Tuning (the XP each of the 40 levels needs, starting stats, feats and spells, items,
   monster HP, three-player co-op and difficulty scaling, enhancements, saved to a copy of `SLES_506.72`), the Save

@@ -467,6 +467,80 @@ public class BgdaWhoMayUseTests
         Assert.That(WhoMayUse.StartingGearProblem("leatherarmor", Heroes.Sorceress), Is.Null);
     }
 
+    // ─────────────────────────────── who may wear an ARMOR.YAK look ───────────────────────────────
+
+    [Test]
+    public void EveryShippedArmourEntryIsWornByItsItems()
+    {
+        var exe = Stock();
+        string Wearers(int entry) => string.Join(", ", exe.ItemsWearing(entry).Select(w => w.Item.Name + (w.Enchanted ? "+" : "")));
+        Assert.That(Wearers(0), Is.EqualTo("clothesbody"));
+        Assert.That(Wearers(1), Is.EqualTo("clothesboots"), "the clothes have no enchanted looks: not clothesbody's");
+        Assert.That(Wearers(2), Is.EqualTo("clothesgloves"));
+        Assert.That(Wearers(3), Is.EqualTo("leatherarmor"));
+        Assert.That(Wearers(4), Is.EqualTo("leatherarmor+"), "the enchanted look");
+        Assert.That(Wearers(9), Is.EqualTo("leatherhelmet"));
+        Assert.That(Wearers(11), Is.EqualTo("chainmail, drizztchain"), "Drizzt's chain mail wears the chain body too");
+        Assert.That(Wearers(12), Is.EqualTo("chainmail+, drizztchain+"));
+        Assert.That(Wearers(27), Is.EqualTo("paddedarmor"));
+        Assert.That(Wearers(58), Is.EqualTo("hplatehelmet+"));
+        Assert.That(Wearers(59), Is.Empty, "an added entry no item points at yet");
+
+        for (var e = 0; e < BgdaExecutable.ArmorYakEntryCount; e++)
+        {
+            var wearers = exe.ItemsWearing(e);
+            Assert.That(wearers, Is.Not.Empty, $"entry {e}");
+            Assert.That(wearers.All(w => w.Item.WornFromArmorYak && w.Enchanted == (e >= 4 && (e - 3) % 2 == 1)), Is.True, $"entry {e}");
+        }
+    }
+
+    [Test]
+    public void SettingWhoMayWearPutsThePatchInAndTakesItOut()
+    {
+        var exe = Stock();
+        var leather = Named(exe, "leatherarmor").Index;
+        var change = exe.SetWhoMayUse(new Dictionary<int, Heroes> { [leather] = Heroes.Sorceress });
+        Assert.That(change, Is.EqualTo(new WhoMayUseChange(1, true, false)));
+        var (kept, bytes) = SaveAndReopen(exe, "wear-sorceress");
+        Assert.That(Md5(bytes), Is.EqualTo(LeatherForTheSorceressMd5), "as onlypatch.py set ... leatherarmor 2 writes it");
+        Assert.That(kept.ItemsWearing(4).Single().Item.UsableBy, Is.EqualTo(Heroes.Sorceress), "the enchanted look's item is the same item");
+
+        Assert.That(kept.SetWhoMayUse(new Dictionary<int, Heroes> { [leather] = Heroes.Sorceress }).Changed, Is.False, "as it is");
+        var boots = Named(kept, "leatherboots").Index;
+        Assert.That(kept.SetWhoMayUse(new Dictionary<int, Heroes> { [boots] = Heroes.Sorceress | Heroes.Archer }),
+            Is.EqualTo(new WhoMayUseChange(1, false, false)), "the patch is in already");
+        Assert.That(kept.SetWhoMayUse(new Dictionary<int, Heroes> { [boots] = Heroes.All }),
+            Is.EqualTo(new WhoMayUseChange(1, false, false)), "all four is anyone; the robe still needs the patch");
+        Assert.That(kept.SetWhoMayUse(new Dictionary<int, Heroes> { [leather] = Heroes.Anyone }),
+            Is.EqualTo(new WhoMayUseChange(1, false, true)), "the last one for anyone again: the patch comes out");
+        var (_, back) = SaveAndReopen(kept, "wear-anyone");
+        Assert.That(back, Is.EqualTo(_stockBytes), "the game's bytes back");
+    }
+
+    [Test]
+    public void SettingWhoMayWearIsAllOrNothing()
+    {
+        var exe = Stock();
+        var leather = Named(exe, "leatherarmor").Index;
+        var scroll = exe.GetItems().First(i => i.Slot == ItemSlot.Usable).Index;
+        var path = Path.Combine(_workDir, "wear-refused");
+        exe.Save(path);
+        Assert.Throws<ArgumentException>(() =>
+            exe.SetWhoMayUse(new Dictionary<int, Heroes> { [leather] = Heroes.Sorceress, [scroll] = Heroes.Fighter }));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            exe.SetWhoMayUse(new Dictionary<int, Heroes> { [exe.GetItems().Count] = Heroes.Fighter }));
+        exe.Save(path);
+        Assert.That(File.ReadAllBytes(path), Is.EqualTo(_stockBytes), "nothing written: not the robe, not the patch");
+
+        // a file where the patch can't go: the mask isn't written either
+        var changed = (byte[])_stockBytes.Clone();
+        var hook = WhoMayUsePatch.Hooks[0];
+        SetWord(changed, hook.Va, hook.Game ^ 1);
+        var other = FromBytes(changed, "wear-hooked");
+        Assert.Throws<InvalidOperationException>(() => other.SetWhoMayUse(new Dictionary<int, Heroes> { [leather] = Heroes.Sorceress }));
+        Assert.That(other.GetItems()[leather].UsableBy, Is.EqualTo(Heroes.Anyone));
+    }
+
     // ─────────────────────────────── GTEXT.LMP ───────────────────────────────
 
     [Test]
@@ -489,6 +563,14 @@ public class BgdaWhoMayUseTests
         Assert.That(saved.Get("NotFor2", 2), Is.EqualTo("Der Kämpfer kann diesen Gegenstand nicht verwenden."));
         Assert.That(saved.Get("NotFor0", 3), Is.EqualTo("L'Arciere non può usare questo oggetto."));
         WhoMayUse.RemoveTexts(saved);
+        Assert.That(saved.ToArray(), Is.EqualTo(original), "as it was");
+
+        // as the ARMOR.YAK explorer keeps them: in with the patch, out without it
+        Assert.That(WhoMayUse.UpdateTexts(saved, patchIn: false), Is.False, "none to take out");
+        Assert.That(WhoMayUse.UpdateTexts(saved, patchIn: true), Is.True);
+        Assert.That(WhoMayUse.HasTexts(saved), Is.True);
+        Assert.That(WhoMayUse.UpdateTexts(saved, patchIn: true), Is.False, "all there");
+        Assert.That(WhoMayUse.UpdateTexts(saved, patchIn: false), Is.True);
         Assert.That(saved.ToArray(), Is.EqualTo(original), "as it was");
     }
 }
