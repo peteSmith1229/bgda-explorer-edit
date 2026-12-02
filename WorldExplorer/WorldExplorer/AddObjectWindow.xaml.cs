@@ -21,9 +21,9 @@ namespace WorldExplorer;
 /// object. Then where it goes, which way it faces and its properties. An
 /// ItemProp's item= property is checked as it is typed (LevelItemPropCheck),
 /// a Beholder's scale= (LevelBeholderCheck) and a Cat's type= and color=
-/// (LevelCatCheck). Mini Beholder is a Beholder that starts with scale=50 (the
-/// Mini Beholders patch, Executable Tuning: Enhancements); Sitting Cat is a Cat
-/// that starts with type=1. Adding a cat puts Friendly Cats into the executable
+/// (LevelCatCheck), a spider's sword= and phase= (LevelSpiderCheck). Mini Beholder is a Beholder that starts with scale=50
+/// (the Mini Beholders patch, Executable Tuning: Enhancements); Sitting Cat is a Cat that starts with type=1; Sword Spider and
+/// Phase Spider are a SmallSpider with sword=1 or phase=1, and their giant kinds a Spider (the Sword &amp; Phase Spiders patch). Adding a cat puts Friendly Cats into the executable
 /// (LevelView.PutFriendlyCatsIn). A model from an archive whose model has parts to pick (a bar patron's tankard, hats and
 /// hair: VifMeshOptions) offers them as choices; the ones ticked go into its animMask= property.
 /// The classes are listed by group (BgdaObjectGroups: characters, monsters,
@@ -79,6 +79,23 @@ public partial class AddObjectWindow : Window
                 MiniBeholderTitle, LevelObjects.MiniBeholderPreset));
         }
 
+        // a SmallSpider or Spider with sword=1 or phase=1: a Sword or Phase Spider, with Sword & Phase Spiders in the executable
+        foreach (var (spiderClass, sword, phase) in new[]
+                 {
+                     (LevelObjects.SmallSpiderClass, SwordSpiderTitle, PhaseSpiderTitle),
+                     (LevelObjects.SpiderClass, GiantSwordSpiderTitle, GiantPhaseSpiderTitle)
+                 })
+        {
+            if (BgdaObjectClasses.Find(spiderClass) is not { } spider) continue;
+            var size = spiderClass == LevelObjects.SpiderClass ? "A giant spider" : "A spider";
+            choices.Add(new ClassChoice(spider, KindName(spider.Kind), Where(spider.Archive), BgdaObjectGroup.Monsters,
+                $"{size} twice as fast and tougher, tinted dark red (Sword & Phase Spiders, Executable Tuning: Enhancements).",
+                sword, LevelObjects.SwordSpiderPreset));
+            choices.Add(new ClassChoice(spider, KindName(spider.Kind), Where(spider.Archive), BgdaObjectGroup.Monsters,
+                $"{size} that blinks behind the hero it chases, tinted violet (Sword & Phase Spiders, Executable Tuning: " +
+                "Enhancements).", phase, LevelObjects.PhaseSpiderPreset));
+        }
+
         if (BgdaObjectClasses.Find(LevelObjects.CatClass) is { } cat)
         {
             // a Cat with type=1: it sits for good (a cat by the fire)
@@ -130,6 +147,16 @@ public partial class AddObjectWindow : Window
 
     private const string MiniBeholderTitle = "Mini Beholder";
     private const string SittingCatTitle = "Sitting Cat";
+    private const string SwordSpiderTitle = "Sword Spider", GiantSwordSpiderTitle = "Giant Sword Spider";
+    private const string PhaseSpiderTitle = "Phase Spider", GiantPhaseSpiderTitle = "Giant Phase Spider";
+
+    /// <summary>What the spider choices say about the two properties and the patch.</summary>
+    private const string SpiderIntro =
+        "sword=1 makes a spider a Sword Spider (twice as fast: it walks, runs and bites twice as fast and pauses half as long " +
+        "after a bite; 1.5 times the health and XP; dark red), phase=1 a Phase Spider (chasing a hero from 150 to 450 away, it " +
+        "vanishes in a sparkle and appears behind him, then waits 4 to 6 seconds; violet); both together are allowed (crimson). " +
+        "The game reads them only with Sword & Phase Spiders in the executable (Executable Tuning: Enhancements); without it, " +
+        "it is an ordinary spider. ";
 
     /// <summary>What both cat choices say about the coat and Friendly Cats.</summary>
     private const string CatIntro =
@@ -305,6 +332,20 @@ public partial class AddObjectWindow : Window
                     "cutscene. With a scale= property, and Mini Beholders in the executable (Executable Tuning: Enhancements), it " +
                     $"is a mini beholder instead: see {MiniBeholderTitle}. ";
         }
+        else if (choice.Title is SwordSpiderTitle or GiantSwordSpiderTitle)
+        {
+            intro = $"A {c.Name} with sword=1: a Sword Spider. " + SpiderIntro;
+        }
+        else if (choice.Title is PhaseSpiderTitle or GiantPhaseSpiderTitle)
+        {
+            intro = $"A {c.Name} with phase=1: a Phase Spider. A giant one needs more room to land behind a hero, so it blinks " +
+                    "less often in narrow places. " + SpiderIntro;
+        }
+        else if (LevelObjects.IsSpiderClass(c.Name))
+        {
+            intro = (c.Name == LevelObjects.SpiderClass ? "The giant spider. " : "The small spider, poisonous. ") +
+                    $"See {SwordSpiderTitle} and {PhaseSpiderTitle}: " + SpiderIntro;
+        }
         else if (choice.Title == SittingCatTitle)
         {
             intro = "A Cat with type=1: it sits for good, now and then playing another sitting idle, like a cat by the fire. " +
@@ -378,7 +419,7 @@ public partial class AddObjectWindow : Window
 
     /// <summary>
     /// For an ItemProp, what the game lays with the properties as typed; for a Beholder (Mini Beholder too), whether it is
-    /// Xantam or a mini beholder and how big; and what is wrong with them.
+    /// Xantam or a mini beholder and how big; for a spider, whether it is a Sword or Phase Spider; and what is wrong with them.
     /// </summary>
     private void UpdateItemPropNote()
     {

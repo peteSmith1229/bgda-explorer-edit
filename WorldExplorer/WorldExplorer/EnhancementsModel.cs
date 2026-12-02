@@ -21,8 +21,9 @@
 // (Power Attack's, Sorcerer's Blood's and Inferno Arrow's names, and Power Attack's icon, are the game's own).
 // Every box is text so a half-typed value never throws; SettingsProblem says what is wrong. Below the heroes' feats,
 // the Enemy AI cards (three parts of the feats patch) and the New Enemies part: the Mini Beholders card, a patch of its
-// own (BgdaExecutable.MiniBeholders.cs) in stretches of the feats pool the feats leave free, put in and taken out by
-// itself. No WPF types, so it runs in tests.
+// own (BgdaExecutable.MiniBeholders.cs) in stretches of the feats pool the feats leave free, and the Sword & Phase Spiders
+// card (BgdaExecutable.Spiders.cs), in the third pool, each put in and taken out by itself. No WPF types, so it runs in
+// tests.
 //
 // Saving (ExecutableEditorWindow.SaveAs_Click): ReadSpells checks the boxes before the file name is
 // asked for; ApplySpells writes the executable's part once it is chosen, before the Three Players tab's
@@ -938,6 +939,100 @@ public sealed class MiniBeholdersCard : ObservableObject
     }
 }
 
+/// <summary>
+/// The Sword &amp; Phase Spiders card (the New Enemies part of the tab): on or off, with no settings. With it in, a level's
+/// SmallSpider or Spider with sword=1 is a Sword Spider and with phase=1 a Phase Spider (BgdaExecutable.Spiders.cs). It is a
+/// patch of its own, in the third pool of unused game code: it goes in and out by itself, with or without the other cards and
+/// three players. A file with test 1's version (Sword Spiders only) is brought up to date when saved.
+/// </summary>
+public sealed class SpidersCard : ObservableObject
+{
+    private readonly EnhancementsModel _owner;
+    private SpidersState _state;
+    private string _detail = "";
+    private string? _problem;
+    private bool _on;
+
+    internal SpidersCard(EnhancementsModel owner) => _owner = owner;
+
+    public string Title => "Sword & Phase Spiders";
+
+    /// <summary>What it does in the game.</summary>
+    public string Description =>
+        "New monsters made from the game's spiders, with their model and skins. A SmallSpider or Spider (the giant one) in a " +
+        "level with sword=1 is a Sword Spider: twice as fast (it walks and runs at twice the speed, every animation, its bite " +
+        "too, plays twice as fast, and it pauses half as long after a bite), with " +
+        $"{BgdaExecutable.SwordSpiderHealth:0.#} times the health and XP, tinted dark red. With phase=1 it is a Phase Spider: " +
+        $"while chasing a hero {BgdaExecutable.PhaseSpiderNear:0} to {BgdaExecutable.PhaseSpiderFar:0} away it vanishes in " +
+        "Ilivarra's sparkle and appears behind him, facing him (at his side when a wall or a drop is in the way; not at all " +
+        "when there's no room), then waits 4 to 6 seconds before it can blink again; otherwise an ordinary spider, tinted " +
+        "violet. Both together make a fast, blinking spider, tinted crimson. A chill, poison or a hit's flash still shows " +
+        "over the tint; a chill still slows them and Shatter's freeze still stops them. In the level editor, Add Object has " +
+        "Sword Spider, Phase Spider and their giant kinds. Spiders without these properties are as the game has them. It " +
+        "works with or without the new feats, the other cards and three players.";
+
+    public bool On
+    {
+        get => _on;
+        set
+        {
+            if (SetProperty(ref _on, value)) _owner.Edited();
+        }
+    }
+
+    /// <summary>The spiders patch in the executable as it was loaded or last saved.</summary>
+    public SpidersState State => _state;
+
+    /// <summary>The tick box can be used: the file is one the patch knows, and it can go in when it isn't in.</summary>
+    public bool Usable => _state != SpidersState.Unrecognized && (InFile || _problem == null);
+
+    /// <summary>The executable has it now (as WorldExplorer writes it, or test 1's version).</summary>
+    public bool InFile => _state is SpidersState.On or SpidersState.Outdated;
+
+    /// <summary>True when saving changes it in the executable.</summary>
+    public bool Changed => Usable && (_on != InFile || _on && _state == SpidersState.Outdated);
+
+    /// <summary>What is in the file and what saving does with it, in a sentence or two.</summary>
+    public string Status
+    {
+        get
+        {
+            if (_state == SpidersState.Unrecognized)
+                return _detail + " The spiders can't be put in or taken out here.";
+            if (!Usable) return "Can't be put in: " + _problem;
+            if (InFile)
+            {
+                if (!_on)
+                    return "Taken out when you save: sword= and phase= do nothing again, and the game's own code goes back where " +
+                           "it was.";
+                return _state == SpidersState.Outdated ? _detail : _detail + " Saving keeps it.";
+            }
+
+            return _on
+                ? "Goes in when you save. It works with or without the new feats, the other cards and three players."
+                : "Not in this executable: sword= and phase= do nothing. Tick the box to put it in.";
+        }
+    }
+
+    /// <summary>Reads the patch's state from <paramref name="exe"/> (on opening, and after saving).</summary>
+    internal void Load(BgdaExecutable exe)
+    {
+        _state = exe.GetSpidersState(out _detail);
+        _problem = _state == SpidersState.Off ? exe.SpidersCantGoIn() : null;
+        _on = InFile;
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(State));
+    }
+
+    internal void Refresh()
+    {
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(Usable));
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(Changed));
+    }
+}
+
 public sealed class EnhancementsModel : ObservableObject
 {
     private readonly BgdaExecutable _exe;
@@ -1006,6 +1101,7 @@ public sealed class EnhancementsModel : ObservableObject
             "cards and three players.");
         EnemyAiCards = new[] { SmarterEnemies, EnemiesUseFeats, AggressiveBosses };
         MiniBeholders = new MiniBeholdersCard(this);
+        Spiders = new SpidersCard(this);
         Groups = HeroOrder.Select(h => new SpellGroup(h, Spells.Where(c => c.Info.Hero == h)
                                                            .OrderBy(c => c.Info.Title, StringComparer.CurrentCultureIgnoreCase).ToList()))
                           .Where(g => g.Cards.Count > 0).ToList();
@@ -1020,13 +1116,13 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>
     /// The Enable all / Disable all toggle at the top of the tab: true when every card is ticked, the fifteen spells', the
-    /// three Enemy AI cards' and Mini Beholders (when it can be used). Setting it ticks or unticks them all; each card keeps
-    /// the settings in its boxes.
+    /// three Enemy AI cards', Mini Beholders and Sword &amp; Phase Spiders (each when it can be used). Setting it ticks or
+    /// unticks them all; each card keeps the settings in its boxes.
     /// </summary>
     public bool AllOn
     {
         get => Spells.All(c => c.On) && EnemyAiCards is { } ai && ai.All(c => c.On) &&
-               MiniBeholders is { } mini && (mini.On || !mini.Usable);
+               MiniBeholders is { } mini && (mini.On || !mini.Usable) && Spiders is { } spiders && (spiders.On || !spiders.Usable);
         set
         {
             if (Usable)
@@ -1036,11 +1132,12 @@ public sealed class EnhancementsModel : ObservableObject
             }
 
             if (MiniBeholders.Usable) MiniBeholders.On = value;
+            if (Spiders.Usable) Spiders.On = value;
         }
     }
 
-    /// <summary>The toggle can be used: the feats or Mini Beholders can be.</summary>
-    public bool AllUsable => Usable || MiniBeholders is { Usable: true };
+    /// <summary>The toggle can be used: the feats, Mini Beholders or the spiders can be.</summary>
+    public bool AllUsable => Usable || MiniBeholders is { Usable: true } || Spiders is { Usable: true };
 
     /// <summary>The toggle's text: "Disable all" once every card is ticked, else "Enable all".</summary>
     public string AllText => AllOn ? "Disable all" : "Enable all";
@@ -1065,6 +1162,9 @@ public sealed class EnhancementsModel : ObservableObject
     /// <summary>The Mini Beholders card (the New Enemies part of the tab): a Beholder with scale= is a mini beholder.</summary>
     public MiniBeholdersCard MiniBeholders { get; }
 
+    /// <summary>The Sword &amp; Phase Spiders card (the New Enemies part of the tab): a spider with sword=1 or phase=1.</summary>
+    public SpidersCard Spiders { get; }
+
     /// <summary>Improved Enemy AI's parts in the executable as it was loaded or last saved (0: not in).</summary>
     internal int LoadedEnemyAi { get; private set; }
 
@@ -1083,6 +1183,7 @@ public sealed class EnhancementsModel : ObservableObject
         LoadedEnemyAi = _exe.GetEnemyAi();
         foreach (var card in EnemyAiCards) card.Load();
         MiniBeholders.Load(_exe);
+        Spiders.Load(_exe);
         PowerAttackMana = _exe.GetFeatSpells().FirstOrDefault(f => f.Name == "powerattack")?.EnergyCost;
         _namesApplied = false;
         foreach (var card in Spells)
@@ -1108,8 +1209,8 @@ public sealed class EnhancementsModel : ObservableObject
              "with or without three players."
     };
 
-    /// <summary>True when saving changes the executable's spells, Improved Enemy AI or Mini Beholders.</summary>
-    public bool Changed => FeatsChanged || MiniBeholders.Changed;
+    /// <summary>True when saving changes the executable's spells, Improved Enemy AI, Mini Beholders or the spiders.</summary>
+    public bool Changed => FeatsChanged || MiniBeholders.Changed || Spiders.Changed;
 
     /// <summary>True when saving changes the executable's spells or Improved Enemy AI (the feats patch).</summary>
     private bool FeatsChanged => Usable && (Spells.Any(c => c.Changed) || EnemyAiCards.Any(c => c.Changed) ||
@@ -1138,9 +1239,10 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>
     /// Writes the spells (<paramref name="spells"/> from <see cref="ReadSpells"/>), Improved Enemy AI (the three Enemy AI cards'
-    /// parts) and Mini Beholders into the executable as the tab says: put in, updated, their settings changed, or taken out.
-    /// Each patch is written only when its cards changed (the feats leave the mini beholders' stretches alone, and the mini
-    /// beholders the feats'). Throws InvalidOperationException when the file can't take them.
+    /// parts), Mini Beholders and the spiders into the executable as the tab says: put in, updated, their settings changed, or
+    /// taken out. Each patch is written only when its cards changed (the feats leave the mini beholders' stretches alone, and the
+    /// mini beholders the feats'; the spiders are in a pool of their own). Throws InvalidOperationException when the file can't
+    /// take them.
     /// </summary>
     public void ApplySpells(IReadOnlyDictionary<BorrowedSpell, BorrowedSpellSettings> spells)
     {
@@ -1152,6 +1254,7 @@ public sealed class EnhancementsModel : ObservableObject
         }
 
         if (MiniBeholders.Changed) _exe.SetMiniBeholders(MiniBeholders.On);
+        if (Spiders.Changed) _exe.SetSpiders(Spiders.On);
     }
 
     // ═══════════════════════════════ GTEXT.LMP: the names ═══════════════════════════════
@@ -1298,7 +1401,10 @@ public sealed class EnhancementsModel : ObservableObject
                    (used > 0 ? $"The feats take {used:N0} bytes of it (the same for one spell, all fifteen or an Enemy AI card alone). " : "") +
                    $"Mini Beholders keep {mini:N0} bytes of it ({BgdaExecutable.MiniBeholdersStretches} stretches the feats leave free), " +
                    (MiniBeholders.On ? "which they use; " : "in or not; ") +
-                   $"{BgdaExecutable.FeatPoolBytes - used - mini:N0} bytes are free for more.";
+                   $"{BgdaExecutable.FeatPoolBytes - used - mini:N0} bytes are free for more. Sword & Phase Spiders go into a third " +
+                   $"pool of such code, {BgdaExecutable.Pool3Stretches} stretches and {BgdaExecutable.Pool3Bytes:N0} bytes, which " +
+                   $"nothing else uses: they take {BgdaExecutable.SpidersBytes:N0} bytes of it when in, leaving " +
+                   $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0):N0} free.";
         }
     }
 
@@ -1314,6 +1420,7 @@ public sealed class EnhancementsModel : ObservableObject
             foreach (var card in EnemyAiCards) card.Refresh();
         }
         MiniBeholders?.Refresh();
+        Spiders?.Refresh();
         OnPropertyChanged(nameof(AllOn));
         OnPropertyChanged(nameof(AllText));
         OnPropertyChanged(nameof(StateText));
