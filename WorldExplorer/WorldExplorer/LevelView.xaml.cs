@@ -63,6 +63,9 @@ public partial class LevelView
 
         _objectRotateGizmo = new ObjectRotateGizmo(viewport);
         _elementRotateGizmo = new ElementRotateGizmo(viewport);
+        // after a turn, so Apply Changes (or Enter) doesn't write the old I6 or cos/sin back
+        _objectRotateGizmo.ObjectRotated += () => propertiesArea.RefreshObjectFields();
+        _elementRotateGizmo.ElementRotated += () => propertiesArea.RefreshElementFields();
 
         viewport.AddHandler(
             UIElement.MouseLeftButtonUpEvent,

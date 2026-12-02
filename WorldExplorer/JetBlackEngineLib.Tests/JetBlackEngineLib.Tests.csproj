@@ -26,6 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- the rotate gizmo's arithmetic (WorldExplorer), which uses no WPF -->
+    <Compile Include="..\WorldExplorer\YawDragMath.cs" Link="YawDragMath.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="TestData\bdga_anim1.anm">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>

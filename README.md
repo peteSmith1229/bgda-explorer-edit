@@ -13,7 +13,10 @@ Alliance II files are read with the Dark Alliance formats for now.
   editor, a `.vif` offers Model, Texture and Details, an archive shows an Overview. Switch with the buttons
   above the content or Ctrl+1…6; the app remembers which view you prefer for each kind of item.
 - **Edit levels**: Ctrl+click an object or element, then drag the gizmo or type values in the properties panel
-  (Enter applies). Copy, paste, duplicate, delete, undo and redo are in the Edit menu.
+  (Enter applies). Copy, paste, duplicate, delete, undo and redo are in the Edit menu. To turn something, drag the
+  gold ring round with the left or right mouse button: it follows the cursor round its centre from any view, zoomed
+  in or out. An object faces one of 16 directions, 22.5° apart: the properties panel's Facing box picks one (or its
+  two buttons turn it a step either way), and the object turns straight away.
 - **Add archives to a GOB**: right-click the GOB and choose Add Archive (.lmp)…, or use File › Import › Add
   Archive (.LMP) to GOB…, then pick one or more `.lmp` files, e.g. `TMAN2.LMP` into `TAVERN.GOB`. A Dark
   Alliance level loads every archive in its GOB when it starts, so their models, textures and animations can
