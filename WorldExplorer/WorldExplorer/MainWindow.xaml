@@ -315,6 +315,7 @@
                     <Grid>
                         <TreeView x:Name="treeView" ItemsSource="{Binding RootNodes}" Padding="0,0,0,10"
                                   SelectedItemChanged="TreeView_OnSelectedItemChanged"
+                                  TreeViewItem.Selected="TreeView_ItemSelected"
                                   PreviewMouseRightButtonDown="TreeView_PreviewMouseRightButtonDown"
                                   ToolTipService.InitialShowDelay="900">
                             <TreeView.ItemContainerStyle>

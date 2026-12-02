@@ -12,6 +12,9 @@ Alliance II files are read with the Dark Alliance formats for now.
 - **View** the selection: only the views that apply to it are offered, e.g. a `.world` opens in the Level
   editor, a `.vif` offers Model, Texture and Details, an archive shows an Overview. Switch with the buttons
   above the content or Ctrl+1…6; the app remembers which view you prefer for each kind of item.
+- **Overview**: a GOB's or archive's Overview has its Contents beside the facts at the top: the files as a tree,
+  grouped by kind (Animation, Texture, Model…) with how many and their size. Open a group to see its files (on a
+  GOB, each with the archive it is in) and click one to open it, just as clicking it in the explorer does.
 - **Edit levels**: Ctrl+click an object or element, then drag the gizmo or type values in the properties panel
   (Enter applies). Copy, paste, duplicate, delete, undo and redo are in the Edit menu. To turn something, drag the
   gold ring round with the left or right mouse button: it follows the cursor round its centre from any view, zoomed

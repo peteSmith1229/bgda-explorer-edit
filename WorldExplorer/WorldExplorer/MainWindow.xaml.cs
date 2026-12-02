@@ -1339,6 +1339,48 @@ public partial class MainWindow : Window
         }, DispatcherPriority.Background);
     }
 
+    /// <summary>
+    /// Selects <paramref name="entryName"/> of <paramref name="lmp"/> in the explorer, expanding the nodes above it,
+    /// which opens it just as clicking it there does (the Overview's Contents tree uses this).
+    /// </summary>
+    public void RevealEntry(LmpFile lmp, string entryName)
+    {
+        LmpTreeViewModel? archive = null;
+        foreach (var root in ViewModel.RootNodes)
+        {
+            if (root is LmpTreeViewModel rootArchive && ReferenceEquals(rootArchive.LmpFileProperty, lmp))
+            {
+                archive = rootArchive;
+            }
+            else if (root is GobTreeViewModel gobNode)
+            {
+                gobNode.ForceLoadChildren();
+                archive = gobNode.Children.OfType<LmpTreeViewModel>()
+                    .FirstOrDefault(n => ReferenceEquals(n.LmpFileProperty, lmp));
+            }
+
+            if (archive != null) break;
+        }
+
+        if (archive == null) return;
+        archive.ForceLoadChildren();
+        var node = archive.Children.FirstOrDefault(c => c.Label == entryName);
+        if (node == null) return;
+
+        for (var parent = node.Parent; parent != null; parent = parent.Parent) parent.IsExpanded = true;
+        RevealAndSelect(node);
+    }
+
+    /// <summary>A row selected in the explorer (by a click or from elsewhere, such as the Overview) scrolls into view.</summary>
+    private void TreeView_ItemSelected(object sender, RoutedEventArgs e)
+    {
+        // just the row (PART_Header), not the item: an open archive would scroll to show its whole contents
+        if (e.OriginalSource is TreeViewItem item)
+        {
+            (item.Template?.FindName("PART_Header", item) as FrameworkElement ?? item).BringIntoView();
+        }
+    }
+
     /// <summary>The GOB's level: the .world in the archive named after the GOB, or the first one found.</summary>
     private WorldFileTreeViewModel? FindLevelNode()
     {
