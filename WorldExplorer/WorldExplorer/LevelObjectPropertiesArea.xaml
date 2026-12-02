@@ -100,10 +100,10 @@
                 <ComboBox x:Name="editor_Obj_FacingBox" SelectionChanged="FacingBox_SelectionChanged"
                           ToolTip="Which way the object faces: one of 16 directions, 22.5° apart (the top 4 bits of I6). Picking one turns the object straight away." />
                 <Button Grid.Column="1" Style="{StaticResource Button.Subtle}" Margin="6,0,0,0" Focusable="True"
-                        controls:ControlAssist.Icon="{StaticResource Icon.Undo}" Click="TurnDown_Click"
+                        controls:ControlAssist.Icon="{StaticResource Icon.ArrowLeft}" Click="TurnDown_Click"
                         ToolTip="Facing − 22.5°" />
                 <Button Grid.Column="2" Style="{StaticResource Button.Subtle}" Margin="2,0,0,0" Focusable="True"
-                        controls:ControlAssist.Icon="{StaticResource Icon.Redo}" Click="TurnUp_Click"
+                        controls:ControlAssist.Icon="{StaticResource Icon.ArrowRight}" Click="TurnUp_Click"
                         ToolTip="Facing + 22.5°" />
             </Grid>
 
