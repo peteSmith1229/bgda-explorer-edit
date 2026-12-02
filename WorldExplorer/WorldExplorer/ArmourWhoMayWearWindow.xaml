@@ -1,0 +1,33 @@
+<Window x:Class="WorldExplorer.ArmourWhoMayWearWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource Window.Dialog}" WindowStartupLocation="CenterOwner"
+        Title="Who May Wear It" Width="560" SizeToContent="Height" ResizeMode="NoResize">
+    <StackPanel Margin="22,18,22,18">
+        <TextBlock x:Name="headerText" Style="{StaticResource Text.Subtitle}" TextWrapping="Wrap" />
+        <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,4,0,12" TextWrapping="Wrap"
+                   Text="The heroes who may equip the items that wear this look. Each hero wears their own character's look of it: the Archer the human one, the Sorceress the elf one, the Fighter the dwarf one, Drizzt class 3. A hero left unticked is refused the item with the game's “Cannot Equip” box, and it shows red in their inventory and in the shops. All four ticked is anyone, as every item of the game is." />
+
+        <StackPanel x:Name="rowsPanel" />
+        <TextBlock x:Name="noItemsText" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Visibility="Collapsed" />
+
+        <TextBlock x:Name="looksText" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,2,0,0"
+                   Visibility="Collapsed" />
+        <TextBlock x:Name="notesText" Foreground="{DynamicResource Brush.Warning}" TextWrapping="Wrap" Margin="0,10,0,0"
+                   Visibility="Collapsed" />
+
+        <TextBlock Text="Kept in the executable, not in ARMOR.YAK" Style="{StaticResource Text.Caption}" Margin="0,16,0,2" />
+        <TextBlock x:Name="filesText" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+            <Button Content="Other Executable…" Style="{StaticResource Button.Subtle}" Click="OtherExecutable_Click"
+                    ToolTip="Keep the items to some heroes in another executable (such as a three-player build). WorldExplorer remembers it, as Executable Tuning does." />
+            <Button Content="Other GTEXT.LMP…" Style="{StaticResource Button.Subtle}" Margin="8,0,0,0" Click="OtherNames_Click"
+                    ToolTip="The game text the refusal's texts go into: the one in your game's DATA folder." />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button x:Name="saveButton" Content="Save" MinWidth="90" IsDefault="True" Style="{StaticResource Button.Accent}" Click="SaveButton_Click" />
+            <Button Content="Cancel" MinWidth="90" Margin="8,0,0,0" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

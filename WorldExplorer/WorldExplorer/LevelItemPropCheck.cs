@@ -181,7 +181,7 @@ public static class LevelItemPropCheck
         }
     }
 
-    private static GameText? LoadNames(IEnumerable<string?> folders)
+    internal static GameText? LoadNames(IEnumerable<string?> folders)
     {
         var path = ItemEditorModel.FindGameFile("GTEXT.LMP", folders);
         if (path == null) return null;
