@@ -60,6 +60,14 @@ Alliance II files are read with the Dark Alliance formats for now.
     that loops, e.g. `barpatron.vif`, `bp_costume3.tex` and `bp_drinking1.anm` from `tman2.lmp`. This is a
     `UserParamProp` object. It can't talk, walk or fight; that needs a class (e.g. `TownMale1`, whose model
     is in `tman1.lmp`).
+    Many models have **parts** the game draws only when asked: the bar patron's tankard, four hats and four sets
+    of hair and beard, monsters' weapons, chests' states. Without them the game draws only the model's default
+    parts (a bar patron: the body and a bald head). When the model has parts, PARTS lists them: tick the ones to
+    add and they go into the object's `animMask=` property, which the game adds up from their values (the
+    tankard is 1 and the wide-brimmed hat 16384, so both are `animMask=16385`). A later hat takes an earlier one
+    off, and so does a later hair set; PARTS says when that happens. The level view draws a model prop with the
+    parts its `animMask=` gives, as the game does, and the note under its properties (in the properties panel)
+    says which parts it has and lists the values to add up.
 
   Set the position, the facing (one of 16 directions) and any `name=value` properties, e.g.
   `callName=Patron1`. Undo works as for other edits, and Ctrl+S saves the object into the level's `objects.ob`.

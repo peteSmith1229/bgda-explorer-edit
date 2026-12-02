@@ -40,7 +40,7 @@ public class ObjectDefinitions
     // re-decoded it — again on every undo, redo and paste. A null value
     // records a model that couldn't be found. Cleared when a new file opens.
     private readonly Dictionary<string, Model3D?> _externalModelCache = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<(LmpFile Lmp, string File, string Texture), Model3D?> _archiveModelCache = new();
+    private readonly Dictionary<(LmpFile Lmp, string File, string Texture, uint? AnimMask), Model3D?> _archiveModelCache = new();
     private World? _cacheWorld;
 
     public ObjectDefinitions(ObjectManager manager)
@@ -224,7 +224,8 @@ public class ObjectDefinitions
         };
     }
 
-    private Visual3D LoadModelFromExternalLmp(string lmpName, string file, string textureFile)
+    /// <param name="animMask">A model prop's animMask (only the meshes the game draws with it), or null for every mesh.</param>
+    private Visual3D LoadModelFromExternalLmp(string lmpName, string file, string textureFile, uint? animMask = null)
     {
         var world = _manager.LevelViewModel.MainViewModel.World;
         if (world == null)
@@ -232,11 +233,11 @@ public class ObjectDefinitions
         EnsureCacheMatchesWorld(world);
 
         var lmpPath = FindDataFile(world, lmpName);
-        var cacheKey = lmpPath + "|" + file + "|" + textureFile;
+        var cacheKey = lmpPath + "|" + file + "|" + textureFile + "|" + animMask;
 
         if (!_externalModelCache.TryGetValue(cacheKey, out var model))
         {
-            model = DecodeExternalModel(world, lmpPath, lmpName, file, textureFile);
+            model = DecodeExternalModel(world, lmpPath, lmpName, file, textureFile, animMask);
             _externalModelCache[cacheKey] = model;
         }
 
@@ -264,7 +265,7 @@ public class ObjectDefinitions
     }
 
     private static Model3D? DecodeExternalModel(World world, string lmpPath, string lmpName, string file,
-        string textureFile)
+        string textureFile, uint? animMask)
     {
         if (File.Exists(lmpPath))
         {
@@ -287,11 +288,10 @@ public class ObjectDefinitions
             tex?.Freeze();
 
             StringLogger logger = new();
-            var vifModel = VifDecoder.Decode(
-                logger,
-                externalLmp.FileData.AsSpan().Slice(entry.StartOffset, entry.Length),
-                tex?.PixelWidth ?? 0,
-                tex?.PixelHeight ?? 0);
+            var vif = externalLmp.FileData.AsSpan().Slice(entry.StartOffset, entry.Length);
+            var vifModel = GameMeshes(vif, file, VifDecoder.Decode(logger, vif, tex?.PixelWidth ?? 0, tex?.PixelHeight ?? 0),
+                animMask);
+            if (vifModel == null) return null;
 
             var model = Conversions.CreateModel3D(vifModel, tex);
             if (model.CanFreeze) model.Freeze();
@@ -301,7 +301,8 @@ public class ObjectDefinitions
         return null;
     }
 
-    private Visual3D LoadModelFromOtherLmp(string lmpName, string file, string textureFile)
+    /// <param name="animMask">A model prop's animMask (only the meshes the game draws with it), or null for every mesh.</param>
+    private Visual3D LoadModelFromOtherLmp(string lmpName, string file, string textureFile, uint? animMask = null)
     {
         var archive = FindLevelArchive(lmpName);
         if (archive == null)
@@ -311,10 +312,10 @@ public class ObjectDefinitions
 
         var world = _manager.LevelViewModel.MainViewModel.World;
         if (world != null) EnsureCacheMatchesWorld(world);
-        var key = (archive, file, textureFile);
+        var key = (archive, file, textureFile, animMask);
         if (!_archiveModelCache.TryGetValue(key, out var model))
         {
-            model = DecodeModelFromArchive(archive, file, textureFile);
+            model = DecodeModelFromArchive(archive, file, textureFile, animMask);
             _archiveModelCache[key] = model;
         }
 
@@ -342,7 +343,7 @@ public class ObjectDefinitions
         return actual == null ? null : archive.GetEntryBytes(actual);
     }
 
-    private static Model3D? DecodeModelFromArchive(LmpFile archive, string file, string textureFile)
+    private static Model3D? DecodeModelFromArchive(LmpFile archive, string file, string textureFile, uint? animMask)
     {
         var vif = FindEntryBytes(archive, file);
         var texBytes = FindEntryBytes(archive, textureFile);
@@ -355,10 +356,28 @@ public class ObjectDefinitions
         tex?.Freeze();
 
         StringLogger logger = new();
-        var vifModel = VifDecoder.Decode(logger, vif, tex?.PixelWidth ?? 0, tex?.PixelHeight ?? 0);
+        var vifModel = GameMeshes(vif, file, VifDecoder.Decode(logger, vif, tex?.PixelWidth ?? 0, tex?.PixelHeight ?? 0),
+            animMask);
+        if (vifModel == null) return null;
         var model = Conversions.CreateModel3D(vifModel, tex);
         if (model.CanFreeze) model.Freeze();
         return model;
+    }
+
+    /// <summary>
+    /// The meshes of a model prop the game draws with <paramref name="animMask"/> (VifMeshOptions: the model's default meshes and
+    /// the options its bits pick), or every mesh when <paramref name="animMask"/> is null (a class picks its own) or the model
+    /// isn't one whose meshes can be told apart. Null when the game would draw none of it (shown as a missing model).
+    /// </summary>
+    private static List<JetBlackEngineLib.Data.Models.Mesh>? GameMeshes(ReadOnlySpan<byte> vif, string file,
+        List<JetBlackEngineLib.Data.Models.Mesh> meshes, uint? animMask)
+    {
+        if (animMask is not { } mask || XboxMeshDecoder.LooksLikeXboxMesh(vif)) return meshes;
+        var options = VifMeshOptions.Read(vif, file);
+        if (options == null || options.MeshCount != meshes.Count) return meshes;
+        var drawn = options.MeshesFor(mask);
+        var kept = meshes.Where((_, i) => (drawn >> i & 1) != 0).ToList();
+        return kept.Count > 0 ? kept : null;
     }
 
     /// <summary>The beholder's archive and his fighting model (beholder.lmp also holds xantamtalk, his talking face).</summary>
@@ -601,13 +620,17 @@ public class ObjectDefinitions
         return obj;
     }
 
-    /// <summary>Dark Alliance's UserParamProp: the model and texture its lump= archive holds.</summary>
+    /// <summary>
+    /// Dark Alliance's UserParamProp: the model and texture its lump= archive holds, with the meshes the game draws for its
+    /// animMask= (VifMeshOptions: without one, only the model's default meshes, so a bar patron has no hat or tankard).
+    /// </summary>
     private VisualObjectData ParseUserParamPropObject(VisualObjectData obj)
     {
         var data = obj.ObjectData;
         var lump = data?.GetProperty("lump")?.Trim();
         var model = data?.GetProperty("model")?.Trim();
         var texture = data?.GetProperty("texture")?.Trim();
+        var animMask = LevelObjects.AnimMaskValue(data?.Properties ?? new List<string>()) ?? 0;
 
         obj.Model = new ModelVisual3D();
         if (string.IsNullOrEmpty(lump) || string.IsNullOrEmpty(model) || string.IsNullOrEmpty(texture))
@@ -616,12 +639,12 @@ public class ObjectDefinitions
         }
         else if (FindLevelArchive(lump) != null)
         {
-            obj.Model.Children.Add(LoadModelFromOtherLmp(lump, model, texture));
+            obj.Model.Children.Add(LoadModelFromOtherLmp(lump, model, texture, animMask));
         }
         else
         {
             // Not in the GOB: the game loads it from the disc, as this looks for it in the data folder.
-            obj.Model.Children.Add(LoadModelFromExternalLmp(lump, model, texture));
+            obj.Model.Children.Add(LoadModelFromExternalLmp(lump, model, texture, animMask));
         }
 
         return obj;
