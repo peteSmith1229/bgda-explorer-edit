@@ -3,6 +3,21 @@ using System.Globalization;
 
 namespace JetBlackEngineLib.Data.World;
 
+/// <summary>What a spider is with the spiders patch (BgdaExecutable.Spiders.cs): its two bits (+0x294 in the game).</summary>
+[Flags]
+public enum SpiderKind
+{
+    Ordinary = 0,
+
+    /// <summary>sword= above 0: hasted, tougher, dark red.</summary>
+    Sword = 1,
+
+    /// <summary>phase= above 0: it blinks behind the hero it chases, violet.</summary>
+    Phase = 2,
+
+    SwordAndPhase = Sword | Phase
+}
+
 /// <summary>
 /// New objects for a Baldur's Gate: Dark Alliance level (objects.ob). An object
 /// is a class name (what the game's object factory creates, see
@@ -201,6 +216,70 @@ public static class LevelObjects
                         problems.Add($"\"{property}\" isn't 1 to 9, so this cat's coat is random.");
                     }
 
+                    found = true;
+                    continue;
+                }
+
+                var equals = property.IndexOf('=');
+                var name = equals < 0 ? property : property[..equals];
+                if (name.Trim().Equals(key, StringComparison.OrdinalIgnoreCase))
+                    problems.Add($"The game doesn't read \"{property}\": it wants {key}= exactly (lower case, no spaces).");
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>
+    /// The spiders' classes: SmallSpider and Spider (the giant one). With Sword &amp; Phase Spiders in the executable
+    /// (BgdaExecutable.Spiders.cs), sword=1 makes one a Sword Spider and phase=1 a Phase Spider.
+    /// </summary>
+    public const string SmallSpiderClass = "SmallSpider", SpiderClass = "Spider";
+
+    /// <summary>The properties the spiders patch reads (the game compares the five letters, then wants '='); above 0 is on.</summary>
+    public const string SpiderSwordKey = "sword", SpiderPhaseKey = "phase";
+
+    /// <summary>What Add Object puts in a new Sword Spider's and Phase Spider's properties.</summary>
+    public const string SwordSpiderPreset = "sword=1", PhaseSpiderPreset = "phase=1";
+
+    /// <summary>True for the spiders' two classes.</summary>
+    public static bool IsSpiderClass(string className) => className is SmallSpiderClass or SpiderClass;
+
+    /// <summary>The value of a spider's first sword= as the patch reads it (FUN_0012CB48: C's atoi); null when it has none.</summary>
+    public static int? SpiderSwordValue(IEnumerable<string> properties) => FirstIntValue(properties, SpiderSwordKey);
+
+    /// <summary>The value of a spider's first phase= as the patch reads it; null when it has none.</summary>
+    public static int? SpiderPhaseValue(IEnumerable<string> properties) => FirstIntValue(properties, SpiderPhaseKey);
+
+    /// <summary>What a spider with <paramref name="properties"/> is with the spiders patch: sword= and phase= above 0.</summary>
+    public static SpiderKind SpiderKindOf(IEnumerable<string> properties)
+    {
+        var list = properties as IReadOnlyCollection<string> ?? properties.ToList();
+        return (SpiderSwordValue(list) > 0 ? SpiderKind.Sword : SpiderKind.Ordinary) |
+               (SpiderPhaseValue(list) > 0 ? SpiderKind.Phase : SpiderKind.Ordinary);
+    }
+
+    /// <summary>
+    /// What in a spider's <paramref name="properties"/> looks meant for sword= or phase= but isn't read as meant: a second one
+    /// (only the first counts), "Sword=", "phase =", " phase=" (the game wants the names exactly), or a value with no number in
+    /// front.
+    /// </summary>
+    public static IReadOnlyList<string> SpiderUnread(IEnumerable<string> properties)
+    {
+        var problems = new List<string>();
+        var list = properties as IReadOnlyCollection<string> ?? properties.ToList();
+        foreach (var key in new[] { SpiderSwordKey, SpiderPhaseKey })
+        {
+            var found = false;
+            foreach (var property in list)
+            {
+                if (IsKeyProperty(property, key))
+                {
+                    var value = property[(key.Length + 1)..];
+                    if (found) problems.Add($"Only the first {key}= counts: the game doesn't read \"{property}\".");
+                    else if (!StartsWithNumber(value))
+                        problems.Add($"\"{property}\" has no number, so the game reads 0: it isn't a " +
+                                     (key == SpiderSwordKey ? "Sword" : "Phase") + " Spider.");
                     found = true;
                     continue;
                 }
