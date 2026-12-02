@@ -1,12 +1,16 @@
 /*  Read-only diagnostic. Dumps the .world internal tables so we can see how
     rendering and collision are organised. Does NOT modify anything.
 
-    Layout follows the BGDA / Dark Alliance reference (bgtools WorldDecode):
-      0x00 numElements          0x18 perCellTopo  -> cols*rows offsets, each to a
-      0x10 cols  0x14 rows           -1-terminated short list
-      0x1C count1c              0x20 offset20     -> count1c records x 0x1c bytes
-      0x24 elementBase (render element array)      (each 0x08 -> terrain patch)
-      0x30 cols38 0x34 rows38   0x38 offset38     -> a second grid (role unknown)
+    Dark Alliance layout, as the game's own code reads it (BgdaWorldCollision,
+    BgdaWorldTree; Knowledge_Base/world-collision.md):
+      0x00 numElements          0x04 kd-tree of element indices (what is drawn)
+      0x10 cols  0x14 rows      0x18 cell table -> cols*rows offsets, each to a
+                                     -1-terminated list of COLLISION RECORD indices
+      0x1C record count         0x20 collision records x 0x1c bytes
+                                     (bounds, +0x0C -> height patch, flags, x y z, cos sin)
+      0x24 elementBase (render element array)
+      0x30 cols 0x34 rows       0x38 monsters' path grid: one u16 a cell, 24 units
+    The other games' lumps are dumped with the older guesses below.
 
     v2 of this file: all bounds checks are overflow-safe (offset <= len - size),
     list walks stop the instant the pointer leaves the file, and every section is
@@ -16,6 +20,7 @@
 */
 
 using System;
+using System.Linq;
 using System.Text;
 
 namespace JetBlackEngineLib.Data.World;
@@ -124,6 +129,13 @@ public static class WorldStructureAnalyzer
         }
         catch (Exception ex) { sb.AppendLine($"[element dump failed: {ex.Message}]\n"); }
 
+        if (engineVersion == EngineVersion.DarkAlliance)
+        {
+            DumpDarkAlliance(sb, w);
+            sb.AppendLine("=== end ===");
+            return sb.ToString();
+        }
+
         // -- per-cell topo lists (0x18) -----------------------------------------
         DumpShortGrid(sb, w, "per-cell topo lists (0x18)", perCellTopo, cols, rows, numElements, count1c);
 
@@ -156,6 +168,69 @@ public static class WorldStructureAnalyzer
 
         sb.AppendLine("=== end ===");
         return sb.ToString();
+    }
+
+    /// <summary>A Dark Alliance lump's collision records, cell lists, kd-tree and path grid.</summary>
+    private static void DumpDarkAlliance(StringBuilder sb, byte[] w)
+    {
+        try
+        {
+            var collision = BgdaWorldCollision.Read(w);
+            if (collision == null)
+            {
+                sb.AppendLine("-- collision: the lump isn't shaped like a Dark Alliance world --\n");
+                return;
+            }
+
+            var owners = BgdaWorldCollision.PairRecordsWithElements(w);
+            sb.AppendLine($"-- collision records (0x20): {collision.Records.Count} records, "
+                          + $"{collision.Patches.Count} height patches (cells of 4 units) --");
+            sb.AppendLine($"   {owners.Count(o => o >= 0)} belong to an element (a piece that carries its own collision)");
+            foreach (var r in collision.Records.Take(50))
+            {
+                var p = collision.Patches[r.PatchOffset];
+                var owner = owners[r.Index] >= 0 ? $"element {owners[r.Index]}" : "no element";
+                sb.AppendLine($"  [{r.Index}] bounds=({r.MinX},{r.MinY},{r.MaxX},{r.MaxY}) at=({r.X},{r.Y},{r.Z}) "
+                              + $"cos/sin={r.Cos},{r.Sin} flags={r.Flags} patch@0x{r.PatchOffset:X} "
+                              + $"{p.Width}x{p.Height} heights {p.Min}..{p.Max}  {owner}");
+            }
+
+            if (collision.Records.Count > 50) sb.AppendLine($"  ... ({collision.Records.Count - 50} more records)");
+            sb.AppendLine();
+
+            sb.AppendLine($"-- collision cell lists (0x18): {collision.Cols}x{collision.Rows} cells of 160 units from "
+                          + $"({collision.CellX0 * 160},{collision.CellY0 * 160}) --");
+            var refs = collision.CellLists.Sum(l => l.Count);
+            var bad = collision.CellLists.Sum(l => l.Count(i => i < 0 || i >= collision.Records.Count));
+            sb.AppendLine($"  >> {refs} entries; {bad} name a record that doesn't exist"
+                          + (bad > 0 ? " (saving the level in this version rewrites the lists)" : ""));
+            sb.AppendLine();
+
+            var tree = BgdaWorldTree.Describe(w);
+            sb.AppendLine($"-- kd-tree (0x04): {tree.Nodes} nodes, {tree.Leaves} leaves, depth {tree.Depth}, "
+                          + $"largest leaf {tree.LargestLeaf}, {tree.Elements.Count} of {BitConverter.ToInt32(w, 0)} elements --");
+            foreach (var problem in tree.Problems.Take(20)) sb.AppendLine("  !! " + problem);
+            if (tree.Problems.Count > 20) sb.AppendLine($"  ... ({tree.Problems.Count - 20} more)");
+            sb.AppendLine();
+
+            int navCols = BitConverter.ToInt32(w, 0x30), navRows = BitConverter.ToInt32(w, 0x34);
+            int nav = BitConverter.ToInt32(w, 0x38);
+            if (navCols > 0 && navRows > 0 && (long)navCols * navRows < 4_000_000 && nav > 0 &&
+                nav <= w.Length - navCols * navRows * 2)
+            {
+                var open = 0;
+                for (var c = 0; c < navCols * navRows; c++)
+                    if (w[nav + c * 2] != 0) open++;
+                sb.AppendLine($"-- path grid (0x38): {navCols}x{navRows} cells of 24 units from "
+                              + $"({BitConverter.ToInt32(w, 0x28) * 24},{BitConverter.ToInt32(w, 0x2C) * 24}); "
+                              + $"{open} cells with a way out --");
+                sb.AppendLine();
+            }
+
+            sb.AppendLine($"-- world parts (0x54): {BitConverter.ToInt32(w, 0x50)} --");
+            sb.AppendLine();
+        }
+        catch (Exception ex) { sb.AppendLine($"[Dark Alliance dump failed: {ex.Message}]\n"); }
     }
 
     /// <summary>Dumps a cols*rows table of offsets, each pointing at a -1-terminated
