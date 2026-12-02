@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:controls="clr-namespace:WorldExplorer.Controls"
     d:DesignWidth="300"
     d:DesignHeight="600"
     mc:Ignorable="d">
@@ -86,9 +87,25 @@
             <TextBlock Text="OBJECT" Style="{StaticResource SectionLabel}" />
             <TextBlock Text="Name" Style="{StaticResource FieldLabel}" />
             <TextBox x:Name="editor_Obj_NameBox" />
-            <TextBlock Text="I6 (hex — the top 4 bits are the rotation in 22.5° steps)" Style="{StaticResource FieldLabel}"
+            <TextBlock Text="I6 (hex — the top 4 bits are the facing below)" Style="{StaticResource FieldLabel}"
                        Margin="0,10,0,4" TextWrapping="Wrap" />
-            <TextBox x:Name="editor_Obj_I6Box" />
+            <TextBox x:Name="editor_Obj_I6Box" TextChanged="I6Box_TextChanged" />
+            <TextBlock Text="Facing" Style="{StaticResource FieldLabel}" Margin="0,10,0,4" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="editor_Obj_FacingBox" SelectionChanged="FacingBox_SelectionChanged"
+                          ToolTip="Which way the object faces: one of 16 directions, 22.5° apart (the top 4 bits of I6). Picking one turns the object straight away." />
+                <Button Grid.Column="1" Style="{StaticResource Button.Subtle}" Margin="6,0,0,0" Focusable="True"
+                        controls:ControlAssist.Icon="{StaticResource Icon.Undo}" Click="TurnDown_Click"
+                        ToolTip="Facing − 22.5°" />
+                <Button Grid.Column="2" Style="{StaticResource Button.Subtle}" Margin="2,0,0,0" Focusable="True"
+                        controls:ControlAssist.Icon="{StaticResource Icon.Redo}" Click="TurnUp_Click"
+                        ToolTip="Facing + 22.5°" />
+            </Grid>
 
             <TextBlock Text="POSITION (RAW — 4 UNITS PER WORLD UNIT)" Style="{StaticResource SectionLabel}"
                        TextWrapping="Wrap" />

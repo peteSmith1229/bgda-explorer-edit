@@ -81,6 +81,7 @@ internal sealed class ObjectRotateGizmo
             diameter: size * 2.0, innerDiameter: size * 1.8, length: size * 0.08, position: startPos);
 
         TargetTransformDpd.AddValueChanged(_manip, OnTransformChanged);
+        _manip.DragCompleted += EndDrag;   // whichever button dragged it
         _viewport.Children.Add(_manip);
         _dragStarted = false;
     }
@@ -90,6 +91,7 @@ internal sealed class ObjectRotateGizmo
         if (_manip != null)
         {
             TargetTransformDpd.RemoveValueChanged(_manip, OnTransformChanged);
+            _manip.DragCompleted -= EndDrag;
             _viewport.Children.Remove(_manip);
             _manip = null;
         }
