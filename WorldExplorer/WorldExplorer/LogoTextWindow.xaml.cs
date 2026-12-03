@@ -128,9 +128,10 @@ public partial class LogoTextWindow : Window
         };
         panel.Children.Add(text);
 
+        CheckBox? crescent = null;
         if (line == LogoLine.DarkAlliance)
         {
-            var crescent = new CheckBox
+            crescent = new CheckBox
             {
                 Content = "Keep the crescent moon as the D", IsChecked = look.CrescentAsD, Margin = new Thickness(0, 4, 0, 0),
                 ToolTip = "When the text starts with D, the crescent stays as its first letter. Untick to take the crescent off and draw the whole text."
@@ -140,14 +141,16 @@ public partial class LogoTextWindow : Window
             panel.Children.Add(crescent);
         }
 
+        ComboBox? styleBox = null;
         if (line == LogoLine.Subtitle)
         {
             var row = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
             row.Children.Add(RowLabel("Look of"));
-            var from = new ComboBox { ItemsSource = new[] { "\"Dark Alliance\"", "\"Baldur's Gate\"" } };
-            from.SelectedIndex = look.StyleFrom == LogoLine.BaldursGate ? 1 : 0;
-            from.SelectionChanged += (_, _) => Set(() => look.StyleFrom = from.SelectedIndex == 1 ? LogoLine.BaldursGate : LogoLine.DarkAlliance);
-            row.Children.Add(from);
+            styleBox = new ComboBox { ItemsSource = new[] { "\"Dark Alliance\"", "\"Baldur's Gate\"" } };
+            styleBox.SelectedIndex = look.StyleFrom == LogoLine.BaldursGate ? 1 : 0;
+            var box = styleBox;
+            box.SelectionChanged += (_, _) => Set(() => look.StyleFrom = box.SelectedIndex == 1 ? LogoLine.BaldursGate : LogoLine.DarkAlliance);
+            row.Children.Add(styleBox);
             panel.Children.Add(row);
         }
 
@@ -187,6 +190,8 @@ public partial class LogoTextWindow : Window
         _refreshers[line] = () =>
         {
             change?.SetCurrentValue(ToggleButton.IsCheckedProperty, look.Change);
+            crescent?.SetCurrentValue(ToggleButton.IsCheckedProperty, look.CrescentAsD);
+            if (styleBox != null) styleBox.SelectedIndex = look.StyleFrom == LogoLine.BaldursGate ? 1 : 0;
             text.Text = look.Text;
             font.SelectedItem = look.Font;
             size.Value = look.CapHeight;

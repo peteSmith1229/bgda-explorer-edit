@@ -46,7 +46,7 @@ public partial class TextureView : UserControl
     /// <summary>Offers Edit Title Text on the textures that show the title (langmenu.tex, title.tex).</summary>
     private void UpdateTitleTextButton()
     {
-        var show = ViewModel?.SelectedTreeNode is TreeView.LmpEntryTreeViewModel entry &&
+        var show = ViewModel?.SelectedTreeNode is WorldExplorer.TreeView.LmpEntryTreeViewModel entry &&
                    FileTreeViewContextManager.IsLogoTexture(entry);
         TitleTextButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
