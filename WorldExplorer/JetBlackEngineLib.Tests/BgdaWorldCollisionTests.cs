@@ -21,7 +21,10 @@ public class BgdaWorldCollisionTests
     private string _dir = "";
 
     [OneTimeSetUp]
-    public void FindTestFiles()
+    public void FindTestFiles() => _dir = TestFiles();
+
+    /// <summary>The Test_files folder above the test directory (the fixture is skipped without it).</summary>
+    internal static string TestFiles()
     {
         var dir = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
         while (dir != null && !Directory.Exists(Path.Combine(dir.FullName, "Test_files")))
@@ -34,15 +37,17 @@ public class BgdaWorldCollisionTests
             Assert.Ignore("Test_files was not found above the test directory.");
         }
 
-        _dir = Path.Combine(dir!.FullName, "Test_files");
+        return Path.Combine(dir!.FullName, "Test_files");
     }
 
     private static readonly string[] Levels = { "TEST.GOB", "TAVERN.GOB", "SMLCAVE4.GOB", "CELLAR1.GOB" };
 
+    private byte[] World(string gobName) => World(_dir, gobName);
+
     /// <summary>The level's <c>.world</c> lump.</summary>
-    private byte[] World(string gobName)
+    internal static byte[] World(string testFiles, string gobName)
     {
-        var path = Path.Combine(_dir, gobName);
+        var path = Path.Combine(testFiles, gobName);
         if (!File.Exists(path))
         {
             Assert.Ignore($"Test_files/{gobName} was not found.");
@@ -64,7 +69,7 @@ public class BgdaWorldCollisionTests
     }
 
     /// <summary>The elements as WorldFileV1Decoder reads them (it needs WPF, so the same few lines are here).</summary>
-    private static List<WorldElement> Elements(byte[] world)
+    internal static List<WorldElement> Elements(byte[] world)
     {
         int count = BitConverter.ToInt32(world, 0), array = BitConverter.ToInt32(world, 0x24);
         var list = new List<WorldElement>(count);
@@ -86,6 +91,14 @@ public class BgdaWorldCollisionTests
                 UsesRotFlags = (flags & 0x01) != 0,
                 RawFlags = flags & 0xFFFF,
                 IsDeleted = BitConverter.ToInt32(world, o + 8) == 0,
+                DataInfo = new WorldElementDataInfo
+                {
+                    VifDataOffset = BitConverter.ToInt32(world, o),
+                    VifDataLength = BitConverter.ToInt32(world, o + 8),
+                    TextureNumber = BitConverter.ToInt32(world, o + 0x24),
+                    TextureMod = BitConverter.ToInt16(world, o + 0x28) % 100,
+                    TextureDiv = BitConverter.ToInt16(world, o + 0x28) / 100,
+                },
             };
             if (element.UsesRotFlags)
             {
@@ -103,7 +116,7 @@ public class BgdaWorldCollisionTests
         return list;
     }
 
-    private static byte[] Save(byte[] original, List<WorldElement> elements, bool setChanged,
+    internal static byte[] Save(byte[] original, List<WorldElement> elements, bool setChanged,
         out BgdaWorldLayout.Report report)
     {
         var saved = WorldElementPatcher.Commit(original, elements, EngineVersion.DarkAlliance, setChanged,

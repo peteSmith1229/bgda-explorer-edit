@@ -119,6 +119,7 @@ public static class WorldElementPatcher
             {
                 case Layout.V1:
                     PatchV1Style(result, baseOff, V1PosOff, V1FlagsOff, V1SinOff, element);
+                    PatchTexture(result, baseOff, element, engineVersion);
                     break;
                 case Layout.V1Bos:
                     PatchV1Style(result, baseOff, BosPosOff, BosFlagsOff, BosSinOff, element);
@@ -268,6 +269,7 @@ public static class WorldElementPatcher
             {
                 case Layout.V1:
                     PatchV1Style(newArray, dstOff, V1PosOff, V1FlagsOff, V1SinOff, element);
+                    PatchTexture(newArray, dstOff, element, engineVersion);
                     break;
                 case Layout.V1Bos:
                     PatchV1Style(newArray, dstOff, BosPosOff, BosFlagsOff, BosSinOff, element);
@@ -299,6 +301,18 @@ public static class WorldElementPatcher
     // ─────────────────────────────────────────────────────────────────────────
 
     private enum Layout { V1, V1Bos, V2 }
+
+    /// <summary>
+    /// Dark Alliance: writes which texture the element shows, the i32 at record +0x24 (the offset of its
+    /// descriptor in its texture cell's chunk). It only differs from the file's when the element has borrowed
+    /// another's texture (<see cref="BgdaWorldTextures"/>); the cell (+0x28) is never changed, so the game has
+    /// the chunk loaded exactly when it did before.
+    /// </summary>
+    private static void PatchTexture(byte[] buf, int baseOff, WorldElement element, EngineVersion engineVersion)
+    {
+        if (engineVersion != EngineVersion.DarkAlliance || element.DataInfo == null) return;
+        WriteInt32(buf, baseOff + 0x24, element.DataInfo.TextureNumber);
+    }
 
     /// <summary>
     /// BGDA / BoS style: Pos is 3 × i16 (world units × 16), the low 16 bits

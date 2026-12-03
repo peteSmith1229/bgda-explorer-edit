@@ -16,6 +16,7 @@
 
 using JetBlackEngineLib.Data.World;
 using System.Collections.Generic;
+using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 
 namespace WorldExplorer.WorldDefs;
@@ -40,6 +41,16 @@ public readonly struct ElementTransform
     public double CosAlpha { get; init; }
     public bool UsesRotFlags { get; init; }
     public int XyzRotFlags { get; init; }
+
+    /// <summary>
+    /// Which texture the element shows, and (while it shows another copy's, see
+    /// <see cref="BgdaWorldTextures"/>) the one it was decoded with: undo puts a
+    /// borrowed texture back.
+    /// </summary>
+    public WorldElementDataInfo? DataInfo { get; init; }
+    public WriteableBitmap? Texture { get; init; }
+    public WorldElementDataInfo? OwnDataInfo { get; init; }
+    public WriteableBitmap? OwnTexture { get; init; }
 }
 
 /// <summary>
