@@ -69,6 +69,15 @@ public sealed class ItemEdits
     /// <summary>New files of models, by model number.</summary>
     public Dictionary<int, (string Vif, string Tex)> Models { get; } = new();
 
+    /// <summary>
+    /// Models to add after the last one, in order (the model table is moved first when it hasn't been). Written before the
+    /// items, so an item can use one.
+    /// </summary>
+    public List<(string Vif, string Tex)> AddedModels { get; } = new();
+
+    /// <summary>How many added models to take out from the end first (each must be used by no item once the items are written).</summary>
+    public int RemoveAddedModels { get; set; }
+
     /// <summary>New item text of shop entries, by entry number.</summary>
     public Dictionary<int, string> ShopTexts { get; } = new();
 
@@ -113,7 +122,8 @@ public sealed class ItemEdits
     /// </summary>
     public bool? WhoMayUse { get; set; }
 
-    public bool IsEmpty => Items.Count == 0 && AddedItems == null && Models.Count == 0 && ShopTexts.Count == 0 &&
+    public bool IsEmpty => Items.Count == 0 && AddedItems == null && Models.Count == 0 && AddedModels.Count == 0 && RemoveAddedModels == 0 &&
+                           ShopTexts.Count == 0 &&
                            MaterialMultipliers == null && StanceWeights == null && Glow == null && GlowStyles == null &&
                            !RemoveGlowStyles && Loot.Count == 0 && Corrosive == null && !RemoveCorrosive && ItemPropFix == null &&
                            WisdomCharisma == null && WhoMayUse == null;
@@ -144,9 +154,7 @@ public partial class BgdaExecutable
 
     private const uint HudPanelStockHigh = 0x002B, HudPanelMovedHigh = 0x000E;
 
-    public const int ModelTableVa = 0x002A79C8;
     public const int ModelRecordSize = 0x10;
-    public const int ModelCount = 108;
     /// <summary>The entries of the game's own ARMOR.YAK.</summary>
     public const int ArmorYakEntryCount = 59;
 
@@ -199,7 +207,7 @@ public partial class BgdaExecutable
     private int CountItems()
     {
         var table = FileOffset(ItemTableVa);
-        var max = (AddedItemsEndVa - ItemTableVa) / ItemRecordSize;
+        var max = (AddedItemsEnd - ItemTableVa) / ItemRecordSize;
         var n = 0;
         while (n < max && table + (n + 1) * ItemRecordSize <= _data.Length && ReadU32(table + n * ItemRecordSize) != 0) n++;
         return n;
@@ -220,13 +228,13 @@ public partial class BgdaExecutable
         if (records > StockItemCount)
         {
             var added = records - StockItemCount;
-            if (ItemTableVa + (records + 1) * ItemRecordSize > AddedItemsEndVa)
+            if (ItemTableVa + (records + 1) * ItemRecordSize > AddedItemsEnd)
                 return "The added items don't end where WorldExplorer ends them.";
             var namesVa = ItemTableVa + (records + 1) * ItemRecordSize;
             for (var i = StockItemCount; i < records; i++)
             {
                 var nameVa = ReadU32(table + i * ItemRecordSize);
-                if (nameVa < namesVa || nameVa >= AddedItemsEndVa || StringAt(nameVa) is not { Length: > 0 and <= MaxAddedItemName } name ||
+                if (nameVa < namesVa || nameVa >= AddedItemsEnd || StringAt(nameVa) is not { Length: > 0 and <= MaxAddedItemName } name ||
                     !IsItemName(name))
                     return $"Added item {i} has no name where WorldExplorer puts them.";
             }
@@ -239,8 +247,12 @@ public partial class BgdaExecutable
         if (_data.Skip(table + records * ItemRecordSize).Take(ItemRecordSize).Any(b => b != 0))
             return "The item table doesn't end where this build ends it.";
 
+        var tableState = GetModelTableState();
+        if (tableState == ModelTableState.Unknown) return "The instructions that point at the model table aren't the game's or WorldExplorer's.";
         var models = FileOffset(ModelTableVa);
-        for (var m = 0; m < ModelCount; m++)
+        var modelCount = ModelCount;
+        if (modelCount < StockModelCount) return $"The model table has {modelCount} models, fewer than the game's {StockModelCount}.";
+        for (var m = 0; m < modelCount; m++)
         {
             var vif = StringAt(ReadU32(models + m * ModelRecordSize));
             var tex = StringAt(ReadU32(models + m * ModelRecordSize + 4));
@@ -249,7 +261,7 @@ public partial class BgdaExecutable
                 return $"Model {m} isn't a .vif and .tex pair.";
         }
 
-        if (ReadU32(models + ModelCount * ModelRecordSize) != 0)
+        if (tableState == ModelTableState.Stock && (modelCount != StockModelCount || ReadU32(models + StockModelCount * ModelRecordSize) != 0))
             return "The model table doesn't end where this build ends it.";
 
         // the parser FUN_00174B48: lui s6, 0x002B / addiu s4, s6, -32616 (0x002A8098)
@@ -295,6 +307,8 @@ public partial class BgdaExecutable
             throw new ArgumentException("Glow styles can't be removed and written at once.");
         if (edits.RemoveCorrosive && edits.Corrosive != null)
             throw new ArgumentException("The Corrosive patch can't be removed and written at once.");
+        if (edits.AddedModels.Count > 0 && edits.RemoveAddedModels > 0)
+            throw new ArgumentException("Models can't be added and taken out at once.");
         var before = (byte[])_data.Clone();
         try
         {
@@ -302,9 +316,11 @@ public partial class BgdaExecutable
             if (edits.Corrosive is { } corrosive) SetCorrosive(corrosive);
             if (edits.WisdomCharisma == true) SetWisdomCharisma(true);
             if (edits.WhoMayUse == true) SetWhoMayUse(true);
+            foreach (var (vif, tex) in edits.AddedModels) AddItemModel(vif, tex);
             if (edits.AddedItems != null) SetAddedItems(edits.AddedItems);
             foreach (var item in edits.Items) SetItem(item);
             foreach (var (index, (vif, tex)) in edits.Models) SetItemModel(index, vif, tex);
+            for (var k = 0; k < edits.RemoveAddedModels; k++) RemoveLastAddedModel();
             if (edits.ShopTexts.Count > 0) SetShopTexts(edits.ShopTexts);
             if (edits.MaterialMultipliers != null) SetMaterialMultipliers(edits.MaterialMultipliers);
             if (edits.StanceWeights != null) SetStanceWeights(edits.StanceWeights);
@@ -409,7 +425,7 @@ public partial class BgdaExecutable
 
         var current = GetItems();
         var old = current[item.Index];
-        var problem = CheckItem(item, old, current);
+        var problem = CheckItem(item, old, current, ModelCount);
         if (problem != null) throw new ArgumentException($"{old.Name}: {problem}");
 
         var r = FileOffset(ItemTableVa) + item.Index * ItemRecordSize;
@@ -444,7 +460,7 @@ public partial class BgdaExecutable
     }
 
     /// <summary>Why <paramref name="item"/> can't replace <paramref name="old"/>, or null when it can.</summary>
-    public static string? CheckItem(GameItem item, GameItem old, IReadOnlyList<GameItem> all)
+    public static string? CheckItem(GameItem item, GameItem old, IReadOnlyList<GameItem> all, int modelCount = StockModelCount)
     {
         if (!float.IsFinite(item.Weight) || item.Weight < 0f || item.Weight > MaxItemWeight)
             return $"Weight must be 0 to {MaxItemWeight:0}.";
@@ -512,14 +528,14 @@ public partial class BgdaExecutable
                 return $"Worn armour uses ARMOR.YAK entries 0 to {ArmorYakMaxEntries - 2} (the next one is the enchanted look). " +
                        $"Entries from {ArmorYakEntryCount} on must be added to ARMOR.YAK first.";
         }
-        else if (item.Model < 0 || item.Model + looks - 1 >= ModelCount)
+        else if (item.Model < 0 || item.Model + looks - 1 >= modelCount)
         {
-            return $"The model and its {looks} look(s) must be models 0 to {ModelCount - 1}.";
+            return $"The model and its {looks} look(s) must be models 0 to {modelCount - 1}.";
         }
 
         var pickupLooks = item.PickupModel == item.Model && !item.WornFromArmorYak ? looks : 1;
-        if (item.PickupModel < 0 || item.PickupModel + pickupLooks - 1 >= ModelCount)
-            return $"The pickup model must be model 0 to {ModelCount - 1}.";
+        if (item.PickupModel < 0 || item.PickupModel + pickupLooks - 1 >= modelCount)
+            return $"The pickup model must be model 0 to {modelCount - 1}.";
         return null;
     }
 
@@ -528,9 +544,6 @@ public partial class BgdaExecutable
         name.All(c => c is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_');
 
     // ═══════════════════════════════ added items ═══════════════════════════════
-
-    /// <summary>The bytes after the game's records that added items can use (5,944).</summary>
-    public const int AddedItemsRoom = AddedItemsEndVa - AddedItemsVa;
 
     /// <summary>
     /// Why items can't be added after the game's 81, or null when they can: the room after the table must have
@@ -552,6 +565,7 @@ public partial class BgdaExecutable
     {
         stock = false;
         if (_data.Length < FileOffset(AddedItemsEndVa)) return "the file is too short";
+        var roomEnd = AddedItemsEnd;
         foreach (var va in HudPanelLuiVas)
         {
             var w = ReadU32(FileOffset(va));
@@ -566,7 +580,7 @@ public partial class BgdaExecutable
         }
 
         if (RoomReferences() is { Count: > 0 } refs) return $"something at 0x{refs[0]:X8} refers to it";
-        for (var va = AddedItemsUsedEnd(); va < AddedItemsEndVa; va++)
+        for (var va = AddedItemsUsedEnd(); va < roomEnd; va++)
         {
             if (_data[FileOffset(va)] != 0) return $"it isn't empty at 0x{va:X8}";
         }
@@ -613,7 +627,7 @@ public partial class BgdaExecutable
         {
             var item = all[i];
             var blank = new GameItem { Index = i, Name = item.Name, IsAdded = true, NameCapacity = MaxAddedItemName };
-            if (CheckItem(item, blank, all) is { } problem) throw new ArgumentException($"Added item {i} ({item.Name}): {problem}");
+            if (CheckItem(item, blank, all, ModelCount) is { } problem) throw new ArgumentException($"Added item {i} ({item.Name}): {problem}");
         }
 
         var size = AddedItemsSize(items.Select(i => i.Name));
@@ -665,17 +679,18 @@ public partial class BgdaExecutable
     {
         var count = CountItems();
         var end = ItemTableVa + (count + 1) * ItemRecordSize;
-        var stop = FileOffset(AddedItemsEndVa);
+        var roomEnd = AddedItemsEnd;
+        var stop = FileOffset(roomEnd);
         for (var i = StockItemCount; i < count; i++)
         {
             var nameVa = (int)ReadU32(FileOffset(ItemTableVa) + i * ItemRecordSize);
-            if (nameVa < end || nameVa >= AddedItemsEndVa) continue;
+            if (nameVa < end || nameVa >= roomEnd) continue;
             var at = FileOffset(nameVa);
             while (at < stop && _data[at] != 0) at++;
             end = Math.Max(end, Math.Min(at + 1, stop) + VaToFile);
         }
 
-        return Math.Min(end, AddedItemsEndVa);
+        return Math.Min(end, roomEnd);
     }
 
     private List<int>? _roomReferences;
@@ -694,13 +709,14 @@ public partial class BgdaExecutable
         var lastLui = new int[32];
         var luiAt = new int[32];
         Array.Fill(luiAt, int.MinValue / 2);
+        var roomEndVa = AddedItemsEnd;
         var roomStart = FileOffset(AddedItemsVa);
-        var roomEnd = FileOffset(AddedItemsEndVa);
+        var roomEnd = FileOffset(roomEndVa);
         for (var at = 0x1000; at + 4 <= _data.Length; at += 4)
         {
             if (at >= roomStart && at < roomEnd) continue;
             var w = ReadU32(at);
-            if (w is >= AddedItemsVa and < AddedItemsEndVa)
+            if (w >= AddedItemsVa && w < roomEndVa)
             {
                 list.Add(at + VaToFile);
                 continue;
@@ -720,7 +736,7 @@ public partial class BgdaExecutable
                 or 0x31 or 0x37 or 0x39 or 0x3F)) continue;
             if (at - luiAt[rs] > LuiWindow * 4) continue;
             var target = lastLui[rs] + (short)(w & 0xFFFF);
-            if (target is >= AddedItemsVa and < AddedItemsEndVa) list.Add(at + VaToFile);
+            if (target >= AddedItemsVa && target < roomEndVa) list.Add(at + VaToFile);
         }
 
         return _roomReferences = list;
@@ -731,10 +747,12 @@ public partial class BgdaExecutable
     public List<GameItemModel> GetItemModels()
     {
         RequireItems();
-        var list = new List<GameItemModel>(ModelCount);
-        for (var m = 0; m < ModelCount; m++)
+        var count = ModelCount;
+        var table = FileOffset(ModelTableVa);
+        var list = new List<GameItemModel>(count);
+        for (var m = 0; m < count; m++)
         {
-            var r = FileOffset(ModelTableVa) + m * ModelRecordSize;
+            var r = table + m * ModelRecordSize;
             var vifVa = (int)ReadU32(r);
             var texVa = (int)ReadU32(r + 4);
             list.Add(new GameItemModel
@@ -807,7 +825,8 @@ public partial class BgdaExecutable
         if (StringAt((uint)va) == name) return new NamePlan(true, 0, false, false);
 
         var models = FileOffset(ModelTableVa);
-        for (var k = 0; k < ModelCount * 2; k++)
+        var modelCount = ModelCount;
+        for (var k = 0; k < modelCount * 2; k++)
         {
             var other = (int)ReadU32(models + (k / 2) * ModelRecordSize + (k % 2) * 4);
             if (StringAt((uint)other) == name) return new NamePlan(false, other, false, false);
@@ -1008,7 +1027,7 @@ public partial class BgdaExecutable
             for (var o = 0; o + 4 <= _data.Length; o += 4)
             {
                 var w = BitConverter.ToInt32(_data, o);
-                if (w is < 0x00300000 or >= 0x00330000) continue;
+                if (w is (< 0x00300000 or >= 0x00330000) and (< ModelNamePoolVa or >= ModelNamePoolEndVa)) continue;
                 _dataReferences[w] = _dataReferences.TryGetValue(w, out var n) ? n + 1 : 1;
             }
         }

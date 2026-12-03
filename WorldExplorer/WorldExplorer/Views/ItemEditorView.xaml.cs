@@ -153,6 +153,19 @@ public partial class ItemEditorView : UserControl
         model.RemoveItem(row);
     }
 
+    // ── the Models tab ──
+
+    private void AddModel_Click(object sender, RoutedEventArgs e)
+    {
+        if (Model?.AddModel() is not { } row) return;
+        modelGrid.ScrollIntoView(row);
+        modelGrid.CurrentCell = new DataGridCellInfo(row, modelGrid.Columns[1]);
+        modelGrid.Focus();
+        modelGrid.BeginEdit();
+    }
+
+    private void RemoveModel_Click(object sender, RoutedEventArgs e) => Model?.RemoveModel();
+
     // ── the Glow tab ──
 
     private void UseGlowStyles_Click(object sender, RoutedEventArgs e) => Model?.TurnOnGlowStyles();

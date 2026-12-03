@@ -470,6 +470,12 @@ public partial class BgdaExecutable
                 "they are kept where the stock game keeps the HUD's data. Remove them on the Items tab first.");
         }
 
+        if (GetModelTableState() == ModelTableState.Moved)
+        {
+            throw new InvalidOperationException(
+                "Three players cannot be turned off while the model table is moved: it is kept where the stock game keeps the HUD's data.");
+        }
+
         RemoveHudLayoutForThreePlayersOff(); // its hooks would jump into memory a stock file doesn't fill
         if (state == ThreePlayerState.Outdated) UpgradeThreePlayers();
 

@@ -90,6 +90,7 @@ public static class TexEncoder
             if (!sameDims) return EncodePsmt8Synth(templateTex, image);
             EncodePsmt8(tp.FinalW, tp.FinalH, tp.Dbp, tp.Dbw, tp.Sx, tp.Sy, tp.Rrw, tp.Rrh,
                 bgra, out var pal, out var img);
+            KeepTemplateAlpha(templateTex, tp, bgra, pal);
             return Splice(templateTex, tp, pal, img);
         }
 
@@ -100,13 +101,41 @@ public static class TexEncoder
                     "Dimension changes for 16-colour (PSMT4) textures aren't supported — no " +
                     "16-colour sample was available to validate the synthesis. Keep the same " +
                     "dimensions for this texture.");
-            EncodePsmt4(tp.FinalW, tp.FinalH, tp.Dbp, tp.Dbw, tp.Sx, tp.Sy, tp.Rrw, tp.Rrh,
+            EncodePsmt4(tp.FinalW, tp.FinalH, tp.Dbp, tp.Dbw, tp.Sx, tp.Sy, tp.Rrw, tp.Rrh, tp.Dpsm,
                 bgra, out var pal, out var img);
+            KeepTemplateAlpha(templateTex, tp, bgra, pal);
             return Splice(templateTex, tp, pal, img);
         }
 
         throw new NotSupportedException(
             "Only 256-colour (PSMT8), 16-colour (PSMT4) and 32-bit textures can be replaced.");
+    }
+
+    /// <summary>
+    /// For a picture with no transparency (Force Opaque exports every texture that way, and it is on by default), gives each
+    /// new palette colour the alpha the texture's own palette has for that colour. The game's alpha is not always opacity:
+    /// EQUIPMNT.LMP's models add their alpha's share of what is behind them (stock pickups use 1 for solid and up to ~114
+    /// for their shine), so a picture exported and imported again keeps the game's values instead of all becoming solid.
+    /// Colours the texture didn't have get the opaque value.
+    /// </summary>
+    private static void KeepTemplateAlpha(byte[] templateTex, TemplateInfo tp, byte[] bgra, byte[] palBytes)
+    {
+        for (var i = 3; i < bgra.Length; i += 4)
+        {
+            if (bgra[i] != 255) return;
+        }
+
+        var alpha = new Dictionary<int, byte>();
+        for (var o = 0; o + 3 < tp.PaletteLen; o += 4)
+        {
+            var at = tp.PaletteData + o;
+            alpha.TryAdd(templateTex[at] | templateTex[at + 1] << 8 | templateTex[at + 2] << 16, templateTex[at + 3]);
+        }
+
+        for (var o = 0; o + 3 < palBytes.Length; o += 4)
+        {
+            if (alpha.TryGetValue(palBytes[o] | palBytes[o + 1] << 8 | palBytes[o + 2] << 16, out var a)) palBytes[o + 3] = a;
+        }
     }
 
     // ── Splice (same-dimensions in-place swap) ─────────────────────────────────
@@ -154,7 +183,7 @@ public static class TexEncoder
 
     // ── 16-colour (PSMT4) palette + pixel encoding ─────────────────────────────
 
-    private static void EncodePsmt4(int w, int h, int dbp, int dbw, int sx, int sy, int rrw, int rrh,
+    private static void EncodePsmt4(int w, int h, int dbp, int dbw, int sx, int sy, int rrw, int rrh, int dpsm,
         byte[] bgra, out byte[] palBytes, out byte[] imgBytes)
     {
         Quantize(bgra, w, h, 16, out var palette, out var indices);
@@ -175,10 +204,29 @@ public static class TexEncoder
         for (var x = 0; x < w; x++)
             expanded[y * destWBytes + x] = indices[y * w + x];
 
+        if (dpsm == Psmt4)
+        {
+            // Sent as 16-colour pixels (EQUIPMNT.LMP's pickup models' textures): the transfer rectangle's pixels in rows,
+            // two to a byte, the first in the low nibble, as TexDecoder.TransferPSMT4 reads them.
+            imgBytes = new byte[((rrw * rrh + 1) / 2 + 15) & ~15];   // the IMAGE tag sends whole 16-byte words
+            var k = 0;
+            for (var y = 0; y < rrh; y++)
+            for (var x = 0; x < rrw; x++, k++)
+            {
+                var px = y + sy < destHBytes && x + sx < destWBytes ? expanded[(y + sy) * destWBytes + x + sx] & 0x0F : 0;
+                imgBytes[k / 2] |= (byte)(k % 2 == 0 ? px : px << 4);
+            }
+
+            return;
+        }
+
         var gs = new GsMemory();
         gs.WriteTexPSMT4(dbp, destWBytes / 0x40, sx, sy, destWBytes, destHBytes, expanded);
         imgBytes = gs.ReadTexPSMCT32(dbp, dbw, sx, sy, rrw, rrh);
     }
+
+    /// <summary>The BITBLTBUF destination format of a texture sent as 16-colour pixels.</summary>
+    private const int Psmt4 = 0x14;
 
     // ── 256-colour SYNTHESIS (new dimensions) ──────────────────────────────────
 
@@ -326,6 +374,9 @@ public static class TexEncoder
         public int Rrh { get; init; }
         public int Sx { get; init; }
         public int Sy { get; init; }
+
+        /// <summary>The pixel transfer's destination format (BITBLTBUF DPSM): 0 PSMCT32 rectangles, 0x14 16-colour pixels.</summary>
+        public int Dpsm { get; init; }
     }
 
     private static TemplateInfo ParseTemplate(ReadOnlySpan<byte> t)
@@ -346,7 +397,7 @@ public static class TexEncoder
         var palLen = g2.nloop * 16;
         off += g2.Length;
 
-        int dbp = 0, dbw = 0, rrw = 0, rrh = 0, sx = 0, sy = 0;
+        int dbp = 0, dbw = 0, rrw = 0, rrh = 0, sx = 0, sy = 0, dpsm = 0;
         var cur = off;
         while (cur < end - GIFTag.Size)
         {
@@ -359,7 +410,7 @@ public static class TexEncoder
                     FinalW = finalW, FinalH = finalH,
                     PaletteData = palData, PaletteLen = palLen,
                     ImageData = cur + GIFTag.Size, ImageLen = g3.nloop * 16,
-                    Dbp = dbp, Dbw = dbw, Rrw = rrw, Rrh = rrh, Sx = sx, Sy = sy,
+                    Dbp = dbp, Dbw = dbw, Rrw = rrw, Rrh = rrh, Sx = sx, Sy = sy, Dpsm = dpsm,
                 };
             }
 
@@ -372,6 +423,7 @@ public static class TexEncoder
                     case BITBLTBUF:
                         dbp = DataUtil.GetLeShort(t, basePos + 4) & 0x3FFF;
                         dbw = t[basePos + 6] & 0x3F;
+                        dpsm = t[basePos + 7] & 0x3F;
                         break;
                     case TRXREG:
                         rrw = DataUtil.GetLeShort(t, basePos) & 0xFFF;
