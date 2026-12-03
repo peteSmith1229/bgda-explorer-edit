@@ -72,6 +72,17 @@
             <TextBlock Text="Rotation flags (hex)" Style="{StaticResource FieldLabel}" Margin="0,10,0,4" />
             <TextBox x:Name="editor_XYZRotFlagsBox" />
 
+            <!-- A level's light and shade are painted into each element's own texture, so a shadow stays
+                 behind when what cast it is moved or deleted. This shows the element with the texture of
+                 another copy of the same piece from the same texture cell (BgdaWorldTextures). -->
+            <StackPanel x:Name="editor_TexturePanel">
+                <TextBlock Text="TEXTURE" Style="{StaticResource SectionLabel}" />
+                <ComboBox x:Name="editor_TextureBox" SelectionChanged="TextureBox_SelectionChanged"
+                          ToolTip="Shows this piece with the texture of another copy of it nearby. Picking one changes it straight away; Undo puts it back." />
+                <TextBlock x:Name="editor_TextureNote" Style="{StaticResource FieldLabel}" Margin="0,6,0,0"
+                           TextWrapping="Wrap" />
+            </StackPanel>
+
             <!-- Collision is height maps in the .world (BgdaWorldCollision). A piece with its own
                  collision record takes it along on save (BgdaWorldLayout); collision drawn into one
                  map for a whole level, as in the Tavern, doesn't follow its elements yet. -->

@@ -1,5 +1,6 @@
 ﻿using JetBlackEngineLib.Data.World;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Windows;
@@ -101,6 +102,83 @@ public partial class LevelObjectPropertiesArea : UserControl
         }
 
         ApplyChangesClicked(this, new RoutedEventArgs());
+    }
+
+    /// <summary>True while the texture box is being filled (so filling it borrows nothing).</summary>
+    private bool _syncingTexture;
+
+    /// <summary>
+    /// What each entry of the texture box stands for: null for the texture the element shows now, the element
+    /// itself for its own texture back, otherwise the element to borrow from.
+    /// </summary>
+    private List<WorldElement?> _textureChoices = new();
+
+    /// <summary>
+    /// Fills the texture box for <paramref name="element"/>: the texture it shows, its own if it has borrowed
+    /// one, and every other copy of the same piece whose texture it could show (nearest first). The section is
+    /// hidden for an element with no texture to name and in the other games.
+    /// </summary>
+    private void ShowTextureChoices(WorldElement? element)
+    {
+        _syncingTexture = true;
+        try
+        {
+            var level = DataContext as LevelViewModel;
+            var donors = element != null && level != null
+                ? level.TextureDonors(element)
+                : (IReadOnlyList<WorldElement>)Array.Empty<WorldElement>();
+            var borrowed = element != null && BgdaWorldTextures.HasBorrowed(element);
+            var isDarkAlliance = level?.MainViewModel.World?.EngineVersion == JetBlackEngineLib.EngineVersion.DarkAlliance;
+
+            _textureChoices = new List<WorldElement?>();
+            var labels = new List<string>();
+            if (element?.DataInfo != null && isDarkAlliance && !element.IsDeleted)
+            {
+                _textureChoices.Add(null);
+                labels.Add(borrowed ? "Borrowed (as shown)" : "Its own");
+                if (borrowed)
+                {
+                    _textureChoices.Add(element);
+                    labels.Add("Its own again");
+                }
+
+                foreach (var donor in donors)
+                {
+                    _textureChoices.Add(donor);
+                    var away = BgdaWorldTextures.Distance(element, donor).ToString("0", CultureInfo.InvariantCulture);
+                    labels.Add($"From element {donor.ElementIndex} ({away} away)");
+                }
+            }
+
+            editor_TexturePanel.Visibility = labels.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            editor_TextureBox.ItemsSource = labels;
+            editor_TextureBox.SelectedIndex = labels.Count > 0 ? 0 : -1;
+            editor_TextureBox.IsEnabled = labels.Count > 1 && level is { IsEditable: true };
+            editor_TextureNote.Text = donors.Count > 0
+                ? "A shadow painted on this piece stays when what cast it is moved or deleted. Another copy's texture " +
+                  "may not have it; its light is that other spot's."
+                : "No other copy of this piece has its texture in the same texture cell, so there is none to borrow.";
+        }
+        finally
+        {
+            _syncingTexture = false;
+        }
+    }
+
+    /// <summary>Picking a texture shows it on the element straight away (one undoable edit).</summary>
+    private void TextureBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        var index = editor_TextureBox.SelectedIndex;
+        if (_syncingTexture || index <= 0 || index >= _textureChoices.Count || SelectedElement == null) return;
+
+        var element = SelectedElement.WorldElement;
+        if (DataContext is LevelViewModel { IsEditable: true } level)
+        {
+            var choice = _textureChoices[index];
+            level.BorrowElementTexture(element, ReferenceEquals(choice, element) ? null : choice);
+        }
+
+        ShowTextureChoices(element);
     }
 
     private void TurnDown_Click(object sender, RoutedEventArgs e) => Turn(-1);
@@ -365,11 +443,13 @@ public partial class LevelObjectPropertiesArea : UserControl
 
             editor_ElementGrid.Visibility = Visibility.Collapsed;
             editor_ObjectGrid.Visibility = Visibility.Collapsed;
+            ShowTextureChoices(null);
             UpdateEmptyState();
 
             return;
         }
 
+        ShowTextureChoices(ele.WorldElement);
         editor_NameText.Text = ele.Label;
         editor_KindText.Text = "Level element";
         editor_UseRotFlagsBox.IsChecked = ele.WorldElement.UsesRotFlags;

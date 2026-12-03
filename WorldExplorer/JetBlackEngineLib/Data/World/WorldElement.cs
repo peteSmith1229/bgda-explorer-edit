@@ -48,6 +48,15 @@ public class WorldElement
     public WorldElementDataInfo? DataInfo { get; set; }
 
     public int RawFlags { get; set; }
+
+    /// <summary>
+    /// Set while the element shows another element's texture (<see cref="BgdaWorldTextures.Borrow"/>): the
+    /// <see cref="DataInfo"/> it was decoded with, so its own texture can be put back. Null otherwise.
+    /// </summary>
+    public WorldElementDataInfo? OwnDataInfo { get; set; }
+
+    /// <summary>The bitmap that goes with <see cref="OwnDataInfo"/>.</summary>
+    public WriteableBitmap? OwnTexture { get; set; }
     
     /// <summary>
     /// Editor-only: this element has been deleted. It is kept in the array as a dead
@@ -83,6 +92,8 @@ public class WorldElement
             OriginalIndex = -1,          // ← clone is NOT an original
             DataInfo     = DataInfo,
             RawFlags     = RawFlags,
+            OwnDataInfo  = OwnDataInfo,
+            OwnTexture   = OwnTexture,
         };
     }
 }

@@ -545,6 +545,10 @@ public class LevelViewModel : BaseViewModel
                     CosAlpha     = el.CosAlpha,
                     UsesRotFlags = el.UsesRotFlags,
                     XyzRotFlags  = el.XyzRotFlags,
+                    DataInfo     = el.DataInfo,
+                    Texture      = el.Texture,
+                    OwnDataInfo  = el.OwnDataInfo,
+                    OwnTexture   = el.OwnTexture,
                 };
             }
         }
@@ -572,6 +576,10 @@ public class LevelViewModel : BaseViewModel
                 el.CosAlpha     = t.CosAlpha;
                 el.UsesRotFlags = t.UsesRotFlags;
                 el.XyzRotFlags  = t.XyzRotFlags;
+                el.DataInfo     = t.DataInfo;
+                el.Texture      = t.Texture;
+                el.OwnDataInfo  = t.OwnDataInfo;
+                el.OwnTexture   = t.OwnTexture;
             }
         }
 
@@ -746,6 +754,39 @@ public class LevelViewModel : BaseViewModel
         }
 
         return queued;
+    }
+
+    /// <summary>
+    /// The elements whose texture <paramref name="element"/> could show instead of its
+    /// own: other copies of the same piece whose texture is in the same texture cell
+    /// (<see cref="BgdaWorldTextures"/>), nearest first. Empty for the other games.
+    /// </summary>
+    public IReadOnlyList<WorldElement> TextureDonors(WorldElement element)
+    {
+        var engineVersion = MainViewModel.World?.EngineVersion
+                            ?? App.Settings.Get<EngineVersion>("Core.EngineVersion");
+        if (_worldData == null || engineVersion != EngineVersion.DarkAlliance)
+            return Array.Empty<WorldElement>();
+        return BgdaWorldTextures.Donors(_worldData.WorldElements, element);
+    }
+
+    /// <summary>
+    /// Makes <paramref name="element"/> show <paramref name="donor"/>'s texture, or its
+    /// own again when <paramref name="donor"/> is null: one undoable edit, drawn and
+    /// queued for saving straight away. A way to get rid of a shadow painted into a
+    /// floor or wall where something used to stand.
+    /// </summary>
+    public void BorrowElementTexture(WorldElement element, WorldElement? donor)
+    {
+        if (!IsEditable) return;
+        if (donor == null ? !BgdaWorldTextures.HasBorrowed(element)
+                          : !BgdaWorldTextures.CanBorrow(element, donor))
+            return;
+
+        PushUndoSnapshot();
+        if (donor == null) BgdaWorldTextures.GiveBack(element);
+        else BgdaWorldTextures.Borrow(element, donor);
+        FinalizeEdit();
     }
 
     /// <summary>

@@ -27,6 +27,11 @@ Alliance II files are read with the Dark Alliance formats for now.
   game wherever you put it. Where one map holds the whole level's collision (the Tavern) element edits are still
   visual only, and monsters still find their way by the level's original path grid. Right-click a `.world` and choose
   Log World Structure to list its collision records, which elements own them, and its kd-tree.
+- **Stale shadows** (Dark Alliance): a level's light and shade are painted into each element's own texture, so
+  when you move or delete something the shadow it cast stays on the floor and walls behind it. Select that floor
+  or wall piece and pick another copy's texture in the properties panel's TEXTURE box: it is shown straight away,
+  nearest copies first, and Undo puts it back. Only copies of the same piece whose texture the game has loaded at
+  the same time are offered, so some pieces have none; the borrowed texture has the light of the spot it came from.
 - **Add archives to a GOB**: right-click the GOB and choose Add Archive (.lmp)…, or use File › Import › Add
   Archive (.LMP) to GOB…, then pick one or more `.lmp` files, e.g. `TMAN2.LMP` into `TAVERN.GOB`. A Dark
   Alliance level loads every archive in its GOB when it starts, so their models, textures and animations can
