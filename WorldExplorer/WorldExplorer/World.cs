@@ -51,6 +51,19 @@ public class World
     public GobFile? WorldGob;
     public LmpFile? WorldLmp;
     public WorldTexFile? WorldTex;
+
+    /// <summary>
+    /// The level's .TEX file as it must be saved with the pending level edits: set while a texture's
+    /// picture has been changed (the level's table then points into this file, not the one on disk),
+    /// null while the textures are as they were opened.
+    /// </summary>
+    public byte[]? PendingTex;
+
+    /// <summary>
+    /// True once a changed .TEX has been written this session, so that a later save with the changes
+    /// undone writes the opened file's bytes back rather than leaving the changed one beside the GOB.
+    /// </summary>
+    public bool TexRewritten;
     public YakFile? WorldYak;
     public SdbFile? WorldSdb;
     public DdfFile? WorldDdf;

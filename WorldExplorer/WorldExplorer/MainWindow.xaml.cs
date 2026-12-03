@@ -999,7 +999,8 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Writes the GOB with every pending edit, verifies the result decodes, and
-    /// copies the companion .TEX next to it when saving to a new location.
+    /// puts the companion .TEX next to it: written anew when texture pictures
+    /// were changed, copied when saving to a new location.
     /// </summary>
     public bool SaveGob()
     {
@@ -1083,7 +1084,27 @@ public partial class MainWindow : Window
             // ── 4. Write to disk ──────────────────────────────────────────────
             // Pending edits are kept: the in-memory archive still holds the
             // original bytes, so later saves must include these edits too.
+            //
+            // A level whose texture pictures were changed is a pair: the GOB's
+            // level points into the rewritten .TEX. The .TEX is written under a
+            // temporary name first and put in place once the GOB is down, so a
+            // failed save doesn't leave one new file beside one old one.
+            var texBytes = world.WorldTex == null ? null
+                : world.PendingTex ?? (world.TexRewritten ? world.WorldTex.FileData : null);
+            var texPath = texBytes == null ? null : Path.Combine(
+                Path.GetDirectoryName(dialog.FileName) ?? "",
+                Path.GetFileNameWithoutExtension(dialog.FileName) + Path.GetExtension(world.WorldTex!.FileName));
+            if (texPath != null) File.WriteAllBytes(texPath + ".tmp", texBytes!);
+
             File.WriteAllBytes(dialog.FileName, packed);
+            if (texPath != null)
+            {
+                File.Move(texPath + ".tmp", texPath, true);
+                world.TexRewritten = true;
+                report.AppendLine(world.PendingTex != null
+                    ? $"Level textures changed: {Path.GetFileName(texPath)} written ({texBytes!.Length:N0} bytes). It and this GOB only work together."
+                    : $"Level textures as opened: {Path.GetFileName(texPath)} written back ({texBytes!.Length:N0} bytes).");
+            }
             var savedOpenFile = IsOpenFile(dialog.FileName);
             if (savedOpenFile)
             {
@@ -1091,7 +1112,7 @@ public partial class MainWindow : Window
             }
             UpdateTitle();
 
-            if (CopyCompanionTexFile(dialog.FileName))
+            if (texPath == null && CopyCompanionTexFile(dialog.FileName))
             {
                 report.AppendLine("Companion .TEX copied alongside the GOB.");
             }
@@ -1142,8 +1163,8 @@ public partial class MainWindow : Window
                 StringComparison.OrdinalIgnoreCase))
             return false;
 
-        // Don't clobber an existing file; the TEX is never modified by the
-        // editor, so an existing copy is already correct.
+        // Don't clobber an existing file. (A level whose texture pictures were
+        // changed doesn't come here: SaveGob writes its .TEX itself.)
         if (File.Exists(destTex)) return false;
 
         File.Copy(sourceTex, destTex);

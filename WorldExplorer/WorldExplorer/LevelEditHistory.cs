@@ -69,6 +69,13 @@ public sealed class LevelEditMemento
     public IReadOnlyList<ObjectData> Objects { get; }
     public IReadOnlyDictionary<int, ElementTransform> ElementTransforms { get; }
 
+    /// <summary>
+    /// The level's changed texture chunks by texture cell (BgdaWorldTexEdits.Chunks). A set is never
+    /// altered once made, so holding it here is a snapshot.
+    /// </summary>
+    public IReadOnlyDictionary<(int X, int Y), byte[]> TextureChunks { get; init; } =
+        new Dictionary<(int X, int Y), byte[]>();
+
     public LevelEditMemento(IReadOnlyList<ObjectData> objects,
                             IReadOnlyDictionary<int, ElementTransform> elementTransforms)
     {
