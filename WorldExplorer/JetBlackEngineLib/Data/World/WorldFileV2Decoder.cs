@@ -17,8 +17,8 @@ public class WorldFileV2Decoder : WorldFileDecoder
         return IterateElements<WorldV2Element>(data, header, WorldV2Element.Size, RawDataToElement);
     }
 
-    protected override WriteableBitmap? GetElementTexture(WorldElementDataInfo dataInfo, WorldTexFile texFile,
-        WorldData worldData)
+    protected override WriteableBitmap? GetElementTexture(WorldElement element, WorldElementDataInfo dataInfo,
+        WorldTexFile texFile, WorldData worldData)
     {
         return texFile.GetBitmapRTA(dataInfo);
     }

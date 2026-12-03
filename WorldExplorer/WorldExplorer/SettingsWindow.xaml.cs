@@ -36,6 +36,7 @@ public partial class SettingsWindow : Window
         dataPathTextblock.Text = App.Settings.Get("Files.DataPath", "");
         reopenLastFileCheckBox.IsChecked = App.Settings.Get("Files.ReopenLastFile", true);
         forceOpaqueCheckBox.IsChecked = App.ForceOpaqueSetting;
+        worldLightCheckBox.IsChecked = App.WorldLightSetting;
         gizmoSizeSlider.Value = App.Settings.Get("Editor.GizmoScale", 1.0);
 
         foreach (var style in ObjectMarkers.All)
@@ -78,10 +79,12 @@ public partial class SettingsWindow : Window
         App.Settings["Files.DataPath"] = dataPathTextblock.Text.Trim();
         App.Settings["Files.ReopenLastFile"] = reopenLastFileCheckBox.IsChecked == true;
         App.Settings["Textures.ForceOpaque"] = forceOpaqueCheckBox.IsChecked == true;
+        App.Settings["Textures.WorldLight"] = worldLightCheckBox.IsChecked == true;
         App.Settings["Editor.GizmoScale"] = gizmoSizeSlider.Value;
         App.Settings[ObjectMarkers.RenderSetting] = SelectedRenderMode().ToString();
         App.Settings["Details.HexDumpLength"] = hexDumpLength;
         PalEntry.ForceOpaque = forceOpaqueCheckBox.IsChecked == true;
+        JetBlackEngineLib.Data.World.BgdaWorldLight.Show = worldLightCheckBox.IsChecked == true;
 
         if (theme != ThemeManager.Current)
         {
