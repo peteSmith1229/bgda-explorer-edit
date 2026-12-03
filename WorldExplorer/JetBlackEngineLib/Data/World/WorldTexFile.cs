@@ -1,6 +1,5 @@
 using JetBlackEngineLib.Data.Textures;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -16,7 +15,9 @@ public class WorldTexFile
     public string FileName { get; }
 
     private readonly int[] _backJumpTable = {-1, -16, -17, -15, -2};
-    private readonly Dictionary<int, WriteableBitmap> _texMap = new();
+    // A texture is decoded once for each look it's drawn with: the same texels
+    // come out differently for a shaded piece and a see-through one.
+    private readonly Dictionary<(int Offset, WorldTextureLook Look), WriteableBitmap> _texMap = new();
 
     public WorldTexFile(EngineVersion engineVersion, string filepath)
         : this(engineVersion, File.ReadAllBytes(filepath), Path.GetFileName(filepath))
@@ -58,12 +59,14 @@ public class WorldTexFile
         return null;
     }
 
-    public WriteableBitmap? GetBitmapBGDA(WorldElementDataInfo dataInfo, WorldData worldData)
+    public WriteableBitmap? GetBitmapBGDA(WorldElementDataInfo dataInfo, WorldData worldData,
+        WorldTextureLook look = WorldTextureLook.Flat)
     {
         if (worldData.TextureChunkOffsets == null) return null;
         return GetBitmap(
             worldData.TextureChunkOffsets[dataInfo.TextureDiv, dataInfo.TextureMod],
-            dataInfo.TextureNumber
+            dataInfo.TextureNumber,
+            look
         );
     }
 
@@ -99,7 +102,8 @@ public class WorldTexFile
         }
     }
 
-    public WriteableBitmap? GetBitmap(int chunkStartOffset, int textureNumber)
+    public WriteableBitmap? GetBitmap(int chunkStartOffset, int textureNumber,
+        WorldTextureLook look = WorldTextureLook.Flat)
     {
         // textureNumber is the byte offset within the chunk to the descriptor.
         // PS2 BGDA uses stride 0x40 (descriptors at 0x40, 0x80, 0xC0, …);
@@ -107,20 +111,39 @@ public class WorldTexFile
         // Both store the byte offset directly in the element's TextureNum.
         var offset = chunkStartOffset + textureNumber;
         if (offset + 0x40 > FileData.Length) return null;
-        if (_texMap.TryGetValue(offset, out var tex))
+        if (_texMap.TryGetValue((offset, look), out var tex))
         {
             return tex;
         }
 
-        tex = Decode(offset, chunkStartOffset);
+        tex = Decode(offset, chunkStartOffset, look);
         if (tex != null)
-            _texMap.Add(offset, tex);
+            _texMap.Add((offset, look), tex);
 
         return tex;
     }
 
-    public WriteableBitmap? Decode(int offset, int chunkStartOffset)
+    public WriteableBitmap? Decode(int offset, int chunkStartOffset, WorldTextureLook look = WorldTextureLook.Flat)
     {
+        var pixels = DecodePixels(offset, chunkStartOffset, look, out var width, out var height);
+        if (pixels == null) return null;
+
+        WriteableBitmap image = new(width, height, 96, 96, PixelFormats.Bgra32, null);
+        image.WritePixels(new Int32Rect(0, 0, width, height), pixels, width * 4, 0);
+        return image;
+    }
+
+    /// <summary>
+    /// Decodes a texture to 0xAARRGGBB pixels, row by row, in a picture
+    /// <paramref name="width"/> by <paramref name="height"/> (the texture's
+    /// size rounded up to whole 16-pixel blocks). Null when there's no
+    /// texture at <paramref name="offset"/>.
+    /// </summary>
+    public int[]? DecodePixels(int offset, int chunkStartOffset, WorldTextureLook look, out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+
         // Dark Alliance and BoS encode pointers as offsets from the entry in
         // the texture entry table. Return to Arms encodes them as offsets from
         // the current chunk loaded from the disc.
@@ -187,11 +210,20 @@ public class WorldTexFile
 
         var p = compressedDataOffset + 4;
 
-        var width = (pixelWidth + 0x0f) & ~0x0f;
-        var height = (pixelHeight + 0x0f) & ~0x0f;
+        width = (pixelWidth + 0x0f) & ~0x0f;
+        height = (pixelHeight + 0x0f) & ~0x0f;
 
-        WriteableBitmap image = new(width, height, 96, 96, PixelFormats.Bgra32, null);
-        image.Lock();
+        // Each palette entry's colour on screen, worked out once.
+        var colours = new int[palette.Length];
+        for (var i = 0; i < colours.Length; ++i)
+        {
+            var entry = palette[i];
+            colours[i] = look == WorldTextureLook.Flat
+                ? entry.Argb()
+                : BgdaWorldLight.Argb(entry.R, entry.G, entry.B, entry.A, look, PalEntry.ForceOpaque);
+        }
+
+        var image = new int[width * height];
 
         while (FileData[p] != 0xFF)
         {
@@ -204,22 +236,16 @@ public class WorldTexFile
             for (var xBlock = x0; xBlock <= x1; ++xBlock)
             {
                 var blockDataStart = DataUtil.GetLeInt(FileData, p) + deltaOffset;
-                DecodeBlock(xBlock, yBlock, blockDataStart, palOffset + 0x400, image, palette, huffValues);
+                DecodeBlock(xBlock, yBlock, blockDataStart, palOffset + 0x400, image, width, height, colours, huffValues);
                 p += 4;
             }
         }
 
-        // Specify the area of the bitmap that changed.
-        image.AddDirtyRect(new Int32Rect(0, 0, width, height));
-
-        // Release the back buffer and make it available for display.
-        image.Unlock();
-
         return image;
     }
 
-    private void DecodeBlock(int xBlock, int yBlock, int blockDataStart, int table0Start, WriteableBitmap image,
-        PalEntry[] palette, HuffVal[] huffValues)
+    private void DecodeBlock(int xBlock, int yBlock, int blockDataStart, int table0Start, int[] image,
+        int width, int height, int[] colours, HuffVal[] huffValues)
     {
         var tableOffset = table0Start + 0x800;
         var table1Len = DataUtil.GetLeInt(FileData, tableOffset) * 2;
@@ -300,16 +326,11 @@ public class WorldTexFile
             pix8s[curpix8++] = pix8;
 
             prevPixel = pix8 & 0xFF;
-            var pixel = palette[pix8 & 0xFF];
-            var pBackBuffer = image.BackBuffer;
             var xpos = (xBlock * 16) + x;
             var ypos = (yBlock * 16) + y;
-            // Malformed chunk data can index past the padded bitmap bounds.
-            // AccessViolationException from Marshal.WriteInt32 is uncatchable,
-            // so we bounds-check here instead of relying on try/catch.
-            if (xpos < 0 || ypos < 0 || xpos >= image.PixelWidth || ypos >= image.PixelHeight) continue;
-            var p = pBackBuffer + (ypos * image.BackBufferStride) + (xpos * 4);
-            Marshal.WriteInt32(p, pixel.Argb());
+            // Malformed chunk data can point past the picture.
+            if (xpos < 0 || ypos < 0 || xpos >= width || ypos >= height) continue;
+            image[(ypos * width) + xpos] = colours[pix8 & 0xFF];
         }
     }
 

@@ -40,8 +40,8 @@ public abstract class WorldFileDecoder : ISupportsSpecificEngineVersions
         
     protected abstract IEnumerable<WorldElement> ReadElements(ReadOnlySpan<byte> data, WorldFileHeader header);
         
-    protected abstract WriteableBitmap? GetElementTexture(WorldElementDataInfo dataInfo, WorldTexFile texFile,
-        WorldData worldData);
+    protected abstract WriteableBitmap? GetElementTexture(WorldElement element, WorldElementDataInfo dataInfo,
+        WorldTexFile texFile, WorldData worldData);
 
     protected virtual int[,] ReadTextureChunkOffsets(ReadOnlySpan<byte> data, int offset, int x1, int y1, int x2,
         int y2)
@@ -141,7 +141,7 @@ public abstract class WorldFileDecoder : ISupportsSpecificEngineVersions
             // and go independently, so isolate failures and keep going.
             try
             {
-                element.Texture = GetElementTexture(element.DataInfo, texFile, worldData);
+                element.Texture = GetElementTexture(element, element.DataInfo, texFile, worldData);
                 if (element.Texture != null)
                 {
                     element.DataInfo.TextureWidth = element.Texture.PixelWidth;

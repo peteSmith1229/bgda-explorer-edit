@@ -31,7 +31,8 @@ Alliance II files are read with the Dark Alliance formats for now.
   when you move or delete something the shadow it cast stays on the floor and walls behind it. Select that floor
   or wall piece and pick another copy's texture in the properties panel's TEXTURE box: it is shown straight away,
   nearest copies first, and Undo puts it back. Only copies of the same piece whose texture the game has loaded at
-  the same time are offered, so some pieces have none; the borrowed texture has the light of the spot it came from.
+  the same time are offered, so some pieces have none; the borrowed texture has the light of the spot it came from,
+  which the Level view shows, so pick the copy whose light sits best with its neighbours.
 - **Add archives to a GOB**: right-click the GOB and choose Add Archive (.lmp)…, or use File › Import › Add
   Archive (.LMP) to GOB…, then pick one or more `.lmp` files, e.g. `TMAN2.LMP` into `TAVERN.GOB`. A Dark
   Alliance level loads every archive in its GOB when it starts, so their models, textures and animations can
@@ -396,6 +397,14 @@ Alliance II files are read with the Dark Alliance formats for now.
   the file is saved; you are asked before unsaved changes would be lost.
 - Level textures for a GOB come from the `.TEX` file with the same name next to it (e.g. `TAVERN.TEX`). They
   are drawn opaque by default; turn off Force opaque in Settings to see their transparency.
+- **A Dark Alliance level's light and shadow** are drawn in the Level view as the game draws them. They are
+  painted into the level's textures: a texel's colour is the surface and its alpha is how dark it is, so a
+  shadow is as deep there as in the game. Pieces the game draws with a sheen (ice, polished stone) show
+  their colour without the sheen, and the game's moving lights (torches, spells) aren't drawn, so a level
+  can look a little dimmer than it plays. With Force opaque off, see-through pieces and cut-outs (leaves,
+  grass) are see-through here too. Turn off Show a level's painted light and shadow in Settings to see
+  every surface evenly lit instead, which is easier to work in for a dark level. Other games' levels are
+  drawn as before.
 - **How the Level view draws a level's objects** is set by Render models/objects in Settings:
   - **Rendered** (the default) draws each Dark Alliance object with the model the game uses. The class's archive,
     model and texture come from the executable (`BgdaObjectModels.cs`): Lizardmen, townsfolk, Onyx crates and every

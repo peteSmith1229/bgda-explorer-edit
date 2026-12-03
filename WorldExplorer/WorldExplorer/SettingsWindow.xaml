@@ -55,6 +55,10 @@
             <CheckBox x:Name="forceOpaqueCheckBox" Content="Force opaque (ignore alpha)" />
             <TextBlock Style="{StaticResource Hint}"
                        Text="On by default: textures are drawn fully opaque, so stray alpha values don't make them see-through. Turn it off to see the textures' transparency." />
+            <CheckBox x:Name="worldLightCheckBox" Content="Show a level's painted light and shadow (Dark Alliance)"
+                      Margin="0,12,0,0" />
+            <TextBlock Style="{StaticResource Hint}"
+                       Text="On by default: a level is drawn with the light and shadow painted into its textures, as the game draws it, without the game's moving lights (torches, spells). Turn it off to see every surface evenly lit, which is easier to work in for a dark level." />
 
             <!-- ── Render models/objects ── -->
             <TextBlock Text="RENDER MODELS/OBJECTS" Style="{StaticResource Heading}" />

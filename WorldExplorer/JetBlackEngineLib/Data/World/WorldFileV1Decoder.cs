@@ -19,9 +19,12 @@ public class WorldFileV1Decoder : WorldFileDecoder
                 rawEl.Pos, rawEl.Flags, rawEl.SinAlpha));
     }
 
-    protected override WriteableBitmap? GetElementTexture(WorldElementDataInfo dataInfo, WorldTexFile texFile,
-        WorldData worldData)
+    protected override WriteableBitmap? GetElementTexture(WorldElement element, WorldElementDataInfo dataInfo,
+        WorldTexFile texFile, WorldData worldData)
     {
-        return texFile.GetBitmapBGDA(dataInfo, worldData);
+        // A Dark Alliance level's light and shadow are painted into its
+        // textures, and how a texel is read depends on the piece's flags.
+        return texFile.GetBitmapBGDA(dataInfo, worldData,
+            BgdaWorldLight.LookFor(texFile.EngineVersion, element.RawFlags));
     }
 }

@@ -23,6 +23,13 @@ public partial class App
     /// </summary>
     public static bool ForceOpaqueSetting => Settings.Get("Textures.ForceOpaque", true);
 
+    /// <summary>
+    /// "Show a level's painted light and shadow": on unless the user turned it
+    /// off, so a Dark Alliance level is drawn as dark and as bright as the game
+    /// draws it.
+    /// </summary>
+    public static bool WorldLightSetting => Settings.Get("Textures.WorldLight", true);
+
     /// <summary>How many bytes a hex dump in Details shows unless the user changes it.</summary>
     public const int DefaultHexDumpLength = 256;
 
@@ -65,6 +72,7 @@ public partial class App
 
         LoadSettings();
         PalEntry.ForceOpaque = ForceOpaqueSetting;
+        JetBlackEngineLib.Data.World.BgdaWorldLight.Show = WorldLightSetting;
         ThemeManager.Apply(ThemeManager.Parse(Settings.Get("Appearance.Theme", nameof(AppTheme.Dark))));
 
         DispatcherUnhandledException += OnDispatcherUnhandledException;

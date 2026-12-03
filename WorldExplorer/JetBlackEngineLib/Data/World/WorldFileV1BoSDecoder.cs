@@ -23,8 +23,8 @@ public class WorldFileV1BoSDecoder : WorldFileDecoder
                 rawEl.Pos, rawEl.Flags, rawEl.SinAlpha));
     }
 
-    protected override WriteableBitmap? GetElementTexture(WorldElementDataInfo dataInfo, WorldTexFile texFile,
-        WorldData worldData)
+    protected override WriteableBitmap? GetElementTexture(WorldElement element, WorldElementDataInfo dataInfo,
+        WorldTexFile texFile, WorldData worldData)
     {
         // BoS levels (both PS2 and Xbox) use PS2-style DCT chunk archives for
         // the level texture atlas. The descriptor format differs between PS2

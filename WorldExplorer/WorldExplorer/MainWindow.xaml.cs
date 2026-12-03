@@ -782,6 +782,7 @@ public partial class MainWindow : Window
     {
         var previousGame = ViewModel.SelectedGame;
         var previousOpaque = App.ForceOpaqueSetting;
+        var previousWorldLight = App.WorldLightSetting;
         var previousHexDumpLength = App.HexDumpLengthSetting;
         var previousRenderMode = WorldDefs.ObjectMarkers.RenderMode;
 
@@ -794,7 +795,9 @@ public partial class MainWindow : Window
         }
 
         var newGame = GameOption.FromSettings();
-        var opaqueChanged = App.ForceOpaqueSetting != previousOpaque;
+        // Both decide how a texture's pixels come out, so either needs the file decoded again.
+        var opaqueChanged = App.ForceOpaqueSetting != previousOpaque ||
+                            App.WorldLightSetting != previousWorldLight;
         var gameChanged = !ReferenceEquals(newGame, previousGame);
 
         if (gameChanged)
