@@ -72,13 +72,12 @@
             <TextBlock Text="Rotation flags (hex)" Style="{StaticResource FieldLabel}" Margin="0,10,0,4" />
             <TextBox x:Name="editor_XYZRotFlagsBox" />
 
-            <!-- Persistent reminder: element editing is visual-only. Collision was
-                 proven (by elimination across transform, bounds, footprint, mesh
-                 vertices and the 0x38 grid) to be baked per-level and not editable
-                 from the .world, so a moved/duplicated element's collision stays put. -->
+            <!-- Collision is height maps in the .world (BgdaWorldCollision). A piece with its own
+                 collision record takes it along on save (BgdaWorldLayout); collision drawn into one
+                 map for a whole level, as in the Tavern, doesn't follow its elements yet. -->
             <Border Style="{StaticResource Callout}" Margin="0,16,0,0">
                 <TextBlock FontSize="12" TextWrapping="Wrap"
-                           Text="Element edits are visual only: collision stays where it was (for now)." />
+                           Text="A piece with its own collision (most dungeon pieces) takes it along when moved, turned, copied or deleted. Where one map holds a whole level's collision (the Tavern), it stays where it was for now." />
             </Border>
         </StackPanel>
 

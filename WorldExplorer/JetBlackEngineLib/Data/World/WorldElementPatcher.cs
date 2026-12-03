@@ -133,12 +133,56 @@ public static class WorldElementPatcher
     }
     
     /// <summary>
+    /// Writes a level's edited elements into a copy of the <c>.world</c> lump they were decoded from, and (Dark
+    /// Alliance) brings the rest of the lump into line with them: each moved element's bounds, the collision
+    /// record of each piece that has one, the cell lists the game finds collision through and the kd-tree it draws
+    /// from (<see cref="BgdaWorldLayout"/>). This is the one call a level save needs.
+    ///
+    /// <para>It always starts from <paramref name="originalWorldBytes"/>, so saving twice doesn't pile up
+    /// appended data, and a later save can't be thrown by an earlier one.</para>
+    /// </summary>
+    /// <param name="originalWorldBytes">The lump the elements were decoded from.</param>
+    /// <param name="elements">The level's elements, in slot order (<c>ElementIndex</c> = position).</param>
+    /// <param name="engineVersion">Selects the record layout.</param>
+    /// <param name="elementSetChanged">True when an element was added or deleted since the decode.</param>
+    /// <param name="report">What the layout pass changed; null for the other games.</param>
+    public static byte[] Commit(byte[] originalWorldBytes, IReadOnlyList<WorldElement> elements,
+        EngineVersion engineVersion, bool elementSetChanged, out BgdaWorldLayout.Report? report)
+    {
+        report = null;
+        if (engineVersion != EngineVersion.DarkAlliance)
+        {
+            if (elementSetChanged) return Rebuild(originalWorldBytes, elements, engineVersion);
+            var patched = Patch(originalWorldBytes, elements, engineVersion);
+            PatchBounds(patched, elements, engineVersion);
+            return patched;
+        }
+
+        // The in-place patch needs every element in its own slot. If the list is out of step with the array
+        // (it shouldn't be), write the array afresh instead: slot i then holds element i whatever its index.
+        var inPlace = !elementSetChanged && elements.Count == BitConverter.ToInt32(originalWorldBytes, 0);
+        for (var i = 0; inPlace && i < elements.Count; i++) inPlace = elements[i].ElementIndex == i;
+
+        var world = inPlace
+            ? Patch(originalWorldBytes, elements, engineVersion)
+            : Rebuild(originalWorldBytes, elements, engineVersion);
+        world = BgdaWorldLayout.Apply(originalWorldBytes, world, elements, out var layout);
+        report = layout;
+        return world;
+    }
+
+
+    /// <summary>
     /// Rewrites each element's world-space bounding box (min/max) into its record,
     /// in place, using the array at the header's ElementArrayStart. Element slots
     /// are taken from <see cref="WorldElement.ElementIndex"/>, so this matches the
     /// surgical <see cref="Patch"/> path (count unchanged). V1 bounds live at 0x0C
     /// (min) / 0x18 (max); V2 at 0x08 / 0x14; BoS bounds offset is unknown and
     /// skipped.
+    ///
+    /// <para>Used for the games other than Dark Alliance. A Dark Alliance level's bounds are worked out
+    /// from the element's own move by <see cref="BgdaWorldLayout"/>: its
+    /// <see cref="WorldElement.BoundingBox"/> is in world units, four to one of the level view's.</para>
     /// </summary>
     public static void PatchBounds(byte[] world, IReadOnlyList<WorldElement> elements,
         EngineVersion engineVersion)
@@ -168,49 +212,6 @@ public static class WorldElementPatcher
             WriteFloat(world, max + 0, (float)(bb.X + bb.SizeX));
             WriteFloat(world, max + 4, (float)(bb.Y + bb.SizeY));
             WriteFloat(world, max + 8, (float)(bb.Z + bb.SizeZ));
-        }
-    }
-    
-        /// <summary>
-    /// Slides each moved element's 2D footprint in the 0x20 "topo" array (minX,
-    /// minY, maxX, maxY shorts at record start) by the same delta its bounding box
-    /// moved. The delta is (current BoundingBox min) − (bounds min still present in
-    /// <paramref name="world"/>), so this MUST be called before <see cref="PatchBounds"/>
-    /// overwrites the record bounds. Slot = <see cref="WorldElement.ElementIndex"/>
-    /// (matches the surgical patch). BGDA layout only.
-    /// </summary>
-    public static void PatchTopoBounds(byte[] world, IReadOnlyList<WorldElement> elements,
-                                       EngineVersion engineVersion)
-    {
-        if (engineVersion != EngineVersion.DarkAlliance) return;
-
-        const int structSize = 0x38, recBoundsOff = 0x0C, topoRecSize = 0x1C;
-        var arrayStart = BitConverter.ToInt32(world, 36);
-        var offset20   = BitConverter.ToInt32(world, 0x20);
-        var count1c    = BitConverter.ToInt32(world, 0x1C);
-        if (offset20 <= 0) return;
-
-        foreach (var el in elements)
-        {
-            var idx = el.ElementIndex;
-            if (idx < 0 || idx >= count1c) continue;
-
-            var rec = arrayStart + idx * structSize;
-            if (rec + recBoundsOff + 8 > world.Length) continue;
-
-            // Move delta = new bounds min − bounds min currently in the buffer.
-            var origMinX = BitConverter.ToSingle(world, rec + recBoundsOff + 0);
-            var origMinY = BitConverter.ToSingle(world, rec + recBoundsOff + 4);
-            var dX = (int)Math.Round(el.BoundingBox.X - origMinX);
-            var dY = (int)Math.Round(el.BoundingBox.Y - origMinY);
-            if (dX == 0 && dY == 0) continue;
-
-            var t = offset20 + idx * topoRecSize;
-            if (t + 8 > world.Length) continue;
-            WriteInt16(world, t + 0, (short)(BitConverter.ToInt16(world, t + 0) + dX)); // minX
-            WriteInt16(world, t + 2, (short)(BitConverter.ToInt16(world, t + 2) + dY)); // minY
-            WriteInt16(world, t + 4, (short)(BitConverter.ToInt16(world, t + 4) + dX)); // maxX
-            WriteInt16(world, t + 6, (short)(BitConverter.ToInt16(world, t + 6) + dY)); // maxY
         }
     }
     
@@ -294,113 +295,6 @@ public static class WorldElementPatcher
         return result;
     }
     
-        /// <summary>
-    /// Registers duplicated elements in the 0x18 per-cell render lists so the game
-    /// actually draws them. The renderer walks these per-cell index lists (not
-    /// numElements), so a clone present only in the element array stays invisible.
-    ///
-    /// <para>A clone is detected as an element whose <see cref="WorldElement.ElementIndex"/>
-    /// differs from its <see cref="WorldElement.SourceIndex"/>: after the post-Rebuild
-    /// renumber an original has the two equal, while a clone carries its source's
-    /// index. For each clone, its render index is added to every cell list that
-    /// already contains the source's index — the clone sits ~2 units from its source
-    /// so it shares the same cell(s), letting us mirror the source's membership
-    /// instead of computing the world→cell grid mapping.</para>
-    ///
-    /// <para>Each affected cell list is rewritten by appending a fresh copy (old
-    /// entries + new indices + the -1 terminator) at the end of the file and
-    /// repointing that cell's offset-table entry. Offsets are absolute file offsets,
-    /// so nothing else moves and the old list becomes dead space. BGDA only; returns
-    /// the input unchanged when there are no clones.</para>
-    ///
-    /// <para>NOTE: assumes no deletions this commit. A delete renumbers render
-    /// indices, which would desync the entries already baked into the cell lists;
-    /// that path needs a full index remap and is handled separately.</para>
-    /// </summary>
-    public static byte[] PatchCellLists(byte[] world, IReadOnlyList<WorldElement> elements,
-                                        EngineVersion engineVersion)
-    {
-        if (engineVersion != EngineVersion.DarkAlliance) return world;
-
-        var perCellTopo = BitConverter.ToInt32(world, 0x18);
-        var cols = BitConverter.ToInt32(world, 0x10);
-        var rows = BitConverter.ToInt32(world, 0x14);
-        long nCells = (long)cols * rows;
-        if (perCellTopo <= 0 || nCells <= 0 || nCells > 100000) return world;
-        if (perCellTopo + nCells * 4 > world.Length) return world;
-
-        // Gather, per cell, the clone render-indices that need adding.
-        var perCellAdds = new Dictionary<int, List<short>>();
-        foreach (var el in elements)
-        {
-            if (el.ElementIndex == el.SourceIndex) continue;            // original
-            if (el.ElementIndex < 0 || el.ElementIndex > short.MaxValue) continue;
-            var cloneIdx = (short)el.ElementIndex;
-            var srcIdx   = (short)el.SourceIndex;
-
-            for (var c = 0; c < nCells; c++)
-            {
-                var listOff = BitConverter.ToInt32(world, perCellTopo + c * 4);
-                if (listOff <= 0 || listOff > world.Length - 2) continue;
-                if (!CellListContains(world, listOff, srcIdx)) continue;
-
-                if (!perCellAdds.TryGetValue(c, out var adds))
-                    perCellAdds[c] = adds = new List<short>();
-                if (!adds.Contains(cloneIdx)) adds.Add(cloneIdx);
-            }
-        }
-        if (perCellAdds.Count == 0) return world;
-
-        // Append each rewritten list; repoint its offset in-place (header region).
-        var buf = new List<byte>(world);
-        foreach (var kv in perCellAdds)
-        {
-            var c       = kv.Key;
-            var listOff = BitConverter.ToInt32(world, perCellTopo + c * 4);
-            var entries = ReadCellList(world, listOff);
-            foreach (var a in kv.Value)
-                if (!entries.Contains(a)) entries.Add(a);
-
-            var newOff = buf.Count;
-            foreach (var e in entries) { buf.Add((byte)e); buf.Add((byte)(e >> 8)); }
-            buf.Add(0xFF); buf.Add(0xFF);                              // -1 terminator
-
-            var slot = perCellTopo + c * 4;                           // absolute offset
-            buf[slot + 0] = (byte)newOff;
-            buf[slot + 1] = (byte)(newOff >> 8);
-            buf[slot + 2] = (byte)(newOff >> 16);
-            buf[slot + 3] = (byte)(newOff >> 24);
-        }
-        return buf.ToArray();
-    }
-
-    /// <summary>True if <paramref name="value"/> appears in the -1-terminated short
-    /// list at <paramref name="off"/>.</summary>
-    private static bool CellListContains(byte[] w, int off, short value)
-    {
-        for (var p = off; p >= 0 && p <= w.Length - 2; p += 2)
-        {
-            var v = BitConverter.ToInt16(w, p);
-            if (v < 0) return false;                                  // -1 terminator
-            if (v == value) return true;
-        }
-        return false;
-    }
-
-    /// <summary>Reads the -1-terminated short list at <paramref name="off"/> (the
-    /// terminator is not included).</summary>
-    private static List<short> ReadCellList(byte[] w, int off)
-    {
-        var list = new List<short>();
-        for (var p = off; p >= 0 && p <= w.Length - 2; p += 2)
-        {
-            var v = BitConverter.ToInt16(w, p);
-            if (v < 0) break;
-            list.Add(v);
-        }
-        return list;
-    }
-
 
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -495,132 +389,5 @@ public static class WorldElementPatcher
         buf[off + 3] = b[3];
     }
     
-        /// <summary>
-    /// Rebuilds the 0x18 per-cell render lists to match the current element set
-    /// after an add/delete, and clamps the 0x20 footprint count for safety.
-    ///
-    /// <para>Each cell list holds on-disk render indices. A delete renumbers every
-    /// survivor, so this translates each surviving entry old→new via
-    /// <see cref="WorldElement.OriginalIndex"/> → <see cref="WorldElement.ElementIndex"/>,
-    /// drops entries whose element was deleted, and adds each clone
-    /// (<c>OriginalIndex == -1</c>) into whatever cell its source occupied (the clone
-    /// sits ~2 units from its source). Lists are rewritten by appending the new list
-    /// and repointing that cell's absolute offset; unchanged cells are left alone.</para>
-    ///
-    /// <para>count1c (0x1C) is clamped to min(new element count, original count1c) so
-    /// the 0x20 array is never iterated past the new element count after a delete.</para>
-    ///
-    /// BGDA layout only; returns the input unchanged on a non-BGDA or malformed file.
-    /// </summary>
-    public static byte[] RebuildCellLists(byte[] world, IReadOnlyList<WorldElement> elements,
-                                          EngineVersion engineVersion)
-    {
-        if (engineVersion != EngineVersion.DarkAlliance) return world;
-
-        var perCellTopo = BitConverter.ToInt32(world, 0x18);
-        var cols = BitConverter.ToInt32(world, 0x10);
-        var rows = BitConverter.ToInt32(world, 0x14);
-        long nCells = (long)cols * rows;
-        if (perCellTopo <= 0 || nCells <= 0 || nCells > 100000) return world;
-        if (perCellTopo + nCells * 4 > world.Length) return world;
-
-        var buf = new List<byte>(world);
-
-        // (2) old on-disk render index -> new render index (surviving originals);
-        //     and each clone gathered under its source's original index.
-        var remap = new Dictionary<int, int>();
-        var cloneAdds = new Dictionary<int, List<int>>();
-        foreach (var el in elements)
-        {
-            if (el.OriginalIndex >= 0)
-            {
-                remap[el.OriginalIndex] = el.ElementIndex;
-            }
-            else
-            {
-                if (!cloneAdds.TryGetValue(el.SourceIndex, out var lst))
-                    cloneAdds[el.SourceIndex] = lst = new List<int>();
-                lst.Add(el.ElementIndex);
-            }
-        }
-
-        // (3) Remap every cell list; rewrite only those that actually changed.
-        for (var c = 0; c < nCells; c++)
-        {
-            var listOff = BitConverter.ToInt32(world, perCellTopo + c * 4);
-            if (listOff <= 0 || listOff > world.Length - 2) continue;
-
-            var oldList = ReadCellList(world, listOff);
-            var newList = new List<int>();
-            foreach (var v in oldList)
-            {
-                if (remap.TryGetValue(v, out var nv) && !newList.Contains(nv))
-                    newList.Add(nv);                       // survivor: old -> new
-                if (cloneAdds.TryGetValue(v, out var clones))
-                    foreach (var cn in clones)             // clones of v go where v was
-                        if (!newList.Contains(cn)) newList.Add(cn);
-                // (entries not in remap and not a clone source = deleted -> dropped)
-            }
-            
-            newList.Sort();   // ← cell lists must stay ascending; the game relies on it
-
-            if (CellListEquals(world, listOff, newList)) continue;
-
-            var newOff = buf.Count;
-            foreach (var e in newList) { buf.Add((byte)e); buf.Add((byte)(e >> 8)); }
-            buf.Add(0xFF); buf.Add(0xFF);                  // -1 terminator
-
-            var slot = perCellTopo + c * 4;                // absolute offset, in place
-            buf[slot + 0] = (byte)newOff;
-            buf[slot + 1] = (byte)(newOff >> 8);
-            buf[slot + 2] = (byte)(newOff >> 16);
-            buf[slot + 3] = (byte)(newOff >> 24);
-        }
-
-        return buf.ToArray();
-    }
-
-    /// <summary>True if the -1-terminated short list at <paramref name="off"/> is
-    /// exactly <paramref name="list"/> (used to skip cells that didn't change).</summary>
-    private static bool CellListEquals(byte[] w, int off, List<int> list)
-    {
-        var i = 0;
-        for (var p = off; p >= 0 && p <= w.Length - 2; p += 2)
-        {
-            int v = BitConverter.ToInt16(w, p);
-            if (v < 0) return i == list.Count;             // terminator: equal iff all consumed
-            if (i >= list.Count || v != list[i]) return false;
-            i++;
-        }
-        return false;
-    }
-    /// <summary>
-    /// For each clone occupying a reused slot (detected as SourceIndex !=
-    /// OriginalIndex with both valid), copies the source's 0x20 record over the
-    /// slot's record IN PLACE, so the clone culls with its source's footprint
-    /// instead of the deleted element's stale one. No relocation, no count change.
-    /// BGDA layout only.
-    /// </summary>
-    public static void PatchReusedSlotTopo(byte[] world, IReadOnlyList<WorldElement> elements,
-        EngineVersion engineVersion)
-    {
-        if (engineVersion != EngineVersion.DarkAlliance) return;
-
-        const int recSize = 0x1C;
-        var offset20 = BitConverter.ToInt32(world, 0x20);
-        var count1c  = BitConverter.ToInt32(world, 0x1C);
-        if (offset20 <= 0 || count1c <= 0) return;
-        if (offset20 + (long)count1c * recSize > world.Length) return;
-
-        foreach (var el in elements)
-        {
-            if (el.OriginalIndex < 0 || el.SourceIndex < 0) continue;
-            if (el.SourceIndex == el.OriginalIndex) continue;        // ordinary original
-            if (el.OriginalIndex >= count1c || el.SourceIndex >= count1c) continue;
-
-            Array.Copy(world, offset20 + el.SourceIndex   * recSize,
-                world, offset20 + el.OriginalIndex * recSize, recSize);
-        }
-    }
 
 }

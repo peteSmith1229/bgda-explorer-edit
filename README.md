@@ -20,6 +20,13 @@ Alliance II files are read with the Dark Alliance formats for now.
   gold ring round with the left or right mouse button: it follows the cursor round its centre from any view, zoomed
   in or out. An object faces one of 16 directions, 22.5° apart: the properties panel's Facing box picks one (or its
   two buttons turn it a step either way), and the object turns straight away.
+- **Collision** (Dark Alliance): a level's collision is height maps inside its `.world`, not its meshes. In a
+  level built from pieces (most dungeons, e.g. Cellar 1) each piece that can be bumped into has its own collision
+  record, and it now follows the piece: move, turn, duplicate or delete a wall, pillar or crate pile and what the
+  heroes bump into moves, turns, doubles or goes with it when you save. A duplicated element is also drawn by the
+  game wherever you put it. Where one map holds the whole level's collision (the Tavern) element edits are still
+  visual only, and monsters still find their way by the level's original path grid. Right-click a `.world` and choose
+  Log World Structure to list its collision records, which elements own them, and its kd-tree.
 - **Add archives to a GOB**: right-click the GOB and choose Add Archive (.lmp)…, or use File › Import › Add
   Archive (.LMP) to GOB…, then pick one or more `.lmp` files, e.g. `TMAN2.LMP` into `TAVERN.GOB`. A Dark
   Alliance level loads every archive in its GOB when it starts, so their models, textures and animations can
