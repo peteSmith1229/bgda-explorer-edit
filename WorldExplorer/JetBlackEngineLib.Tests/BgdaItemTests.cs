@@ -355,7 +355,7 @@ public class BgdaItemTests
         var (exe, threeBytes) = ThreePlayers("three-room.elf");
         Assert.That(exe.ItemRoomProblem(), Is.Null);
         Assert.That(BgdaExecutable.AddedItemsVa, Is.EqualTo(0x002A8FC8));
-        Assert.That(BgdaExecutable.AddedItemsRoom, Is.EqualTo(5944));
+        Assert.That(exe.AddedItemsRoom, Is.EqualTo(5944));
         var items = exe.GetItems();
         var platehelmet = items.Single(i => i.Name == "platehelmet").Index;
         var ring = items.First(i => i.Name == "ring").Index;

@@ -18,6 +18,10 @@
                         <ComboBoxItem Content="Light" />
                     </ComboBox>
                     <Separator Width="1" Height="20" Margin="10,0" />
+                    <Button x:Name="TitleTextButton" Style="{StaticResource Button.Subtle}" Click="TitleText_Click"
+                            Padding="8,6" Margin="0,0,6,0" Visibility="Collapsed"
+                            controls:ControlAssist.Icon="{StaticResource Icon.Kind.Text}" Content="Edit Title Text…"
+                            ToolTip="Type new words for the Baldur's Gate: Dark Alliance title, in the same lettering" />
                     <Button Style="{StaticResource Button.Subtle}" Click="Export_Click" Padding="8,6"
                             controls:ControlAssist.Icon="{StaticResource Icon.Export}" Content="Export PNG…"
                             ToolTip="Save this texture as a PNG image" />

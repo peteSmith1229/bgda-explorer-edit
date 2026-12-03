@@ -80,6 +80,10 @@ public sealed partial class ItemEditorModel : ObservableObject
         _models = _exe.GetItemModels();
         Models.Clear();
         foreach (var m in _models) Models.Add(new ItemModelRow(this, m));
+        _removedModels = 0;
+        SelectedModel = null;
+        OnPropertyChanged(nameof(ModelsNote));
+        OnPropertyChanged(nameof(CanAddModel));
 
         Materials.Clear();
         var materials = _exe.GetMaterialMultipliers();
@@ -227,7 +231,13 @@ public sealed partial class ItemEditorModel : ObservableObject
     public int AddedCount => Items.Count(r => r.IsAdded);
 
     /// <summary>The bytes of the room after the item table the listed added items leave (negative: they don't fit).</summary>
-    public int RoomLeft => BgdaExecutable.AddedItemsRoom - BgdaExecutable.AddedItemsSize(Items.Where(r => r.IsAdded).Select(r => r.Name.Trim()));
+    public int RoomLeft => ItemRoomBytes - BgdaExecutable.AddedItemsSize(Items.Where(r => r.IsAdded).Select(r => r.Name.Trim()));
+
+    /// <summary>The room added items have: smaller once the model table is moved into its end (or will be, to add a model).</summary>
+    internal int ItemRoomBytes =>
+        _exe.GetModelTableState() == ModelTableState.Stock && AddedModelRows.Any()
+            ? BgdaExecutable.MovedModelTableVa - BgdaExecutable.AddedItemsVa
+            : _exe.AddedItemsRoom;
 
     /// <summary>What an item with a name of up to 15 letters takes: its record and 16 bytes of name.</summary>
     private const int TypicalItemSize = BgdaExecutable.ItemRecordSize + 16;
@@ -252,7 +262,7 @@ public sealed partial class ItemEditorModel : ObservableObject
             };
             var left = RoomLeft;
             if (left < 0)
-                return head + $" They take {-left:N0} bytes more than the {BgdaExecutable.AddedItemsRoom:N0} after the table: remove some or shorten their names.";
+                return head + $" They take {-left:N0} bytes more than the {ItemRoomBytes:N0} after the table: remove some or shorten their names.";
             if (left < TypicalItemSize)
                 return head + $" No room for more: {left:N0} bytes left, and an item takes {BgdaExecutable.ItemRecordSize} and its name.";
             return head + $" Room for about {left / TypicalItemSize} more ({left:N0} bytes left; an item takes {BgdaExecutable.ItemRecordSize} and its name).";
@@ -362,7 +372,8 @@ public sealed partial class ItemEditorModel : ObservableObject
         _currentNames = null;
     }
 
-    internal GameItemModel? ModelAt(int index) => index >= 0 && index < _models.Count ? _models[index] : null;
+    internal GameItemModel? ModelAt(int index) =>
+        index >= 0 && index < Models.Count ? new GameItemModel { Index = index, Vif = Models[index].Vif.Trim(), Tex = Models[index].Tex.Trim() } : null;
 
     /// <summary>The names of the items that show <paramref name="model"/> (held, as one of their looks, or on the ground).</summary>
     internal IEnumerable<string> NamesUsingModel(int model)
@@ -550,14 +561,15 @@ public sealed partial class ItemEditorModel : ObservableObject
         {
             if (added.Count > 0 && AddProblem is { } problem) throw new InvalidOperationException(problem);
             if (RoomLeft < 0)
-                throw new ArgumentException($"The added items take {-RoomLeft:N0} bytes more than the {BgdaExecutable.AddedItemsRoom:N0} " +
+                throw new ArgumentException($"The added items take {-RoomLeft:N0} bytes more than the {ItemRoomBytes:N0} " +
                                             "after the item table: remove some or shorten their names.");
             edits.AddedItems = added;
         }
 
+        BuildModelEdits(edits);
         foreach (var row in Models)
         {
-            if (!row.IsChanged) continue;
+            if (row.IsNew || !row.IsChanged) continue;
             if (row.Problem is { } problem) throw new ArgumentException($"Model {row.Index}: {problem}");
             edits.Models[row.Index] = (row.Vif.Trim(), row.Tex.Trim());
         }
@@ -1120,7 +1132,7 @@ public sealed class ItemRow : ObservableObject
         var keepLooksBits = looks == ItemBits.Looks(Source.Flags) ? Source.Flags & ItemBits.LooksMask : ItemBits.WithLooks(0, looks);
         item.Flags = _otherFlags | (uint)enchantment | keepLooksBits;
 
-        problem = BgdaExecutable.CheckItem(item, Source, _owner.CurrentNames());
+        problem = BgdaExecutable.CheckItem(item, Source, _owner.CurrentNames(), _owner.Models.Count);
         return problem == null ? item : null;
     }
 
@@ -1411,13 +1423,17 @@ public sealed class ItemModelRow : ObservableObject
     private readonly ItemEditorModel _owner;
     private string _vif, _tex;
 
-    internal ItemModelRow(ItemEditorModel owner, GameItemModel source)
+    internal ItemModelRow(ItemEditorModel owner, GameItemModel source, bool isNew = false)
     {
         _owner = owner;
         Source = source;
+        IsNew = isNew;
         _vif = source.Vif;
         _tex = source.Tex;
     }
+
+    /// <summary>Added on this tab and not yet saved.</summary>
+    public bool IsNew { get; }
 
     public GameItemModel Source { get; }
     public int Index => Source.Index;
@@ -1440,12 +1456,15 @@ public sealed class ItemModelRow : ObservableObject
         }
     }
 
-    public bool IsChanged => _vif.Trim() != Source.Vif || _tex.Trim() != Source.Tex;
+    public bool IsChanged => IsNew || _vif.Trim() != Source.Vif || _tex.Trim() != Source.Tex;
 
-    public string? Problem => IsChanged
-        ? _owner.CheckModel(Index, _vif.Trim(), _tex.Trim()) ??
+    public string? Problem => IsNew
+        ? _owner.CheckNewModel(_vif.Trim(), _tex.Trim()) ??
           _owner.MissingEquipmentFile(_vif.Trim()) ?? _owner.MissingEquipmentFile(_tex.Trim())
-        : null;
+        : IsChanged
+            ? _owner.CheckModel(Index, _vif.Trim(), _tex.Trim()) ??
+              _owner.MissingEquipmentFile(_vif.Trim()) ?? _owner.MissingEquipmentFile(_tex.Trim())
+            : null;
 
     /// <summary>The items that show this model (held, as one of their looks, or on the ground).</summary>
     public string UsedBy

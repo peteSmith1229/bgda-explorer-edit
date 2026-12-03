@@ -2,10 +2,10 @@
 // NEW FILE: WorldExplorer/WorldExplorer/LevelSpiderCheck.cs
 //
 // What a SmallSpider or Spider object is, for the level view (LevelObjectPropertiesArea, AddObjectWindow): an ordinary spider,
-// or with sword=1 or phase=1 and Sword & Phase Spiders in the executable (Executable Tuning: Enhancements;
-// BgdaExecutable.Spiders.cs) a Sword Spider, a Phase Spider or both. The executable is the one LevelItemPropCheck finds (the
-// one last opened or saved in Executable Tuning, or SLES_506.72 next to the game's data), read once and again only when it
-// changes. No WPF types, so it runs in tests.
+// or with sword=1 or phase=1 and Sword, Phase & Broodmother Spiders in the executable (Executable Tuning: Enhancements;
+// BgdaExecutable.Spiders.cs) a Sword Spider, a Phase Spider or both; a Spider with brood=1 a Broodmother (a Sword one too).
+// The executable is the one LevelItemPropCheck finds (the one last opened or saved in Executable Tuning, or SLES_506.72 next
+// to the game's data), read once and again only when it changes. No WPF types, so it runs in tests.
 // ═══════════════════════════════════════════════════════════════════════════════
 using System.Collections.Generic;
 using JetBlackEngineLib.Data.Executable;

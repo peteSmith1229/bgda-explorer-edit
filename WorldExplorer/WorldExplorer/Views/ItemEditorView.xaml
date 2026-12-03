@@ -286,12 +286,21 @@
             <!-- ═══════════════════════════════ Models ═══════════════════════════════ -->
             <TabItem Header="Models">
                 <DockPanel Margin="0,4,0,0">
-                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="Each model is a .vif mesh and a .tex texture in EQUIPMNT.LMP, which the game loads by these names. Point a model at another model's files, or at new files you have added to EQUIPMNT.LMP (Add Entry… in the main window; a recoloured texture can be made with Export and Import PNG…). A name only this model uses is rewritten in place and must fit; a name other models share can only become a name some model already has. Models 49 (the maul), 58 and 101 (the scroll) are used by no item." />
+                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="Each model is a .vif mesh and a .tex texture in EQUIPMNT.LMP, which the game loads by these names. Point a model at another model's files, or at new files you have added to EQUIPMNT.LMP (Add Entry… in the main window; a recoloured texture can be made with Export and Import PNG…). A name only this model uses is rewritten in place and must fit; a name other models share can only become a name some model already has. Models 49 (the maul), 58 and 101 (the scroll) are used by no item. Add model adds one after the last, for an item's pickup (shop, inventory and ground) model (three-player executables)." />
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
                         <Button DockPanel.Dock="Right" Content="Open EQUIPMNT.LMP…" Margin="8,0,0,0" Click="OpenEquipment_Click" />
                         <TextBlock Style="{StaticResource Help}" VerticalAlignment="Center" Margin="0" Text="{Binding EquipmentStatus}" />
                     </DockPanel>
-                    <DataGrid ItemsSource="{Binding Models}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                    <!-- added models: the table moves into the end of the room after the item table -->
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                        <Button DockPanel.Dock="Left" Content="Add model" VerticalAlignment="Top" Click="AddModel_Click" IsEnabled="{Binding CanAddModel}"
+                                ToolTip="Adds a model after the last: type its .vif and .tex (files in EQUIPMNT.LMP), then pick it as an item's pickup model on the Items tab. The first one moves the model table into the end of the room after the item table." />
+                        <Button DockPanel.Dock="Left" Content="Remove model" Margin="6,0,0,0" VerticalAlignment="Top" Click="RemoveModel_Click" IsEnabled="{Binding CanRemoveModel}"
+                                ToolTip="Takes out the selected model: only the last, an added one no item uses." />
+                        <TextBlock Style="{StaticResource Help}" Margin="10,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding ModelsNote}" />
+                    </DockPanel>
+                    <DataGrid x:Name="modelGrid" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel, Mode=TwoWay}"
+                              AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                               HeadersVisibility="Column">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="#" Binding="{Binding Index}" IsReadOnly="True" Width="40" />

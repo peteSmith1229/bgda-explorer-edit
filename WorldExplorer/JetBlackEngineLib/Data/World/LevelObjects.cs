@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace JetBlackEngineLib.Data.World;
 
-/// <summary>What a spider is with the spiders patch (BgdaExecutable.Spiders.cs): its two bits (+0x294 in the game).</summary>
+/// <summary>What a spider is with the spiders patch (BgdaExecutable.Spiders.cs): its three bits (+0x294 in the game).</summary>
 [Flags]
 public enum SpiderKind
 {
@@ -15,7 +15,12 @@ public enum SpiderKind
     /// <summary>phase= above 0: it blinks behind the hero it chases, violet.</summary>
     Phase = 2,
 
-    SwordAndPhase = Sword | Phase
+    SwordAndPhase = Sword | Phase,
+
+    /// <summary>brood= above 0 on a giant Spider: a Broodmother, who releases small spiders; sickly green. She doesn't blink.</summary>
+    Brood = 4,
+
+    SwordBrood = Sword | Brood
 }
 
 /// <summary>
@@ -231,16 +236,20 @@ public static class LevelObjects
     }
 
     /// <summary>
-    /// The spiders' classes: SmallSpider and Spider (the giant one). With Sword &amp; Phase Spiders in the executable
-    /// (BgdaExecutable.Spiders.cs), sword=1 makes one a Sword Spider and phase=1 a Phase Spider.
+    /// The spiders' classes: SmallSpider and Spider (the giant one). With the spiders patch in the executable
+    /// (BgdaExecutable.Spiders.cs), sword=1 makes one a Sword Spider and phase=1 a Phase Spider, and brood=1 makes a Spider a
+    /// Broodmother.
     /// </summary>
     public const string SmallSpiderClass = "SmallSpider", SpiderClass = "Spider";
 
     /// <summary>The properties the spiders patch reads (the game compares the five letters, then wants '='); above 0 is on.</summary>
-    public const string SpiderSwordKey = "sword", SpiderPhaseKey = "phase";
+    public const string SpiderSwordKey = "sword", SpiderPhaseKey = "phase", SpiderBroodKey = "brood";
 
     /// <summary>What Add Object puts in a new Sword Spider's and Phase Spider's properties.</summary>
     public const string SwordSpiderPreset = "sword=1", PhaseSpiderPreset = "phase=1";
+
+    /// <summary>What Add Object puts in a new Broodmother's and Sword Broodmother's properties (one a line).</summary>
+    public const string BroodmotherPreset = "brood=1", SwordBroodmotherPreset = "brood=1\nsword=1";
 
     /// <summary>True for the spiders' two classes.</summary>
     public static bool IsSpiderClass(string className) => className is SmallSpiderClass or SpiderClass;
@@ -251,7 +260,13 @@ public static class LevelObjects
     /// <summary>The value of a spider's first phase= as the patch reads it; null when it has none.</summary>
     public static int? SpiderPhaseValue(IEnumerable<string> properties) => FirstIntValue(properties, SpiderPhaseKey);
 
-    /// <summary>What a spider with <paramref name="properties"/> is with the spiders patch: sword= and phase= above 0.</summary>
+    /// <summary>The value of a spider's first brood= as the patch reads it; null when it has none.</summary>
+    public static int? SpiderBroodValue(IEnumerable<string> properties) => FirstIntValue(properties, SpiderBroodKey);
+
+    /// <summary>
+    /// What sword= and phase= above 0 make a spider of either class with the spiders patch (brood= aside: it depends on the class,
+    /// <see cref="SpiderKindOf(string, IEnumerable{string})"/>).
+    /// </summary>
     public static SpiderKind SpiderKindOf(IEnumerable<string> properties)
     {
         var list = properties as IReadOnlyCollection<string> ?? properties.ToList();
@@ -260,15 +275,27 @@ public static class LevelObjects
     }
 
     /// <summary>
-    /// What in a spider's <paramref name="properties"/> looks meant for sword= or phase= but isn't read as meant: a second one
-    /// (only the first counts), "Sword=", "phase =", " phase=" (the game wants the names exactly), or a value with no number in
-    /// front.
+    /// What a spider of <paramref name="className"/> with <paramref name="properties"/> is with the spiders patch, as the game
+    /// works it out: sword= and phase= above 0, and on a giant Spider brood= above 0 makes her a Broodmother, who doesn't
+    /// blink (her phase bit cleared). brood= does nothing on a SmallSpider.
+    /// </summary>
+    public static SpiderKind SpiderKindOf(string className, IEnumerable<string> properties)
+    {
+        var list = properties as IReadOnlyCollection<string> ?? properties.ToList();
+        var kind = SpiderKindOf(list);
+        return className == SpiderClass && SpiderBroodValue(list) > 0 ? kind & SpiderKind.Sword | SpiderKind.Brood : kind;
+    }
+
+    /// <summary>
+    /// What in a spider's <paramref name="properties"/> looks meant for sword=, phase= or brood= but isn't read as meant: a
+    /// second one (only the first counts), "Sword=", "phase =", " brood=" (the game wants the names exactly), or a value with no
+    /// number in front.
     /// </summary>
     public static IReadOnlyList<string> SpiderUnread(IEnumerable<string> properties)
     {
         var problems = new List<string>();
         var list = properties as IReadOnlyCollection<string> ?? properties.ToList();
-        foreach (var key in new[] { SpiderSwordKey, SpiderPhaseKey })
+        foreach (var key in new[] { SpiderSwordKey, SpiderPhaseKey, SpiderBroodKey })
         {
             var found = false;
             foreach (var property in list)
@@ -279,7 +306,7 @@ public static class LevelObjects
                     if (found) problems.Add($"Only the first {key}= counts: the game doesn't read \"{property}\".");
                     else if (!StartsWithNumber(value))
                         problems.Add($"\"{property}\" has no number, so the game reads 0: it isn't a " +
-                                     (key == SpiderSwordKey ? "Sword" : "Phase") + " Spider.");
+                                     (key == SpiderSwordKey ? "Sword Spider." : key == SpiderPhaseKey ? "Phase Spider." : "Broodmother."));
                     found = true;
                     continue;
                 }

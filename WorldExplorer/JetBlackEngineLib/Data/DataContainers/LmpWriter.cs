@@ -94,7 +94,19 @@ public static class LmpWriter
         lmpFile.EnsureDirectory();
  
         var entries = BuildEffectiveEntries(lmpFile);
-        return PackEntries(lmpFile.EngineVersion, entries);
+        if (lmpFile.EngineVersion is EngineVersion.ReturnToArms or EngineVersion.JusticeLeagueHeroes) return PackRta(entries);
+
+        // Files the archive stores once under two names (EQUIPMNT.LMP's pickup_padded_body.vif is pickup_leather_body.vif's
+        // bytes, 16 such) stay stored once while neither name is edited: the game takes an entry that starts where an earlier
+        // one does for a second name of that file, and keeps the archive in memory, so a second copy would only cost memory.
+        var original = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (name, info) in lmpFile.Directory)
+        {
+            if (!lmpFile.PendingEdits.ContainsKey(name) && !lmpFile.PendingDeletions.Contains(name) && !lmpFile.IsAdded(name))
+                original[name] = info.StartOffset;
+        }
+
+        return PackBgda(entries, original);
     }
 
     /// <summary>
@@ -136,16 +148,34 @@ public static class LmpWriter
     private const int BgdaEntryAlignment = 128;   // matches original BGDA LMP layout
     private static int Align(int v, int a) => (v + a - 1) & ~(a - 1);
  
-    private static byte[] PackBgda(IList<(string Name, byte[] Data)> entries)
+    /// <param name="original">
+    /// Unedited entries' starts in the archive they come from: an entry that started where an earlier one did starts where
+    /// that one now does (one copy of the bytes, as the game's own archives share files).
+    /// </param>
+    private static byte[] PackBgda(IList<(string Name, byte[] Data)> entries, IReadOnlyDictionary<string, int>? original = null)
     {
         var n = entries.Count;
         var dirSize = 4 + n * BgdaHeaderEntryBytes;
  
         var dataOffsets = new int[n];
+        var shared = new bool[n];
+        var placed = new Dictionary<int, (int Offset, int Length)>();   // original start -> new start
         var cursor    = Align(dirSize, BgdaEntryAlignment);   // first entry 128-aligned
         var totalSize = cursor;
         for (var i = 0; i < n; i++)
         {
+            if (original != null && original.TryGetValue(entries[i].Name, out var from))
+            {
+                if (placed.TryGetValue(from, out var earlier) && earlier.Length == entries[i].Data.Length)
+                {
+                    dataOffsets[i] = earlier.Offset;
+                    shared[i] = true;
+                    continue;
+                }
+
+                placed[from] = (cursor, entries[i].Data.Length);
+            }
+
             dataOffsets[i] = cursor;
             var end        = cursor + entries[i].Data.Length;
             totalSize      = end;                             // last entry's true end
@@ -169,7 +199,7 @@ public static class LmpWriter
             BitConverter.GetBytes(dataOffsets[i]).CopyTo(result, headerOff + 56);
             BitConverter.GetBytes(entries[i].Data.Length).CopyTo(result, headerOff + 60);
  
-            entries[i].Data.CopyTo(result, dataOffsets[i]);
+            if (!shared[i]) entries[i].Data.CopyTo(result, dataOffsets[i]);
         }
  
         return result;

@@ -20,4 +20,12 @@
     <ItemGroup>
       <ProjectReference Include="..\JetBlackEngineLib\JetBlackEngineLib.csproj" />
     </ItemGroup>
+    <ItemGroup>
+        <!-- Open Font License fonts for Edit Title Text (see Fonts\README.md); their licences go with the build. -->
+        <None Remove="Fonts\*.ttf" />
+        <Resource Include="Fonts\*.ttf" />
+        <None Update="Fonts\*-OFL.txt">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </None>
+    </ItemGroup>
 </Project>

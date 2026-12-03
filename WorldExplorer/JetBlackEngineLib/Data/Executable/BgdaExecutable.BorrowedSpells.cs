@@ -1915,6 +1915,7 @@ public partial class BgdaExecutable
         FeatData5Block(spells).CopyTo(_data, FileOffset(FeatPatch.Data5Va));
         FeatData6Block(spells).CopyTo(_data, FileOffset(FeatPatch.Data6Va));
         FeatData7Block(spells).CopyTo(_data, FileOffset(FeatPatch.Data7Va));
+        WriteInt(FileOffset(FeatPatch.Data7Va) + FeatPatch.AxeModelAt, PhaseAxeModelVa); // record 6 of the model table, wherever it is now
         FeatData8Block(spells).CopyTo(_data, FileOffset(FeatPatch.Data8Va));
         FeatData9Block(enemyAi).CopyTo(_data, FileOffset(FeatPatch.Data9Va));
         FeatData10.Value.CopyTo(_data, FileOffset(FeatPatch.Data10Va));

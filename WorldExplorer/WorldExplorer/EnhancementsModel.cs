@@ -21,8 +21,8 @@
 // (Power Attack's, Sorcerer's Blood's and Inferno Arrow's names, and Power Attack's icon, are the game's own).
 // Every box is text so a half-typed value never throws; SettingsProblem says what is wrong. Below the heroes' feats,
 // the Enemy AI cards (three parts of the feats patch) and the New Enemies part: the Mini Beholders card, a patch of its
-// own (BgdaExecutable.MiniBeholders.cs) in stretches of the feats pool the feats leave free, and the Sword & Phase Spiders
-// card (BgdaExecutable.Spiders.cs), in the third pool, each put in and taken out by itself. No WPF types, so it runs in
+// own (BgdaExecutable.MiniBeholders.cs) in stretches of the feats pool the feats leave free, and the Sword, Phase &
+// Broodmother Spiders card (BgdaExecutable.Spiders.cs), in the third pool, each put in and taken out by itself. No WPF types, so it runs in
 // tests.
 //
 // Saving (ExecutableEditorWindow.SaveAs_Click): ReadSpells checks the boxes before the file name is
@@ -940,10 +940,11 @@ public sealed class MiniBeholdersCard : ObservableObject
 }
 
 /// <summary>
-/// The Sword &amp; Phase Spiders card (the New Enemies part of the tab): on or off, with no settings. With it in, a level's
-/// SmallSpider or Spider with sword=1 is a Sword Spider and with phase=1 a Phase Spider (BgdaExecutable.Spiders.cs). It is a
-/// patch of its own, in the third pool of unused game code: it goes in and out by itself, with or without the other cards and
-/// three players. A file with test 1's version (Sword Spiders only) is brought up to date when saved.
+/// The Sword, Phase &amp; Broodmother Spiders card (the New Enemies part of the tab): on or off, with no settings. With it in,
+/// a level's SmallSpider or Spider with sword=1 is a Sword Spider and with phase=1 a Phase Spider, and a Spider with brood=1 a
+/// Broodmother (BgdaExecutable.Spiders.cs). It is a patch of its own, in the third pool of unused game code: it goes in and
+/// out by itself, with or without the other cards and three players. A file with test 1's version (Sword Spiders only) or
+/// test 2's (no Broodmothers) is brought up to date when saved.
 /// </summary>
 public sealed class SpidersCard : ObservableObject
 {
@@ -955,7 +956,7 @@ public sealed class SpidersCard : ObservableObject
 
     internal SpidersCard(EnhancementsModel owner) => _owner = owner;
 
-    public string Title => "Sword & Phase Spiders";
+    public string Title => BgdaExecutable.SpidersCardName;
 
     /// <summary>What it does in the game.</summary>
     public string Description =>
@@ -966,10 +967,16 @@ public sealed class SpidersCard : ObservableObject
         $"while chasing a hero {BgdaExecutable.PhaseSpiderNear:0} to {BgdaExecutable.PhaseSpiderFar:0} away it vanishes in " +
         "Ilivarra's sparkle and appears behind him, facing him (at his side when a wall or a drop is in the way; not at all " +
         "when there's no room), then waits 4 to 6 seconds before it can blink again; otherwise an ordinary spider, tinted " +
-        "violet. Both together make a fast, blinking spider, tinted crimson. A chill, poison or a hit's flash still shows " +
-        "over the tint; a chill still slows them and Shatter's freeze still stops them. In the level editor, Add Object has " +
-        "Sword Spider, Phase Spider and their giant kinds. Spiders without these properties are as the game has them. It " +
-        "works with or without the new feats, the other cards and three players.";
+        "violet. Both together make a fast, blinking spider, tinted crimson. A Spider with brood=1 is a Broodmother: each " +
+        $"time she loses a quarter of her starting health (at 75%, 50% and 25% left) {BgdaExecutable.BroodmotherWave} small " +
+        $"spiders come out round her, and {BgdaExecutable.BroodmotherLastBrood} more when she dies " +
+        $"({BgdaExecutable.BroodmotherMost} at most); ordinary small spiders, where the floor round her has room. She has " +
+        $"{BgdaExecutable.BroodmotherHealth:0.#} times the health and XP (with sword=1 a Sword Spider's on top), is drawn a " +
+        "quarter bigger than a giant spider, tinted sickly green, doesn't blink, and releases nothing while frozen solid. A " +
+        "chill, poison or a hit's flash still shows over the tint; a chill still slows them and Shatter's freeze still stops " +
+        "them. In the level editor, Add Object has Sword Spider, Phase Spider, their giant kinds, Broodmother and Sword " +
+        "Broodmother. Spiders without these properties are as the game has them. It works with or without the new feats, the " +
+        "other cards and three players.";
 
     public bool On
     {
@@ -1003,14 +1010,14 @@ public sealed class SpidersCard : ObservableObject
             if (InFile)
             {
                 if (!_on)
-                    return "Taken out when you save: sword= and phase= do nothing again, and the game's own code goes back where " +
-                           "it was.";
+                    return "Taken out when you save: sword=, phase= and brood= do nothing again, and the game's own code goes " +
+                           "back where it was.";
                 return _state == SpidersState.Outdated ? _detail : _detail + " Saving keeps it.";
             }
 
             return _on
                 ? "Goes in when you save. It works with or without the new feats, the other cards and three players."
-                : "Not in this executable: sword= and phase= do nothing. Tick the box to put it in.";
+                : "Not in this executable: sword=, phase= and brood= do nothing. Tick the box to put it in.";
         }
     }
 
@@ -1116,7 +1123,7 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>
     /// The Enable all / Disable all toggle at the top of the tab: true when every card is ticked, the fifteen spells', the
-    /// three Enemy AI cards', Mini Beholders and Sword &amp; Phase Spiders (each when it can be used). Setting it ticks or
+    /// three Enemy AI cards', Mini Beholders and the spiders' (each when it can be used). Setting it ticks or
     /// unticks them all; each card keeps the settings in its boxes.
     /// </summary>
     public bool AllOn
@@ -1162,7 +1169,8 @@ public sealed class EnhancementsModel : ObservableObject
     /// <summary>The Mini Beholders card (the New Enemies part of the tab): a Beholder with scale= is a mini beholder.</summary>
     public MiniBeholdersCard MiniBeholders { get; }
 
-    /// <summary>The Sword &amp; Phase Spiders card (the New Enemies part of the tab): a spider with sword=1 or phase=1.</summary>
+    /// <summary>The Sword, Phase &amp; Broodmother Spiders card (the New Enemies part of the tab): a spider with sword=1 or phase=1, a
+    /// Spider with brood=1.</summary>
     public SpidersCard Spiders { get; }
 
     /// <summary>Improved Enemy AI's parts in the executable as it was loaded or last saved (0: not in).</summary>
@@ -1401,7 +1409,7 @@ public sealed class EnhancementsModel : ObservableObject
                    (used > 0 ? $"The feats take {used:N0} bytes of it (the same for one spell, all fifteen or an Enemy AI card alone). " : "") +
                    $"Mini Beholders keep {mini:N0} bytes of it ({BgdaExecutable.MiniBeholdersStretches} stretches the feats leave free), " +
                    (MiniBeholders.On ? "which they use; " : "in or not; ") +
-                   $"{BgdaExecutable.FeatPoolBytes - used - mini:N0} bytes are free for more. Sword & Phase Spiders go into a third " +
+                   $"{BgdaExecutable.FeatPoolBytes - used - mini:N0} bytes are free for more. {BgdaExecutable.SpidersCardName} go into a third " +
                    $"pool of such code, {BgdaExecutable.Pool3Stretches} stretches and {BgdaExecutable.Pool3Bytes:N0} bytes, which " +
                    $"nothing else uses: they take {BgdaExecutable.SpidersBytes:N0} bytes of it when in, leaving " +
                    $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0):N0} free.";
