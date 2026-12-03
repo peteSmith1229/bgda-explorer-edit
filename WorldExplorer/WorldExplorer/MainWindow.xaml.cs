@@ -1461,6 +1461,15 @@ public partial class MainWindow : Window
 
     private void Menu_Export_TextureWeaved_Click(object sender, RoutedEventArgs e) => ExportSelectedTexture(weave: true);
 
+    /// <summary>Opens Edit Title Text for the selected texture (langmenu.tex or title.tex).</summary>
+    public void EditSelectedLogoText()
+    {
+        if (ViewModel.SelectedTreeNode is LmpEntryTreeViewModel entry && entry.LmpFileProperty is not ClpFile)
+        {
+            RunAction("Edit title text", () => _contextManager.EditLogoText(entry));
+        }
+    }
+
     /// <summary>Saves the texture on screen as a PNG, optionally weaving interlaced fields.</summary>
     public void ExportSelectedTexture(bool weave)
     {

@@ -27,7 +27,31 @@ public partial class TextureView : UserControl
         // In fit mode the scale follows the view size: keep the readout current.
         Picture.SizeChanged += (_, _) => { if (_fit) UpdateZoomText(); };
         UpdateBackdrop();
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is System.ComponentModel.INotifyPropertyChanged old) old.PropertyChanged -= ViewModel_PropertyChanged;
+            if (e.NewValue is System.ComponentModel.INotifyPropertyChanged now) now.PropertyChanged += ViewModel_PropertyChanged;
+            UpdateTitleTextButton();
+        };
     }
+
+    private void ViewModel_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MainWindowViewModel.SelectedTreeNode) or nameof(MainWindowViewModel.SelectedNodeImage))
+        {
+            UpdateTitleTextButton();
+        }
+    }
+
+    /// <summary>Offers Edit Title Text on the textures that show the title (langmenu.tex, title.tex).</summary>
+    private void UpdateTitleTextButton()
+    {
+        var show = ViewModel?.SelectedTreeNode is TreeView.LmpEntryTreeViewModel entry &&
+                   FileTreeViewContextManager.IsLogoTexture(entry);
+        TitleTextButton.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void TitleText_Click(object sender, RoutedEventArgs e) => ViewModel?.MainWindow.EditSelectedLogoText();
 
     private void UpdateZoomText()
     {

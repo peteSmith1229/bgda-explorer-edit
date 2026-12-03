@@ -147,6 +147,10 @@ internal partial class FileTreeViewContextManager
                 if (editable)
                 {
                     Add("Import PNG…", "Icon.Import", () => ImportTexture(entry));
+                    if (IsLogoTexture(entry))
+                    {
+                        Add("Edit Title Text…", "Icon.Kind.Text", () => EditLogoText(entry));
+                    }
                 }
                 AddSeparator();
                 break;

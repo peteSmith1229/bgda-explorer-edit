@@ -51,6 +51,18 @@ Alliance II files are read with the Dark Alliance formats for now.
   - The game holds textures in 128 KB blocks and a level sets aside exactly as many as it needs. If a
     change pushes a texture cell over a 128 KB line the level asks for another block; WorldExplorer says so
     when it happens, and whether the game has the memory to spare is untested.
+- **Edit the title text** (Dark Alliance): select `langmenu.tex` in `LANGMENU.LMP` (the PAL language menu) or
+  `title.tex` in `FRONTEND.LMP` and click Edit Title Text… in the texture view (or right-click it). Type new
+  words for "Baldur's Gate", for "Dark Alliance", or for a new line under the title (e.g. the name of a mod),
+  and they are drawn in the title's own lettering: the gold faces, dark bevels, red rim and shadow are learned
+  from the original letters in the picture, and a line you change is taken off first, with the map behind it
+  painted back. Lower-case letters become small capitals, as in DARK ALLIANCE, and a text starting with D keeps
+  the crescent moon as its D. Font, size, width, spacing, weight, grain and place can be changed per line; three
+  open-licence fonts come with WorldExplorer (MedievalSharp, Uncial Antiqua, Cinzel Decorative) and any
+  installed font can be picked. Apply puts the picture in the archive (Apply and Save .LMP… saves it too); it is
+  written with the texture's own palette, so every pixel you didn't change keeps its exact bytes. Opening the
+  tool again starts from the picture as it was, with your last settings. The language menu is stored as two
+  interlaced fields; the tool shows and edits it woven and writes both fields.
 - **Add archives to a GOB**: right-click the GOB and choose Add Archive (.lmp)…, or use File › Import › Add
   Archive (.LMP) to GOB…, then pick one or more `.lmp` files, e.g. `TMAN2.LMP` into `TAVERN.GOB`. A Dark
   Alliance level loads every archive in its GOB when it starts, so their models, textures and animations can

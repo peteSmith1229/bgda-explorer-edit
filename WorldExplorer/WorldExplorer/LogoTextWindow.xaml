@@ -1,0 +1,67 @@
+<Window x:Class="WorldExplorer.LogoTextWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Style="{StaticResource Window.Dialog}" WindowStartupLocation="CenterOwner"
+        Title="Edit Title Text" Width="1180" Height="780" MinWidth="860" MinHeight="560" ResizeMode="CanResize">
+    <Grid Margin="20,16,20,16">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition />
+            <ColumnDefinition Width="16" />
+            <ColumnDefinition Width="400" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.ColumnSpan="3">
+            <TextBlock x:Name="headerText" Style="{StaticResource Text.Subtitle}" />
+            <TextBlock Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"
+                       Text="Type new words for a line of the title. They are drawn in the original letters' gold, bevels and shadow, learned from the picture itself; a line you change is taken off first and the picture behind it painted back. Lower-case letters become small capitals, as in DARK ALLIANCE." />
+            <TextBlock x:Name="noteText" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,6,0,0"
+                       Foreground="{DynamicResource Brush.Warning}" Visibility="Collapsed" />
+        </StackPanel>
+
+        <Border Grid.Row="1" Margin="0,12,0,0" BorderThickness="1" BorderBrush="{DynamicResource Brush.Border}"
+                Background="#FF0E0E10">
+            <Grid>
+                <Image x:Name="previewImage" Stretch="Uniform" Margin="8" RenderOptions.BitmapScalingMode="HighQuality" />
+                <Border x:Name="busyPanel" Background="{DynamicResource Brush.Overlay}" Padding="20,14"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="6">
+                    <StackPanel>
+                        <TextBlock x:Name="busyText" Text="Taking the old title off the picture…" Margin="0,0,0,8" />
+                        <ProgressBar x:Name="busyBar" Width="280" Height="6" Minimum="0" Maximum="1" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Row="1" Grid.Column="2" Margin="0,12,0,0" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="linesPanel" Margin="0,0,10,0" />
+        </ScrollViewer>
+
+        <DockPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,14,0,0" LastChildFill="False">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                <ToggleButton x:Name="originalToggle" Style="{StaticResource ToggleButton.Subtle}" Padding="10,6"
+                              Content="Show original" Checked="OriginalToggle_Changed" Unchecked="OriginalToggle_Changed"
+                              ToolTip="Compare with the picture as it was" />
+                <Button Style="{StaticResource Button.Subtle}" Padding="10,6" Margin="6,0,0,0" Content="Save PNG…"
+                        Click="SavePng_Click" ToolTip="Save the picture as it is shown (fields woven) as a PNG" />
+                <Button Style="{StaticResource Button.Subtle}" Padding="10,6" Margin="6,0,0,0" Content="Reset"
+                        Click="Reset_Click" ToolTip="Back to the original text and settings" />
+                <TextBlock x:Name="statusText" Style="{StaticResource Text.Caption}" VerticalAlignment="Center"
+                           Margin="14,0,0,0" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                <Button x:Name="exportButton" Content="Apply and Save .LMP…" MinWidth="150" IsEnabled="False"
+                        Click="Export_Click" ToolTip="Put the new picture in the archive and save the archive" />
+                <Button x:Name="applyButton" Content="Apply" MinWidth="90" Margin="8,0,0,0" IsDefault="True"
+                        IsEnabled="False" Style="{StaticResource Button.Accent}" Click="Apply_Click"
+                        ToolTip="Put the new picture in the archive (save the archive to write it to disk)" />
+                <Button Content="Cancel" MinWidth="90" Margin="8,0,0,0" IsCancel="True" />
+            </StackPanel>
+        </DockPanel>
+    </Grid>
+</Window>

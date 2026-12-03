@@ -26,7 +26,8 @@ namespace JetBlackEngineLib.Data.Textures;
 /// <summary>
 /// Encodes an image into a PS2 <c>.tex</c>/<c>.etex</c> by inverting
 /// <see cref="TexDecoder"/>. Supports 256-colour (PSMT8), 16-colour (PSMT4) and
-/// 32-bit direct (image-mode) textures.
+/// 32-bit direct (image-mode) textures. A 256-colour texture of the same size is
+/// written through <see cref="Psmt8Texture"/>, which rewrites every image transfer.
 ///
 /// <para><b>Same dimensions</b> → the original texture is used as a template and
 /// only the palette/pixel bytes are swapped in place (byte-faithful).</para>
@@ -88,6 +89,28 @@ public static class TexEncoder
         if (tp.PaletteLen == 256 * 4)
         {
             if (!sameDims) return EncodePsmt8Synth(templateTex, image);
+            if (Psmt8Texture.IsPsmt8(templateTex))
+            {
+                // Rewrites every image transfer: big pictures (langmenu.tex, dualshock2.tex) are sent to the GS
+                // in two strips, and splicing only the first left the second strip's old indices behind.
+                var tex = Psmt8Texture.Read(templateTex);
+                Quantize(bgra, tp.FinalW, tp.FinalH, 256, out var palette, out var indices);
+                var palBytes = new byte[256 * 4];
+                for (var i = 0; i < 256; i++)
+                {
+                    var (r, g, b, a) = palette[i];
+                    palBytes[i * 4] = r;
+                    palBytes[(i * 4) + 1] = g;
+                    palBytes[(i * 4) + 2] = b;
+                    palBytes[(i * 4) + 3] = ToPs2Alpha(a);
+                }
+
+                KeepTemplateAlpha(templateTex, tp, bgra, palBytes); // matched by colour, so the order doesn't matter
+                Buffer.BlockCopy(palBytes, 0, tex.Palette, 0, palBytes.Length);
+                Array.Copy(indices, tex.Indices, indices.Length);
+                return tex.Write(templateTex);
+            }
+
             EncodePsmt8(tp.FinalW, tp.FinalH, tp.Dbp, tp.Dbw, tp.Sx, tp.Sy, tp.Rrw, tp.Rrh,
                 bgra, out var pal, out var img);
             KeepTemplateAlpha(templateTex, tp, bgra, pal);
