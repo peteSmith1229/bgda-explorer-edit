@@ -94,6 +94,9 @@ public class LevelViewModel : BaseViewModel
 
         /// <summary>Sky-dome geometry, decoded once per level.</summary>
         public List<Model3D>? Dome { get; set; }
+
+        /// <summary>Texture pictures changed in this level (Dark Alliance); null until one is looked at.</summary>
+        public BgdaWorldTexEdits? TexEdits { get; set; }
     }
 
     private LmpFile? _domeLmp;
@@ -553,7 +556,10 @@ public class LevelViewModel : BaseViewModel
             }
         }
 
-        return new LevelEditMemento(objects, transforms);
+        return new LevelEditMemento(objects, transforms)
+        {
+            TextureChunks = _session.TexEdits?.Chunks ?? new Dictionary<(int X, int Y), byte[]>(),
+        };
     }
 
     private void RestoreMemento(LevelEditMemento m)
@@ -582,6 +588,9 @@ public class LevelViewModel : BaseViewModel
                 el.OwnTexture   = t.OwnTexture;
             }
         }
+
+        // The elements above got the bitmaps they showed then; the chunks behind them go back too.
+        if (_session.TexEdits != null) _session.TexEdits.Chunks = m.TextureChunks;
 
         // The previous selection points at now-replaced instances — clear it so
         // the properties panel doesn't act on stale references.
@@ -736,6 +745,15 @@ public class LevelViewModel : BaseViewModel
             var newWorldBytes = WorldElementPatcher.Commit(originalBytes,
                 _worldData.WorldElements, engineVersion, _session.ElementsDirty, out _);
 
+            // Changed texture pictures: the .TEX is written again whole and the level's table must
+            // point into that file, so the two are queued as a pair (MainWindow.SaveGob writes both).
+            if (_session.TexEdits != null && MainViewModel.World is { } openWorld)
+            {
+                openWorld.PendingTex = _session.TexEdits.Any
+                    ? _session.TexEdits.Save(newWorldBytes, out newWorldBytes, out _)
+                    : null;
+            }
+
             lmpFile.ReplaceEntry(WorldNode.Label, newWorldBytes);
             queued = true;
         }
@@ -788,6 +806,88 @@ public class LevelViewModel : BaseViewModel
         else BgdaWorldTextures.Borrow(element, donor);
         FinalizeEdit();
     }
+
+    /// <summary>
+    /// This level's texture changes, started the first time they are needed; null where a
+    /// texture's picture can't be changed (the other games, a preview, no .TEX beside the GOB).
+    /// </summary>
+    private BgdaWorldTexEdits? TextureEdits()
+    {
+        if (_session.TexEdits != null) return _session.TexEdits;
+
+        var world = MainViewModel.World;
+        if (!IsEditable || WorldNode == null || world?.WorldTex == null ||
+            world.EngineVersion != EngineVersion.DarkAlliance)
+            return null;
+
+        var lmpFile = WorldNode.LmpFileProperty;
+        if (!lmpFile.Directory.TryGetValue(WorldNode.Label, out var entry)) return null;
+
+        // The archive's ORIGINAL bytes: their texture table is the one that goes with the .TEX
+        // as it was opened, whatever has been queued or saved since.
+        var original = new byte[entry.Length];
+        Buffer.BlockCopy(lmpFile.FileData, entry.StartOffset, original, 0, entry.Length);
+        return _session.TexEdits = new BgdaWorldTexEdits(world.WorldTex.FileData, original);
+    }
+
+    /// <summary>True where an element's texture can be exported and given a new picture.</summary>
+    public bool CanEditTextures => TextureEdits() != null;
+
+    /// <summary>The picture of the texture <paramref name="element"/> shows, as it now stands; null when there is none.</summary>
+    public BgdaWorldTexEdits.TexturePicture? ElementTexturePicture(WorldElement element)
+        => element.DataInfo == null ? null : TextureEdits()?.Picture(element.DataInfo);
+
+    /// <summary>
+    /// Gives the texture <paramref name="element"/> shows a new picture (R, G, B, A over the
+    /// texture's picture, alpha 0..0x80): one undoable edit, drawn on every element that uses
+    /// the texture and queued for saving with the level. Returns null where textures can't be
+    /// changed; throws <see cref="InvalidDataException"/> or <see cref="ArgumentException"/>
+    /// when this texture or this picture can't be used.
+    /// </summary>
+    public BgdaWorldTexEdits.ImportResult? ImportElementTexture(WorldElement element, byte[] rgba)
+    {
+        var edits = TextureEdits();
+        var info = element.DataInfo;
+        if (edits == null || info == null || _worldData == null) return null;
+
+        var before = edits.Chunks;
+        var result = edits.Import(info, rgba);
+        if (result.Unchanged) return result;
+
+        // The undo snapshot must hold the textures as they were: take it with the old set in place.
+        var after = edits.Chunks;
+        edits.Chunks = before;
+        PushUndoSnapshot();
+        edits.Chunks = after;
+
+        // Draw it: the changed chunk reads as a small .TEX of its own (a texture's pointers are
+        // all relative to its descriptor), and each element gets the look its flags call for.
+        var chunk = edits.Chunk(info);
+        if (chunk != null)
+        {
+            var file = new WorldTexFile(EngineVersion.DarkAlliance, chunk, "changed chunk");
+            foreach (var other in _worldData.WorldElements)
+            {
+                var shows = SameTexture(other.DataInfo, info);
+                var owns = SameTexture(other.OwnDataInfo, info);
+                if (!shows && !owns) continue;
+
+                var bitmap = file.GetBitmap(0, info.TextureNumber,
+                    BgdaWorldLight.LookFor(EngineVersion.DarkAlliance, other.RawFlags));
+                if (bitmap == null) continue;
+                if (bitmap is { IsFrozen: false, CanFreeze: true }) bitmap.Freeze();
+                if (shows) other.Texture = bitmap;
+                if (owns) other.OwnTexture = bitmap;
+            }
+        }
+
+        FinalizeEdit();
+        return result;
+    }
+
+    private static bool SameTexture(WorldElementDataInfo? a, WorldElementDataInfo b)
+        => a != null && a.TextureNumber == b.TextureNumber && a.TextureMod == b.TextureMod &&
+           a.TextureDiv == b.TextureDiv;
 
     /// <summary>
     /// Rebuilds the scene and commits pending edits to the archive, refreshing the

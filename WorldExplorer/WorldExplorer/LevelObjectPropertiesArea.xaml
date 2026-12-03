@@ -81,6 +81,17 @@
                           ToolTip="Shows this piece with the texture of another copy of it nearby. Picking one changes it straight away; Undo puts it back." />
                 <TextBlock x:Name="editor_TextureNote" Style="{StaticResource FieldLabel}" Margin="0,6,0,0"
                            TextWrapping="Wrap" />
+
+                <!-- The texture's picture out to a paint program and back (BgdaWorldTex writes the .TEX). -->
+                <StackPanel x:Name="editor_TexturePicturePanel" Orientation="Horizontal" Margin="0,10,0,0">
+                    <Button x:Name="editor_TextureExportButton" Content="Export picture…" Click="TextureExport_Click"
+                            ToolTip="Saves this texture as two PNG files: its colours (name.png) and its light (name.light.png; white is fully lit, black is black)." />
+                    <Button x:Name="editor_TextureImportButton" Content="Import picture…" Margin="8,0,0,0" Click="TextureImport_Click"
+                            ToolTip="Gives this texture the picture in a PNG file of the same size, with the light from name.light.png beside it if there is one. Every element that uses the texture shows it; Undo puts the old picture back." />
+                </StackPanel>
+                <TextBlock x:Name="editor_TexturePictureNote" Style="{StaticResource FieldLabel}" Margin="0,6,0,0"
+                           TextWrapping="Wrap"
+                           Text="A changed picture is saved into the level's .TEX file when the GOB is saved; the two then only work as that pair." />
             </StackPanel>
 
             <!-- Collision is height maps in the .world (BgdaWorldCollision). A piece with its own

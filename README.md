@@ -32,7 +32,25 @@ Alliance II files are read with the Dark Alliance formats for now.
   or wall piece and pick another copy's texture in the properties panel's TEXTURE box: it is shown straight away,
   nearest copies first, and Undo puts it back. Only copies of the same piece whose texture the game has loaded at
   the same time are offered, so some pieces have none; the borrowed texture has the light of the spot it came from,
-  which the Level view shows, so pick the copy whose light sits best with its neighbours.
+  which the Level view shows, so pick the copy whose light sits best with its neighbours. To paint the
+  shadow out instead, see Repaint a level texture below.
+- **Repaint a level texture** (Dark Alliance): select a floor, wall or other piece in the Level view and use
+  Export picture… under TEXTURE in the properties panel. You get two PNG files: `name.png` with the texture's
+  colours and `name.light.png` with its light as a grey picture (white is fully lit, black is black; on
+  see-through pieces white is solid). Paint on either in any paint program, keep the size, and bring it back
+  with Import picture… (pick `name.png`; the light picture beside it is read if it is there, otherwise the
+  light stays as it was). Painting a shadow out is painting that part of the light picture as light as the
+  floor round it. The new picture is shown at once on every element that uses the texture, Undo puts the old
+  one back, and saving the GOB writes the level's `.TEX` beside it. Things to know:
+  - The GOB and the `.TEX` are then a pair: the level points into the rewritten `.TEX`, so put both in the
+    game together. Saving in place overwrites the `.TEX` you opened; keep a copy of the stock one.
+  - A texture has 256 colours. A picture that its own colours draw about as well as any 256 could keeps
+    them, and then only the 16 × 16 blocks you changed are written anew; otherwise the picture gets colours
+    of its own. The message after importing says which, and how far off the result is.
+  - Parts of the picture shown clear in `name.png` aren't part of the texture and are ignored.
+  - The game holds textures in 128 KB blocks and a level sets aside exactly as many as it needs. If a
+    change pushes a texture cell over a 128 KB line the level asks for another block; WorldExplorer says so
+    when it happens, and whether the game has the memory to spare is untested.
 - **Add archives to a GOB**: right-click the GOB and choose Add Archive (.lmp)…, or use File › Import › Add
   Archive (.LMP) to GOB…, then pick one or more `.lmp` files, e.g. `TMAN2.LMP` into `TAVERN.GOB`. A Dark
   Alliance level loads every archive in its GOB when it starts, so their models, textures and animations can

@@ -151,6 +151,9 @@ public partial class LevelObjectPropertiesArea : UserControl
             }
 
             editor_TexturePanel.Visibility = labels.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var canChangePicture = labels.Count > 0 && level is { CanEditTextures: true };
+            editor_TexturePicturePanel.Visibility = canChangePicture ? Visibility.Visible : Visibility.Collapsed;
+            editor_TexturePictureNote.Visibility = editor_TexturePicturePanel.Visibility;
             editor_TextureBox.ItemsSource = labels;
             editor_TextureBox.SelectedIndex = labels.Count > 0 ? 0 : -1;
             editor_TextureBox.IsEnabled = labels.Count > 1 && level is { IsEditable: true };
@@ -179,6 +182,101 @@ public partial class LevelObjectPropertiesArea : UserControl
         }
 
         ShowTextureChoices(element);
+    }
+
+    /// <summary>Saves the selected element's texture as a colour PNG and a light PNG beside it.</summary>
+    private void TextureExport_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedElement == null || DataContext is not LevelViewModel level) return;
+        var element = SelectedElement.WorldElement;
+        try
+        {
+            var picture = level.ElementTexturePicture(element);
+            if (picture == null || element.DataInfo == null)
+            {
+                level.MainViewModel.Notifications.Info("This element has no texture to export");
+                return;
+            }
+
+            var info = element.DataInfo;
+            var dialog = new Microsoft.Win32.SaveFileDialog
+            {
+                FileName = $"texture_{info.TextureMod}_{info.TextureDiv}_{info.TextureNumber:X}.png",
+                Filter = "PNG picture|*.png",
+            };
+            if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+
+            var colourPath = LevelTextureImages.ColourPath(dialog.FileName);
+            LevelTextureImages.Save(colourPath, picture);
+            level.MainViewModel.Notifications.Success("Texture exported",
+                $"{colourPath}\nand {System.IO.Path.GetFileName(LevelTextureImages.LightPath(colourPath))} beside it (its light). " +
+                $"The texture is {picture.TextureWidth} x {picture.TextureHeight}; the picture is {picture.Width} x {picture.Height}, " +
+                "and clear where the texture has nothing.");
+        }
+        catch (Exception ex)
+        {
+            level.MainViewModel.MainWindow.ReportError("Couldn't export the texture", ex);
+        }
+    }
+
+    /// <summary>Gives the selected element's texture the picture in a PNG (one undoable edit).</summary>
+    private void TextureImport_Click(object sender, RoutedEventArgs e)
+    {
+        if (SelectedElement == null || DataContext is not LevelViewModel { IsEditable: true } level) return;
+        var element = SelectedElement.WorldElement;
+        try
+        {
+            var current = level.ElementTexturePicture(element);
+            if (current == null)
+            {
+                level.MainViewModel.Notifications.Info("This element has no texture to replace");
+                return;
+            }
+
+            var dialog = new Microsoft.Win32.OpenFileDialog { Filter = "PNG picture|*.png|All files|*.*" };
+            if (dialog.ShowDialog(Window.GetWindow(this)) != true) return;
+
+            var colourPath = LevelTextureImages.ColourPath(dialog.FileName);
+            var rgba = LevelTextureImages.Load(colourPath, current, out var hadLight);
+            var result = level.ImportElementTexture(element, rgba);
+            if (result == null) return;
+            if (result.Unchanged)
+            {
+                level.MainViewModel.Notifications.Info("The texture already has that picture");
+                return;
+            }
+
+            var report = result.Report;
+            var message =
+                (hadLight ? "Colours and light imported. " : "Colours imported; no .light.png beside it, so the light is as it was. ") +
+                (report.KeptColours
+                    ? "The texture kept its own 256 colours"
+                    : "The picture got 256 colours of its own") +
+                (report.Error > 0.005
+                    ? $", which are {report.Error.ToString("0.0", CultureInfo.InvariantCulture)} levels off the picture on average. "
+                    : ", which match it exactly. ") +
+                $"Its chunk is now {report.NewSize:N0} bytes (was {report.OldSize:N0}).";
+            if (result.PoolAfter > result.PoolBefore)
+            {
+                level.MainViewModel.Notifications.Warning("Texture imported; the level now asks for more texture memory",
+                    message + $" The level sets aside {result.PoolAfter} blocks of 128 KB for textures instead of {result.PoolBefore}. " +
+                    "Whether the game has that much to spare here hasn't been tested: check this level in game.");
+            }
+            else
+            {
+                level.MainViewModel.Notifications.Success("Texture imported", message);
+            }
+        }
+        catch (Exception ex) when (ex is System.IO.InvalidDataException or ArgumentException)
+        {
+            level.MainViewModel.Notifications.Warning("That picture can't be used here", ex.Message);
+        }
+        catch (Exception ex)
+        {
+            level.MainViewModel.MainWindow.ReportError("Couldn't import the texture", ex);
+        }
+
+        ShowTextureChoices(SelectedElement?.WorldElement);
     }
 
     private void TurnDown_Click(object sender, RoutedEventArgs e) => Turn(-1);
