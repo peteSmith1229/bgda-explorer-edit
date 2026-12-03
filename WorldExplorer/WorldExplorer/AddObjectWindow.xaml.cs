@@ -21,9 +21,10 @@ namespace WorldExplorer;
 /// object. Then where it goes, which way it faces and its properties. An
 /// ItemProp's item= property is checked as it is typed (LevelItemPropCheck),
 /// a Beholder's scale= (LevelBeholderCheck) and a Cat's type= and color=
-/// (LevelCatCheck), a spider's sword= and phase= (LevelSpiderCheck). Mini Beholder is a Beholder that starts with scale=50
+/// (LevelCatCheck), a spider's sword=, phase= and brood= (LevelSpiderCheck). Mini Beholder is a Beholder that starts with scale=50
 /// (the Mini Beholders patch, Executable Tuning: Enhancements); Sitting Cat is a Cat that starts with type=1; Sword Spider and
-/// Phase Spider are a SmallSpider with sword=1 or phase=1, and their giant kinds a Spider (the Sword &amp; Phase Spiders patch). Adding a cat puts Friendly Cats into the executable
+/// Phase Spider are a SmallSpider with sword=1 or phase=1, and their giant kinds a Spider; Broodmother is a Spider with
+/// brood=1 and Sword Broodmother one with brood=1 and sword=1 (the spiders patch: Sword, Phase &amp; Broodmother Spiders). Adding a cat puts Friendly Cats into the executable
 /// (LevelView.PutFriendlyCatsIn). A model from an archive whose model has parts to pick (a bar patron's tankard, hats and
 /// hair: VifMeshOptions) offers them as choices; the ones ticked go into its animMask= property.
 /// The classes are listed by group (BgdaObjectGroups: characters, monsters,
@@ -79,7 +80,7 @@ public partial class AddObjectWindow : Window
                 MiniBeholderTitle, LevelObjects.MiniBeholderPreset));
         }
 
-        // a SmallSpider or Spider with sword=1 or phase=1: a Sword or Phase Spider, with Sword & Phase Spiders in the executable
+        // a SmallSpider or Spider with sword=1 or phase=1: a Sword or Phase Spider, with the spiders patch in the executable
         foreach (var (spiderClass, sword, phase) in new[]
                  {
                      (LevelObjects.SmallSpiderClass, SwordSpiderTitle, PhaseSpiderTitle),
@@ -89,11 +90,22 @@ public partial class AddObjectWindow : Window
             if (BgdaObjectClasses.Find(spiderClass) is not { } spider) continue;
             var size = spiderClass == LevelObjects.SpiderClass ? "A giant spider" : "A spider";
             choices.Add(new ClassChoice(spider, KindName(spider.Kind), Where(spider.Archive), BgdaObjectGroup.Monsters,
-                $"{size} twice as fast and tougher, tinted dark red (Sword & Phase Spiders, Executable Tuning: Enhancements).",
+                $"{size} twice as fast and tougher, tinted dark red ({SpidersPatch}).",
                 sword, LevelObjects.SwordSpiderPreset));
             choices.Add(new ClassChoice(spider, KindName(spider.Kind), Where(spider.Archive), BgdaObjectGroup.Monsters,
-                $"{size} that blinks behind the hero it chases, tinted violet (Sword & Phase Spiders, Executable Tuning: " +
-                "Enhancements).", phase, LevelObjects.PhaseSpiderPreset));
+                $"{size} that blinks behind the hero it chases, tinted violet ({SpidersPatch}).", phase,
+                LevelObjects.PhaseSpiderPreset));
+        }
+
+        // a Spider with brood=1: a Broodmother (and with sword=1 too, a Sword Broodmother)
+        if (BgdaObjectClasses.Find(LevelObjects.SpiderClass) is { } mother)
+        {
+            choices.Add(new ClassChoice(mother, KindName(mother.Kind), Where(mother.Archive), BgdaObjectGroup.Monsters,
+                "A giant spider, a quarter bigger and tougher, that releases small spiders as she is hurt and when she dies, " +
+                $"tinted sickly green ({SpidersPatch}).", BroodmotherTitle, LevelObjects.BroodmotherPreset));
+            choices.Add(new ClassChoice(mother, KindName(mother.Kind), Where(mother.Archive), BgdaObjectGroup.Monsters,
+                "A Broodmother who is a Sword Spider too: twice as fast and tougher still, tinted a reddish brown " +
+                $"({SpidersPatch}).", SwordBroodmotherTitle, LevelObjects.SwordBroodmotherPreset));
         }
 
         if (BgdaObjectClasses.Find(LevelObjects.CatClass) is { } cat)
@@ -149,14 +161,21 @@ public partial class AddObjectWindow : Window
     private const string SittingCatTitle = "Sitting Cat";
     private const string SwordSpiderTitle = "Sword Spider", GiantSwordSpiderTitle = "Giant Sword Spider";
     private const string PhaseSpiderTitle = "Phase Spider", GiantPhaseSpiderTitle = "Giant Phase Spider";
+    private const string BroodmotherTitle = "Broodmother", SwordBroodmotherTitle = "Sword Broodmother";
+
+    /// <summary>Where the spider choices' patch is turned on.</summary>
+    private const string SpidersPatch =
+        JetBlackEngineLib.Data.Executable.BgdaExecutable.SpidersCardName + ", Executable Tuning: Enhancements";
 
     /// <summary>What the spider choices say about the two properties and the patch.</summary>
     private const string SpiderIntro =
         "sword=1 makes a spider a Sword Spider (twice as fast: it walks, runs and bites twice as fast and pauses half as long " +
         "after a bite; 1.5 times the health and XP; dark red), phase=1 a Phase Spider (chasing a hero from 150 to 450 away, it " +
         "vanishes in a sparkle and appears behind him, then waits 4 to 6 seconds; violet); both together are allowed (crimson). " +
-        "The game reads them only with Sword & Phase Spiders in the executable (Executable Tuning: Enhancements); without it, " +
-        "it is an ordinary spider. ";
+        "brood=1 makes a giant Spider a Broodmother (small spiders come out of her at each quarter of her health lost and when " +
+        "she dies; twice the health and XP; a quarter bigger; sickly green). The game reads them only with " +
+        JetBlackEngineLib.Data.Executable.BgdaExecutable.SpidersCardName + " in the executable (Executable Tuning: Enhancements); without it, it is an ordinary " +
+        "spider. ";
 
     /// <summary>What both cat choices say about the coat and Friendly Cats.</summary>
     private const string CatIntro =
@@ -176,7 +195,7 @@ public partial class AddObjectWindow : Window
         /// <summary>The group's name: the list's heading.</summary>
         public string GroupName => BgdaObjectGroups.Name(Group);
 
-        public string Detail => (Title != null ? $"{Class.Name} with {Preset} · " : "") +
+        public string Detail => (Title != null ? $"{Class.Name} with {Preset?.Replace("\n", ", ")} · " : "") +
                                 (Class.Archive == null ? "no model of its own" : $"{Class.Archive} · {Where}") +
                                 (BgdaObjectUsage.ByClass.TryGetValue(Class.Name, out var use)
                                     ? $" · in {(use.Levels.Count == 1 ? "1 level" : $"{use.Levels.Count} levels")} of the game"
@@ -341,10 +360,18 @@ public partial class AddObjectWindow : Window
             intro = $"A {c.Name} with phase=1: a Phase Spider. A giant one needs more room to land behind a hero, so it blinks " +
                     "less often in narrow places. " + SpiderIntro;
         }
+        else if (choice.Title is BroodmotherTitle or SwordBroodmotherTitle)
+        {
+            intro = (choice.Title == BroodmotherTitle
+                        ? "A Spider with brood=1: a Broodmother. "
+                        : "A Spider with brood=1 and sword=1: a Broodmother who is a Sword Spider too. ") +
+                    "She needs room round her: in a narrow place fewer small spiders come out, or none. " + SpiderIntro;
+        }
         else if (LevelObjects.IsSpiderClass(c.Name))
         {
-            intro = (c.Name == LevelObjects.SpiderClass ? "The giant spider. " : "The small spider, poisonous. ") +
-                    $"See {SwordSpiderTitle} and {PhaseSpiderTitle}: " + SpiderIntro;
+            intro = (c.Name == LevelObjects.SpiderClass
+                        ? $"The giant spider. See {SwordSpiderTitle}, {PhaseSpiderTitle} and {BroodmotherTitle}: "
+                        : $"The small spider, poisonous. See {SwordSpiderTitle} and {PhaseSpiderTitle}: ") + SpiderIntro;
         }
         else if (choice.Title == SittingCatTitle)
         {

@@ -81,11 +81,14 @@ Alliance II files are read with the Dark Alliance formats for now.
     `Beholder` with Xantam's model (`beholder.lmp` from the GOB, else the game's data folder) at his size, and a mini
     beholder at its own.
     **Sword Spider** and **Phase Spider** are a `SmallSpider` with `sword=1` or `phase=1`, and **Giant Sword Spider**
-    and **Giant Phase Spider** a `Spider` (the giant one) with them: with Sword & Phase Spiders in the executable
-    (Executable Tuning's Enhancements tab, see below) a Sword Spider is twice as fast and tougher, and a Phase Spider
-    blinks behind the hero it chases; both properties together are allowed. The note under the properties (here and in
-    the properties panel, for any spider) says which it is and what it does, and what is wrong: no Sword & Phase
-    Spiders in the executable, or `Sword=1` (the game wants `sword=` exactly).
+    and **Giant Phase Spider** a `Spider` (the giant one) with them: with Sword, Phase & Broodmother Spiders in the
+    executable (Executable Tuning's Enhancements tab, see below) a Sword Spider is twice as fast and tougher, and a
+    Phase Spider blinks behind the hero it chases; both properties together are allowed. **Broodmother** is a `Spider`
+    with `brood=1` (small spiders come out of her as she is hurt and when she dies), and **Sword Broodmother** one with
+    `brood=1` and `sword=1`. The note under the properties (here and in the properties panel, for any spider) says
+    which it is and what it does, and what is wrong: the spiders not in the executable, or an earlier test version of
+    them without Broodmothers, `Sword=1` (the game wants `sword=` exactly), `brood=1` on a `SmallSpider` (only a giant
+    can be a Broodmother) or `phase=1` on a Broodmother (she doesn't blink).
     A **Cat** wanders: it stands, walks, gallops and sits down by itself. **Sitting Cat** is a `Cat` with `type=1`:
     it sits for good, now and then playing another sitting idle (a cat by the fire). `color=1` to `9` picks a
     cat's coat (`cata` to `cati` in `CAT.LMP`); without it the coat is random. The game's Cat stops the heroes
@@ -194,7 +197,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   ranks). The tab
   groups them by hero (Adrianna's, Kromlech's, Vahn's, each in alphabetical order); each card shows its tick box and
   opens to its settings. The Enable all toggle at the top of the tab ticks every card at once, the Enemy AI cards,
-  Mini Beholders and Sword & Phase Spiders below included (each keeps its settings); once every card is ticked it reads
+  Mini Beholders and Sword, Phase & Broodmother Spiders below included (each keeps its settings); once every card is ticked it reads
   Disable all and
   unticks them all:
   - Xantam's Fire for Adrianna: the beholder Xantam's fire trails, which burn the monsters in their path;
@@ -334,19 +337,25 @@ Alliance II files are read with the Dark Alliance formats for now.
   its own in six of the stretches below that the feats leave free, so it goes in and out by itself; a file saved
   with its first test version (whose beholders hurt each other) is brought up to date when saved.
 
-  **Sword & Phase Spiders**, another tick box of its own, makes new monsters of the game's spiders, with their model
-  and skins (Add Object's Sword Spider, Phase Spider and their giant kinds). A `SmallSpider` or `Spider` with
+  **Sword, Phase & Broodmother Spiders**, another tick box of its own, makes new monsters of the game's spiders, with
+  their model and skins (Add Object's Sword Spider, Phase Spider, their giant kinds, Broodmother and Sword
+  Broodmother). A `SmallSpider` or `Spider` with
   `sword=1` is a Sword Spider: twice as fast (it walks and runs at twice the speed, every animation, its bite too,
   plays twice as fast, and it pauses half as long after a bite), with 1.5 times the health and XP, tinted dark red.
   With `phase=1` it is a Phase Spider: while chasing a hero 150 to 450 away (and no more than 64 above or below), it
   vanishes in Ilivarra's sparkle and appears behind him, facing him, with Otiluke's shimmer; 45 or 90 degrees round
   him when a wall or a drop is in the way, not at all when there's no room (as the drow warriors' blink); then it
   waits 4 to 6 seconds before it can blink again. It is otherwise an ordinary spider, tinted violet. Both together
-  make a fast, blinking spider, tinted crimson. A chill, poison or a hit's flash still shows over the tint, a chill
-  still slows them and Shatter's freeze still stops them; spiders without these properties are as the game has them.
-  It goes into a third pool of game code nothing runs (87 stretches, 7,204 bytes, which no other patch uses; it takes
-  1,568 bytes of it), in and out by itself; a file saved with its first test version (Sword Spiders only, a brighter
-  red) is brought up to date when saved.
+  make a fast, blinking spider, tinted crimson. A `Spider` with `brood=1` is a Broodmother: each time she loses a
+  quarter of her starting health (at 75%, 50% and 25% left) two small spiders come out round her, and four more when
+  she dies (10 at most). They are ordinary small spiders, built as the game builds the Wisps its bosses summon, where
+  the game's own wall and floor checks find room round her (fewer, or none, in a tight spot). She has twice the
+  health and XP (with `sword=1` a Sword Spider's on top), is drawn a quarter bigger than a giant spider, tinted sickly
+  green, doesn't blink, and releases nothing while frozen solid. A chill, poison or a hit's flash still shows over the
+  tint, a chill still slows them and Shatter's freeze still stops them; spiders without these properties are as the
+  game has them. It goes into a third pool of game code nothing runs (87 stretches, 7,204 bytes, which no other patch
+  uses; it takes 2,768 bytes of it), in and out by itself; a file saved with an earlier test version (Sword Spiders
+  only, a brighter red; or Sword and Phase Spiders without Broodmothers) is brought up to date when saved.
 
   They go into game code nothing ever runs (about 40 KB of it in 99 stretches, the same in the stock executable and
   every three-player build, so three players can still be turned on or off), the borrowed spells' names and

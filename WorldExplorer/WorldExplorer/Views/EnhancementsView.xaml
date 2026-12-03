@@ -206,7 +206,7 @@
             <!-- every card on the tab, the heroes' feats and the monsters' -->
             <WrapPanel Margin="0,2,0,2">
                 <ToggleButton Content="{Binding AllText}" IsChecked="{Binding AllOn, Mode=TwoWay}" IsEnabled="{Binding AllUsable}" Margin="0,0,12,4"
-                              ToolTip="Ticks every card on the tab: the new feats, Smarter Enemies, Enemies Use Feats, Aggressive Bosses, Mini Beholders and Sword &amp; Phase Spiders. Each keeps the settings shown on its card (unticked cards show the tested settings). Once every card is ticked it reads Disable all, and unticks them all." />
+                              ToolTip="Ticks every card on the tab: the new feats, Smarter Enemies, Enemies Use Feats, Aggressive Bosses, Mini Beholders and Sword, Phase &amp; Broodmother Spiders. Each keeps the settings shown on its card (unticked cards show the tested settings). Once every card is ticked it reads Disable all, and unticks them all." />
             </WrapPanel>
 
             <TextBlock Text="NEW FEATS: SPELLS BORROWED FROM THE GAME'S MONSTERS, AND THE GAME'S OWN CUT FEATS" Style="{StaticResource Heading}" Margin="0,8,0,6" />
