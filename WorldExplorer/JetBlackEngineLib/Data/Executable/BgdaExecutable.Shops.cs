@@ -14,8 +14,10 @@
 // high half). New item text goes in the strings only the shop lists use, VA 0x0030B160-0x0030BB10,
 // which are packed again on every change; strings anything else uses stay where they are. Text
 // the game already has nearby (item names such as "longsword") is pointed at instead of copied.
-// The four arrows entries share their lui, so they can only use text near them (arrows, dagger,
-// club, staff ...). The three-player patch changes bytes next to these lists but none of them.
+// An added item's bare name ("sorcrobe") is not copied either: the entry points at the name in the
+// item table's room (its lui gets that address's high half), and is pointed again whenever the added
+// items are rewritten. The four arrows entries share their lui, so they can only use text near them
+// (arrows, dagger, club, staff ...). The three-player patch changes bytes next to these lists but none of them.
 // ═══════════════════════════════════════════════════════════════════════════════
 using System;
 using System.Collections.Generic;
@@ -248,10 +250,33 @@ public partial class BgdaExecutable
         if (addiu >> 26 != 0x09 || ((addiu >> 16) & 31) != 4) return null;          // addiu a0, rs, low
         if (lui >> 26 != 0x0F || ((lui >> 16) & 31) != rs) return null;              // lui rs, high
         var high = lui & 0xFFFF;
-        if (high != NearHigh && high != FarHigh) return null;
         var va = (int)(high << 16) + (short)(addiu & 0xFFFF);
+        // near or far text, or (an entry with its own lui) an added item's name in the item table's room
+        if (high != NearHigh && high != FarHigh && !(slot.OwnLui && InAddedItemsRoom(va))) return null;
         return StringAt((uint)va) is { } text ? (high, va, text) : null;
     }
+
+    private bool InAddedItemsRoom(int va) => va >= AddedItemsVa && va < AddedItemsEnd;
+
+    /// <summary>The instructions (addiu) of the shop entries that may point at an added item's name: those with their own lui.</summary>
+    private static readonly HashSet<int> ShopNameSites = new(ShopSlots.Where(s => s.OwnLui).Select(s => s.AddiuVa));
+
+    /// <summary>Where the item table keeps the name of the added item called <paramref name="text"/>, or null.</summary>
+    private int? AddedItemNameVa(string text, IReadOnlyList<GameItem> items)
+    {
+        for (var i = StockItemCount; i < items.Count; i++)
+        {
+            if (items[i].Name != text) continue;
+            var va = ReadInt(FileOffset(ItemTableVa) + i * ItemRecordSize + ItName);
+            return InAddedItemsRoom(va) && StringAt((uint)va) == text ? va : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>Whether any shop entry's text is an added item's name in the item table's room.</summary>
+    private bool ShopsPointAtAddedItems() =>
+        ShopSlots.Any(slot => slot.OwnLui && Decode(slot) is { } d && InAddedItemsRoom(d.TextVa));
 
     private void RequireShops()
     {
@@ -297,10 +322,20 @@ public partial class BgdaExecutable
     {
         RequireShops();
         var entries = GetShopEntries();
-        var items = GetItems();
         var wanted = entries.Select(e => texts.TryGetValue(e.Number, out var t) ? t : e.Text).ToArray();
         if (wanted.SequenceEqual(entries.Select(e => e.Text))) return;
+        PlaceShopTexts(entries, wanted);
+    }
 
+    /// <summary>
+    /// Points every shop entry at its text in <paramref name="wanted"/> (by entry number): text the game already has
+    /// where the entry reaches, an added item's name in the item table, or a string packed into the shops' own pool.
+    /// <paramref name="entries"/> are the entries as they were read before anything moved; texts that differ from
+    /// theirs are checked.
+    /// </summary>
+    private void PlaceShopTexts(IReadOnlyList<ShopEntry> entries, string[] wanted)
+    {
+        var items = GetItems();
         foreach (var e in entries)
         {
             var text = wanted[e.Number];
@@ -342,9 +377,8 @@ public partial class BgdaExecutable
         for (var i = 0; i < entries.Count; i++)
         {
             var slot = ShopSlots[i];
-            var current = Decode(slot)!.Value;
             var text = wanted[i];
-            if (current.High == FarHigh)
+            if ((ReadU32(FileOffset(slot.LuiVa)) & 0xFFFF) == FarHigh)
             {
                 var far = FindString(text, FarHigh, _ => true);
                 if (far >= 0)
@@ -362,6 +396,11 @@ public partial class BgdaExecutable
             high[i] = NearHigh;
             var near = FindString(text, NearHigh, va => !InFree(va));
             if (near >= 0) target[i] = near;
+            else if (slot.OwnLui && AddedItemNameVa(text, items) is { } name)
+            {
+                target[i] = name;                                       // an added item's name: no copy
+                high[i] = (uint)((name + 0x8000) >> 16);
+            }
             else if (!needed.Contains(text)) needed.Add(text);
         }
 
@@ -371,8 +410,11 @@ public partial class BgdaExecutable
         {
             var room = free.Sum(f => f.End - f.Start);
             var need = needed.Sum(t => t.Length + 1);
-            throw new ArgumentException($"The shops' item texts need {need - room} more bytes than there is room for; " +
-                                        "shorten some, or use item names on their own (they cost nothing).");
+            // the room is in pieces between strings other code uses, so the texts can fail to fit with bytes to spare
+            throw new ArgumentException(need > room
+                ? $"The shops' item texts need {need - room} more bytes than there is room for; shorten some, or use item names on their own (they cost nothing)."
+                : $"The shops' item texts don't fit: they take {need} bytes and {room} are free, but in {free.Count} pieces (the longest {free.Max(f => f.End - f.Start)} bytes); " +
+                  "shorten some, or use item names on their own (they cost nothing).");
         }
 
         foreach (var (start, end) in free) Array.Clear(_data, FileOffset(start), end - start);

@@ -21,10 +21,11 @@ namespace WorldExplorer;
 /// object. Then where it goes, which way it faces and its properties. An
 /// ItemProp's item= property is checked as it is typed (LevelItemPropCheck),
 /// a Beholder's scale= (LevelBeholderCheck) and a Cat's type= and color=
-/// (LevelCatCheck), a spider's sword=, phase= and brood= (LevelSpiderCheck). Mini Beholder is a Beholder that starts with scale=50
+/// (LevelCatCheck), a spider's sword=, phase= and brood= (LevelSpiderCheck), a monster's champion= (LevelChampionCheck). Mini Beholder is a Beholder that starts with scale=50
 /// (the Mini Beholders patch, Executable Tuning: Enhancements); Sitting Cat is a Cat that starts with type=1; Sword Spider and
 /// Phase Spider are a SmallSpider with sword=1 or phase=1, and their giant kinds a Spider; Broodmother is a Spider with
-/// brood=1 and Sword Broodmother one with brood=1 and sword=1 (the spiders patch: Sword, Phase &amp; Broodmother Spiders). Adding a cat puts Friendly Cats into the executable
+/// brood=1 and Sword Broodmother one with brood=1 and sword=1 (the spiders patch: Sword, Phase &amp; Broodmother Spiders); Champion Kobold
+/// and the like are each of the ordinary kinds that read their properties with champion=1, always a Champion (Champion Monsters). Adding a cat puts Friendly Cats into the executable
 /// (LevelView.PutFriendlyCatsIn). A model from an archive whose model has parts to pick (a bar patron's tankard, hats and
 /// hair: VifMeshOptions) offers them as choices; the ones ticked go into its animMask= property.
 /// The classes are listed by group (BgdaObjectGroups: characters, monsters,
@@ -108,6 +109,15 @@ public partial class AddObjectWindow : Window
                 $"({SpidersPatch}).", SwordBroodmotherTitle, LevelObjects.SwordBroodmotherPreset));
         }
 
+        // each ordinary kind that reads its properties with champion=1: always a Champion, with Champion Monsters in the executable
+        foreach (var name in LevelObjects.ChampionClasses.Where(LevelObjects.ReadsChampion))
+        {
+            if (BgdaObjectClasses.Find(name) is not { } monster) continue;
+            choices.Add(new ClassChoice(monster, KindName(monster.Kind), Where(monster.Archive), BgdaObjectGroups.Of(name),
+                $"A Champion: always one, with a power at random, bigger, tougher and glowing in its power's colour ({ChampionsPatch}). " +
+                BgdaObjectGroups.Description(name), ChampionTitle + name, LevelObjects.ChampionPreset));
+        }
+
         if (BgdaObjectClasses.Find(LevelObjects.CatClass) is { } cat)
         {
             // a Cat with type=1: it sits for good (a cat by the fire)
@@ -163,9 +173,28 @@ public partial class AddObjectWindow : Window
     private const string PhaseSpiderTitle = "Phase Spider", GiantPhaseSpiderTitle = "Giant Phase Spider";
     private const string BroodmotherTitle = "Broodmother", SwordBroodmotherTitle = "Sword Broodmother";
 
+    /// <summary>What a Champion choice's title starts with: "Champion Kobold".</summary>
+    private const string ChampionTitle = "Champion ";
+
     /// <summary>Where the spider choices' patch is turned on.</summary>
     private const string SpidersPatch =
         JetBlackEngineLib.Data.Executable.BgdaExecutable.SpidersCardName + ", Executable Tuning: Enhancements";
+
+    /// <summary>Where the Champion choices' patch is turned on.</summary>
+    private const string ChampionsPatch =
+        JetBlackEngineLib.Data.Executable.BgdaExecutable.ChampionsCardName + ", Executable Tuning: Enhancements";
+
+    /// <summary>What a Champion choice says about champion= and the patch, for a <paramref name="className"/>.</summary>
+    private static string ChampionIntro(string className) =>
+        $"champion=2 to 9 picks its power instead ({JetBlackEngineLib.Data.Executable.BgdaExecutable.ChampionPowerList}: the " +
+        "note below says what it does), champion=-1 makes it never a Champion, and without champion= it is one by chance " +
+        $"({JetBlackEngineLib.Data.Executable.BgdaExecutable.ChampionChanceText}). A Champion is drawn " +
+        $"{JetBlackEngineLib.Data.Executable.BgdaExecutable.ChampionSize:0.#} times as big, has " +
+        $"{JetBlackEngineLib.Data.Executable.BgdaExecutable.ChampionHealth:0.#} times the health and XP, hits " +
+        $"{JetBlackEngineLib.Data.Executable.BgdaExecutable.ChampionDamage:0.#} times as hard and drops a second, richer loot, " +
+        "glowing in its power's colour. The game reads champion= only with " +
+        JetBlackEngineLib.Data.Executable.BgdaExecutable.ChampionsCardName + " in the executable (Executable Tuning: " +
+        $"Enhancements); without it, it is an ordinary {className}. ";
 
     /// <summary>What the spider choices say about the two properties and the patch.</summary>
     private const string SpiderIntro =
@@ -338,7 +367,12 @@ public partial class AddObjectWindow : Window
         var gobName = _gob?.Name ?? "the GOB";
         ShowPreset(choice.Preset);
         var intro = "";
-        if (choice.Title == MiniBeholderTitle)
+        if (choice.Title != null && choice.Title.StartsWith(ChampionTitle, StringComparison.Ordinal))
+        {
+            intro = $"A {c.Name} with champion=1: always a Champion, its power picked at random each time the level loads. " +
+                    ChampionIntro(c.Name);
+        }
+        else if (choice.Title == MiniBeholderTitle)
         {
             intro = "A Beholder with scale=50: a mini beholder, Xantam at half his size (scale= is a percentage of his size, " +
                     $"{LevelObjects.MiniBeholderScaleMin} to {LevelObjects.MiniBeholderScaleMax}). It is an ordinary monster with " +
@@ -382,6 +416,16 @@ public partial class AddObjectWindow : Window
         {
             intro = "A cat that wanders: it stands, walks, gallops and sits down by itself (type=1 makes it sit for good: see " +
                     $"{SittingCatTitle}). " + CatIntro;
+        }
+
+        // one of the ordinary kinds as itself: it may be a Champion by chance
+        if (choice.Title == null && LevelObjects.IsChampionClass(c.Name))
+        {
+            intro += $"With {JetBlackEngineLib.Data.Executable.BgdaExecutable.ChampionsCardName} in the executable it may be a " +
+                     $"Champion by chance ({JetBlackEngineLib.Data.Executable.BgdaExecutable.ChampionChanceText}); " +
+                     (LevelObjects.ReadsChampion(c.Name)
+                         ? $"champion=1 makes it one always: see {ChampionTitle}{c.Name}. "
+                         : "the game gives it no properties, so champion= does nothing on it. ");
         }
 
         string text;
@@ -446,7 +490,8 @@ public partial class AddObjectWindow : Window
 
     /// <summary>
     /// For an ItemProp, what the game lays with the properties as typed; for a Beholder (Mini Beholder too), whether it is
-    /// Xantam or a mini beholder and how big; for a spider, whether it is a Sword or Phase Spider; and what is wrong with them.
+    /// Xantam or a mini beholder and how big; for a spider, whether it is a Sword or Phase Spider; for a monster, whether it is a
+    /// Champion; and what is wrong with them.
     /// </summary>
     private void UpdateItemPropNote()
     {

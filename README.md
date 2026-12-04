@@ -101,6 +101,17 @@ Alliance II files are read with the Dark Alliance formats for now.
     which it is and what it does, and what is wrong: the spiders not in the executable, or an earlier test version of
     them without Broodmothers, `Sword=1` (the game wants `sword=` exactly), `brood=1` on a `SmallSpider` (only a giant
     can be a Broodmother) or `phase=1` on a Broodmother (she doesn't blink).
+    **Champion Kobold**, **Champion Ogre** and the like (one for each of the 29 ordinary kinds that read their
+    properties) are that monster with `champion=1`: with Champion Monsters in the executable (Executable Tuning's
+    Enhancements tab, see below) it is always a Champion, bigger, tougher and glowing in its power's colour, its power
+    picked at random each time the level loads. `champion=2` to `9` picks the power instead (2 Fiery, 3 Frost,
+    4 Shocking, 5 Venomous, 6 Swift, 7 Vampiric, 8 Regenerating, 9 Stoneskin), `champion=-1` makes it never a Champion,
+    and without `champion=` it is one by chance. The note under the properties (here and in the properties panel) says
+    what `champion=` makes it and what that power does, for any of the 31 kinds when it has a `champion=` or the
+    Champions are in the executable, and what is wrong: the Champions not in the executable, `Champion=2` (the game
+    wants `champion=` exactly), `champion=` on a slime or gelatinous cube (the game gives them no properties, so they
+    are Champions by chance only) or on something that is never one (a boss, a townsperson, a ghost, a gas spore, a
+    wisp or an object). A spider's note says both what its spider properties and its `champion=` make it.
     A **Cat** wanders: it stands, walks, gallops and sits down by itself. **Sitting Cat** is a `Cat` with `type=1`:
     it sits for good, now and then playing another sitting idle (a cat by the fire). `color=1` to `9` picks a
     cat's coat (`cata` to `cati` in `CAT.LMP`); without it the coat is random. The game's Cat stops the heroes
@@ -209,7 +220,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   ranks). The tab
   groups them by hero (Adrianna's, Kromlech's, Vahn's, each in alphabetical order); each card shows its tick box and
   opens to its settings. The Enable all toggle at the top of the tab ticks every card at once, the Enemy AI cards,
-  Mini Beholders and Sword, Phase & Broodmother Spiders below included (each keeps its settings); once every card is ticked it reads
+  Mini Beholders, Sword, Phase & Broodmother Spiders and Champion Monsters below included (each keeps its settings); once every card is ticked it reads
   Disable all and
   unticks them all:
   - Xantam's Fire for Adrianna: the beholder Xantam's fire trails, which burn the monsters in their path;
@@ -368,6 +379,27 @@ Alliance II files are read with the Dark Alliance formats for now.
   game has them. It goes into a third pool of game code nothing runs (87 stretches, 7,204 bytes, which no other patch
   uses; it takes 2,768 bytes of it), in and out by itself; a file saved with an earlier test version (Sword Spiders
   only, a brighter red; or Sword and Phase Spiders without Broodmothers) is brought up to date when saved.
+
+  **Champion Monsters**, another tick box of its own, makes rarer, stronger copies of the game's ordinary monsters:
+  the 31 kinds from kobolds to golems, both spiders, the drow, slimes and gelatinous cubes among them (never bosses,
+  townsfolk, ghosts, gas spores or wisps). Each one a level makes may be a Champion by chance, picked again each time
+  the level loads: Easy 3%, Normal 5%, Hard 8%, Extreme 12%, with one of the eight powers at random. In a level,
+  `champion=1` makes one always (a power at random), `champion=2` to `9` with that power, and `champion=-1` never;
+  the game gives slimes and gelatinous cubes no properties, so they are Champions by chance only. A Champion is drawn
+  1.3 times as big and has 3 times the health and XP, 1.25 times the armour class and 1.5 times the damage (its
+  arrows and spells too), and when it dies it drops a second, richer loot as well as its own: gold for sure, a potion
+  (now and then arrows) and usually an item, picked with twice the usual budget. It glows in its power's colour,
+  pulsing gently: **Fiery** (orange) sets heroes alight with half its blows and is immune to fire; **Frost** (ice
+  blue) chills and slows them with every blow and is immune to cold; **Shocking** (yellow) stuns them with a quarter
+  of its blows and is immune to lightning; **Venomous** (green) poisons them with half its blows and is immune to acid;
+  **Swift** (bright white) moves and attacks twice as fast; **Vampiric** (crimson) heals by half the damage it deals;
+  **Regenerating** (teal) heals 3% of its full health every 1.3 seconds when it hasn't been hit for 3 seconds;
+  **Stoneskin** (dull stone) takes half damage from swords, maces, axes and arrows. A hero who resists an element takes
+  half of such a blow, an immune one none; a chill, poison or a hit's flash still shows over the colour. A Champion
+  spider can be a Sword, Phase or Broodmother spider too, and the bonuses stack (a Swift Sword Spider is four times as
+  fast). It goes into the third pool, in stretches the spiders don't use (it takes 2,108 bytes, leaving 2,328 with
+  both in), in and out by itself, with or without the spiders, the other cards and three players. It was played in
+  the game as Champion test 1.
 
   They go into game code nothing ever runs (about 40 KB of it in 99 stretches, the same in the stock executable and
   every three-player build, so three players can still be turned on or off), the borrowed spells' names and
