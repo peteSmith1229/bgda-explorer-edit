@@ -317,11 +317,16 @@ public partial class BgdaExecutable
             if (edits.WisdomCharisma == true) SetWisdomCharisma(true);
             if (edits.WhoMayUse == true) SetWhoMayUse(true);
             foreach (var (vif, tex) in edits.AddedModels) AddItemModel(vif, tex);
-            if (edits.AddedItems != null) SetAddedItems(edits.AddedItems);
+            // shop entries that point at an added item's name are pointed again once the items are in their new places
+            // (with this edit's own shop texts, so an item and the entry that sold it can go together)
+            var shopsBefore = edits.AddedItems != null && ShopsProblem() == null && ShopsPointAtAddedItems() ? GetShopEntries() : null;
+            if (edits.AddedItems != null) WriteAddedItems(edits.AddedItems);
             foreach (var item in edits.Items) SetItem(item);
             foreach (var (index, (vif, tex)) in edits.Models) SetItemModel(index, vif, tex);
             for (var k = 0; k < edits.RemoveAddedModels; k++) RemoveLastAddedModel();
-            if (edits.ShopTexts.Count > 0) SetShopTexts(edits.ShopTexts);
+            if (shopsBefore != null)
+                PlaceShopTexts(shopsBefore, shopsBefore.Select(e => edits.ShopTexts.TryGetValue(e.Number, out var t) ? t : e.Text).ToArray());
+            else if (edits.ShopTexts.Count > 0) SetShopTexts(edits.ShopTexts);
             if (edits.MaterialMultipliers != null) SetMaterialMultipliers(edits.MaterialMultipliers);
             if (edits.StanceWeights != null) SetStanceWeights(edits.StanceWeights);
             if (edits.Glow is { } glow) SetEnchantGlow(glow);
@@ -617,6 +622,33 @@ public partial class BgdaExecutable
     public void SetAddedItems(IReadOnlyList<GameItem> items)
     {
         RequireItems();
+        // shop entries that sell an added item by its bare name point at the name in this room: they are pointed again
+        if (ShopsProblem() == null && ShopsPointAtAddedItems())
+        {
+            var entries = GetShopEntries();
+            foreach (var e in entries.Where(e => AddedItemNameVa(e.Text, GetItems()) != null && items.All(i => i.Name != e.Text)))
+                throw new ArgumentException($"{ShopStockName(e.Stock)}, {e.List} item {e.Number} sells \"{e.Text}\": change what the shop sells first.");
+            var before = (byte[])_data.Clone();
+            try
+            {
+                WriteAddedItems(items);
+                PlaceShopTexts(entries, entries.Select(e => e.Text).ToArray());
+            }
+            catch
+            {
+                _data = before;
+                ForgetReferences();
+                throw;
+            }
+
+            return;
+        }
+
+        WriteAddedItems(items);
+    }
+
+    private void WriteAddedItems(IReadOnlyList<GameItem> items)
+    {
         var current = GetItems();
         if (items.Count == 0 && current.Count == StockItemCount) return;
         if (items.Count > 0 && ItemRoomProblem() is { } room) throw new InvalidOperationException(room);
@@ -736,7 +768,8 @@ public partial class BgdaExecutable
                 or 0x31 or 0x37 or 0x39 or 0x3F)) continue;
             if (at - luiAt[rs] > LuiWindow * 4) continue;
             var target = lastLui[rs] + (short)(w & 0xFFFF);
-            if (target >= AddedItemsVa && target < roomEndVa) list.Add(at + VaToFile);
+            // (a shop entry may point at an added item's name there: SetAddedItems points it again)
+            if (target >= AddedItemsVa && target < roomEndVa && !ShopNameSites.Contains(at + VaToFile)) list.Add(at + VaToFile);
         }
 
         return _roomReferences = list;
