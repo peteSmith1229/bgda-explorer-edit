@@ -22,8 +22,8 @@
 // Every box is text so a half-typed value never throws; SettingsProblem says what is wrong. Below the heroes' feats,
 // the Enemy AI cards (three parts of the feats patch) and the New Enemies part: the Mini Beholders card, a patch of its
 // own (BgdaExecutable.MiniBeholders.cs) in stretches of the feats pool the feats leave free, and the Sword, Phase &
-// Broodmother Spiders card (BgdaExecutable.Spiders.cs), in the third pool, each put in and taken out by itself. No WPF types, so it runs in
-// tests.
+// Broodmother Spiders card (BgdaExecutable.Spiders.cs) and the Champion Monsters card (BgdaExecutable.Champions.cs), both in the
+// third pool, each put in and taken out by itself. No WPF types, so it runs in tests.
 //
 // Saving (ExecutableEditorWindow.SaveAs_Click): ReadSpells checks the boxes before the file name is
 // asked for; ApplySpells writes the executable's part once it is chosen, before the Three Players tab's
@@ -1040,6 +1040,107 @@ public sealed class SpidersCard : ObservableObject
     }
 }
 
+/// <summary>
+/// The Champion Monsters card (the New Enemies part of the tab): on or off, with no settings. With it in, any of the 31
+/// ordinary kinds a level makes may be a Champion, a rarer, stronger copy of it with one of eight powers, by chance or by its
+/// champion= property (BgdaExecutable.Champions.cs). It is a patch of its own, in the third pool of unused game code (stretches
+/// the spiders don't use): it goes in and out by itself, with or without the spiders, the other cards and three players.
+/// </summary>
+public sealed class ChampionsCard : ObservableObject
+{
+    private readonly EnhancementsModel _owner;
+    private ChampionsState _state;
+    private string _detail = "";
+    private string? _problem;
+    private bool _on;
+
+    internal ChampionsCard(EnhancementsModel owner) => _owner = owner;
+
+    public string Title => BgdaExecutable.ChampionsCardName;
+
+    /// <summary>What it does in the game.</summary>
+    public string Description =>
+        "Rarer, stronger copies of the game's ordinary monsters: kobolds, gnolls, bugbears, ogres, skeletons, zombies, the " +
+        "drow, both spiders, the golems and the rest (31 kinds; never bosses, townsfolk, ghosts, gas spores or wisps). Each " +
+        $"one a level makes may be a Champion by chance ({BgdaExecutable.ChampionChanceText}), picked again each time the " +
+        "level loads. In a level, champion=1 makes one always, with a power at random, champion=2 to 9 with that power " +
+        $"({BgdaExecutable.ChampionPowerList}), and champion=-1 never (the game gives slimes and gelatinous cubes no " +
+        $"properties: chance only). A Champion is drawn {BgdaExecutable.ChampionSize:0.#} times as big and has " +
+        $"{BgdaExecutable.ChampionHealth:0.#} times the health and XP, {BgdaExecutable.ChampionArmour:0.##} times the armour " +
+        $"class and {BgdaExecutable.ChampionDamage:0.#} times the damage (its arrows and spells too), and when it dies it drops " +
+        "a second, richer loot: gold for sure, a potion (now and then arrows) and usually an item, picked with twice the " +
+        "usual budget. It glows in its power's colour, pulsing gently: Fiery (orange) sets heroes alight with half its blows " +
+        "and is immune to fire; Frost (ice blue) chills and slows them with every blow and is immune to cold; Shocking " +
+        "(yellow) stuns them with a quarter of its blows and is immune to lightning; Venomous (green) poisons them with half " +
+        "its blows and is immune to acid; Swift (bright white) moves and attacks twice as fast; Vampiric (crimson) heals by " +
+        "half the damage it deals; Regenerating (teal) heals when it hasn't been hit for 3 seconds; Stoneskin (dull stone) " +
+        "takes half damage from swords, maces, axes and arrows. A hero who resists an element takes half of such a blow, an " +
+        "immune one none. A chill, poison or a hit's flash still shows over the colour. A Champion spider can be a Sword, " +
+        "Phase or Broodmother spider too, and the bonuses stack. In the level editor, Add Object has a Champion of each kind " +
+        "that reads its properties. It works with or without the spiders, the new feats, the other cards and three players.";
+
+    public bool On
+    {
+        get => _on;
+        set
+        {
+            if (SetProperty(ref _on, value)) _owner.Edited();
+        }
+    }
+
+    /// <summary>The Champions in the executable as it was loaded or last saved.</summary>
+    public ChampionsState State => _state;
+
+    /// <summary>The tick box can be used: the file is one the patch knows, and it can go in when it isn't in.</summary>
+    public bool Usable => _state != ChampionsState.Unrecognized && (InFile || _problem == null);
+
+    /// <summary>The executable has it now.</summary>
+    public bool InFile => _state == ChampionsState.On;
+
+    /// <summary>True when saving changes it in the executable.</summary>
+    public bool Changed => Usable && _on != InFile;
+
+    /// <summary>What is in the file and what saving does with it, in a sentence or two.</summary>
+    public string Status
+    {
+        get
+        {
+            if (_state == ChampionsState.Unrecognized)
+                return _detail + " The Champions can't be put in or taken out here.";
+            if (!Usable) return "Can't be put in: " + _problem;
+            if (InFile)
+            {
+                return _on
+                    ? _detail + " Saving keeps it."
+                    : "Taken out when you save: no monster is a Champion and champion= does nothing again, and the game's own " +
+                      "code goes back where it was.";
+            }
+
+            return _on
+                ? "Goes in when you save. It works with or without the spiders, the new feats, the other cards and three players."
+                : "Not in this executable: no monster is a Champion and champion= does nothing. Tick the box to put it in.";
+        }
+    }
+
+    /// <summary>Reads the patch's state from <paramref name="exe"/> (on opening, and after saving).</summary>
+    internal void Load(BgdaExecutable exe)
+    {
+        _state = exe.GetChampionsState(out _detail);
+        _problem = _state == ChampionsState.Off ? exe.ChampionsCantGoIn() : null;
+        _on = InFile;
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(State));
+    }
+
+    internal void Refresh()
+    {
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(Usable));
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(Changed));
+    }
+}
+
 public sealed class EnhancementsModel : ObservableObject
 {
     private readonly BgdaExecutable _exe;
@@ -1109,6 +1210,7 @@ public sealed class EnhancementsModel : ObservableObject
         EnemyAiCards = new[] { SmarterEnemies, EnemiesUseFeats, AggressiveBosses };
         MiniBeholders = new MiniBeholdersCard(this);
         Spiders = new SpidersCard(this);
+        Champions = new ChampionsCard(this);
         Groups = HeroOrder.Select(h => new SpellGroup(h, Spells.Where(c => c.Info.Hero == h)
                                                            .OrderBy(c => c.Info.Title, StringComparer.CurrentCultureIgnoreCase).ToList()))
                           .Where(g => g.Cards.Count > 0).ToList();
@@ -1123,13 +1225,14 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>
     /// The Enable all / Disable all toggle at the top of the tab: true when every card is ticked, the fifteen spells', the
-    /// three Enemy AI cards', Mini Beholders and the spiders' (each when it can be used). Setting it ticks or
+    /// three Enemy AI cards', Mini Beholders, the spiders' and the Champions' (each when it can be used). Setting it ticks or
     /// unticks them all; each card keeps the settings in its boxes.
     /// </summary>
     public bool AllOn
     {
         get => Spells.All(c => c.On) && EnemyAiCards is { } ai && ai.All(c => c.On) &&
-               MiniBeholders is { } mini && (mini.On || !mini.Usable) && Spiders is { } spiders && (spiders.On || !spiders.Usable);
+               MiniBeholders is { } mini && (mini.On || !mini.Usable) && Spiders is { } spiders && (spiders.On || !spiders.Usable) &&
+               Champions is { } champions && (champions.On || !champions.Usable);
         set
         {
             if (Usable)
@@ -1140,11 +1243,12 @@ public sealed class EnhancementsModel : ObservableObject
 
             if (MiniBeholders.Usable) MiniBeholders.On = value;
             if (Spiders.Usable) Spiders.On = value;
+            if (Champions.Usable) Champions.On = value;
         }
     }
 
-    /// <summary>The toggle can be used: the feats, Mini Beholders or the spiders can be.</summary>
-    public bool AllUsable => Usable || MiniBeholders is { Usable: true } || Spiders is { Usable: true };
+    /// <summary>The toggle can be used: the feats, Mini Beholders, the spiders or the Champions can be.</summary>
+    public bool AllUsable => Usable || MiniBeholders is { Usable: true } || Spiders is { Usable: true } || Champions is { Usable: true };
 
     /// <summary>The toggle's text: "Disable all" once every card is ticked, else "Enable all".</summary>
     public string AllText => AllOn ? "Disable all" : "Enable all";
@@ -1173,6 +1277,10 @@ public sealed class EnhancementsModel : ObservableObject
     /// Spider with brood=1.</summary>
     public SpidersCard Spiders { get; }
 
+    /// <summary>The Champion Monsters card (the New Enemies part of the tab): an ordinary monster may be a Champion, by chance or
+    /// by its champion=.</summary>
+    public ChampionsCard Champions { get; }
+
     /// <summary>Improved Enemy AI's parts in the executable as it was loaded or last saved (0: not in).</summary>
     internal int LoadedEnemyAi { get; private set; }
 
@@ -1192,6 +1300,7 @@ public sealed class EnhancementsModel : ObservableObject
         foreach (var card in EnemyAiCards) card.Load();
         MiniBeholders.Load(_exe);
         Spiders.Load(_exe);
+        Champions.Load(_exe);
         PowerAttackMana = _exe.GetFeatSpells().FirstOrDefault(f => f.Name == "powerattack")?.EnergyCost;
         _namesApplied = false;
         foreach (var card in Spells)
@@ -1217,8 +1326,8 @@ public sealed class EnhancementsModel : ObservableObject
              "with or without three players."
     };
 
-    /// <summary>True when saving changes the executable's spells, Improved Enemy AI, Mini Beholders or the spiders.</summary>
-    public bool Changed => FeatsChanged || MiniBeholders.Changed || Spiders.Changed;
+    /// <summary>True when saving changes the executable's spells, Improved Enemy AI, Mini Beholders, the spiders or the Champions.</summary>
+    public bool Changed => FeatsChanged || MiniBeholders.Changed || Spiders.Changed || Champions.Changed;
 
     /// <summary>True when saving changes the executable's spells or Improved Enemy AI (the feats patch).</summary>
     private bool FeatsChanged => Usable && (Spells.Any(c => c.Changed) || EnemyAiCards.Any(c => c.Changed) ||
@@ -1247,10 +1356,10 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>
     /// Writes the spells (<paramref name="spells"/> from <see cref="ReadSpells"/>), Improved Enemy AI (the three Enemy AI cards'
-    /// parts), Mini Beholders and the spiders into the executable as the tab says: put in, updated, their settings changed, or
-    /// taken out. Each patch is written only when its cards changed (the feats leave the mini beholders' stretches alone, and the
-    /// mini beholders the feats'; the spiders are in a pool of their own). Throws InvalidOperationException when the file can't
-    /// take them.
+    /// parts), Mini Beholders, the spiders and the Champions into the executable as the tab says: put in, updated, their settings
+    /// changed, or taken out. Each patch is written only when its cards changed (the feats leave the mini beholders' stretches
+    /// alone, and the mini beholders the feats'; the spiders and the Champions are in a pool of their own, in stretches of their
+    /// own). Throws InvalidOperationException when the file can't take them.
     /// </summary>
     public void ApplySpells(IReadOnlyDictionary<BorrowedSpell, BorrowedSpellSettings> spells)
     {
@@ -1263,6 +1372,7 @@ public sealed class EnhancementsModel : ObservableObject
 
         if (MiniBeholders.Changed) _exe.SetMiniBeholders(MiniBeholders.On);
         if (Spiders.Changed) _exe.SetSpiders(Spiders.On);
+        if (Champions.Changed) _exe.SetChampions(Champions.On);
     }
 
     // ═══════════════════════════════ GTEXT.LMP: the names ═══════════════════════════════
@@ -1409,10 +1519,11 @@ public sealed class EnhancementsModel : ObservableObject
                    (used > 0 ? $"The feats take {used:N0} bytes of it (the same for one spell, all fifteen or an Enemy AI card alone). " : "") +
                    $"Mini Beholders keep {mini:N0} bytes of it ({BgdaExecutable.MiniBeholdersStretches} stretches the feats leave free), " +
                    (MiniBeholders.On ? "which they use; " : "in or not; ") +
-                   $"{BgdaExecutable.FeatPoolBytes - used - mini:N0} bytes are free for more. {BgdaExecutable.SpidersCardName} go into a third " +
-                   $"pool of such code, {BgdaExecutable.Pool3Stretches} stretches and {BgdaExecutable.Pool3Bytes:N0} bytes, which " +
-                   $"nothing else uses: they take {BgdaExecutable.SpidersBytes:N0} bytes of it when in, leaving " +
-                   $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0):N0} free.";
+                   $"{BgdaExecutable.FeatPoolBytes - used - mini:N0} bytes are free for more. {BgdaExecutable.SpidersCardName} and " +
+                   $"{BgdaExecutable.ChampionsCardName} go into a third pool of such code, {BgdaExecutable.Pool3Stretches} stretches and " +
+                   $"{BgdaExecutable.Pool3Bytes:N0} bytes, which nothing else uses, each in stretches of its own: the spiders take " +
+                   $"{BgdaExecutable.SpidersBytes:N0} bytes of it when in and the Champions {BgdaExecutable.ChampionsBytes:N0}, leaving " +
+                   $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0) - (Champions.On ? BgdaExecutable.ChampionsBytes : 0):N0} free.";
         }
     }
 
@@ -1429,6 +1540,7 @@ public sealed class EnhancementsModel : ObservableObject
         }
         MiniBeholders?.Refresh();
         Spiders?.Refresh();
+        Champions?.Refresh();
         OnPropertyChanged(nameof(AllOn));
         OnPropertyChanged(nameof(AllText));
         OnPropertyChanged(nameof(StateText));

@@ -6,7 +6,7 @@
 // mini beholder at that size, with its health, XP and bite. The executable is the one LevelItemPropCheck finds (the one last
 // opened or saved in Executable Tuning, or SLES_506.72 next to the game's data), read once and again only when it changes.
 // LevelObjectChecks.Describe gives the level view the note for any object: an ItemProp's, a Beholder's, a Cat's, a spider's,
-// or none.
+// or none, with a monster's champion= (LevelChampionCheck) added.
 // No WPF types, so it runs in tests.
 // ═══════════════════════════════════════════════════════════════════════════════
 using System;
@@ -54,16 +54,18 @@ public static class LevelObjectChecks
     /// <summary>
     /// The note for an object of <paramref name="className"/> with <paramref name="properties"/>: an ItemProp's item
     /// (LevelItemPropCheck), a Beholder's size (LevelBeholderCheck), a Cat's ways, coat and talking (LevelCatCheck), a spider's
-    /// kind (LevelSpiderCheck: Sword, Phase, both or ordinary); null for any other class.
+    /// kind (LevelSpiderCheck: Sword, Phase, both or ordinary); then, for one of the kinds that can be Champions or an object
+    /// with a champion=, what that makes it (LevelChampionCheck); null for any other object.
     /// </summary>
     public static ItemPropNote? Describe(string className, IReadOnlyList<string> properties, string? remembered,
-        IReadOnlyList<string?> dataFolders) => className switch
-    {
-        LevelObjects.ItemPropClass => LevelItemPropCheck.Describe(properties, remembered, dataFolders),
-        LevelObjects.BeholderClass => LevelBeholderCheck.Describe(properties, remembered, dataFolders),
-        LevelObjects.CatClass => LevelCatCheck.Describe(properties, remembered, dataFolders),
-        LevelObjects.SmallSpiderClass or LevelObjects.SpiderClass =>
-            LevelSpiderCheck.Describe(className, properties, remembered, dataFolders),
-        _ => null
-    };
+        IReadOnlyList<string?> dataFolders) =>
+        LevelChampionCheck.AddTo(className switch
+        {
+            LevelObjects.ItemPropClass => LevelItemPropCheck.Describe(properties, remembered, dataFolders),
+            LevelObjects.BeholderClass => LevelBeholderCheck.Describe(properties, remembered, dataFolders),
+            LevelObjects.CatClass => LevelCatCheck.Describe(properties, remembered, dataFolders),
+            LevelObjects.SmallSpiderClass or LevelObjects.SpiderClass =>
+                LevelSpiderCheck.Describe(className, properties, remembered, dataFolders),
+            _ => null
+        }, className, properties, remembered, dataFolders);
 }

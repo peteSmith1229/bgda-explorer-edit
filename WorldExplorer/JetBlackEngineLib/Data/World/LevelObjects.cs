@@ -23,6 +23,22 @@ public enum SpiderKind
     SwordBrood = Sword | Brood
 }
 
+/// <summary>What a monster's champion= makes it with Champion Monsters (BgdaExecutable.Champions.cs).</summary>
+public enum ChampionChoice
+{
+    /// <summary>No champion= (or 0): a Champion by chance, by the difficulty, with a power at random.</summary>
+    Chance,
+
+    /// <summary>champion= below 0: never a Champion.</summary>
+    Never,
+
+    /// <summary>champion=1, or 10 and up: always a Champion, with a power at random.</summary>
+    AnyPower,
+
+    /// <summary>champion=2 to 9: always a Champion, with that power (Fiery to Stoneskin).</summary>
+    Power
+}
+
 /// <summary>
 /// New objects for a Baldur's Gate: Dark Alliance level (objects.ob). An object
 /// is a class name (what the game's object factory creates, see
@@ -316,6 +332,83 @@ public static class LevelObjects
                 if (name.Trim().Equals(key, StringComparison.OrdinalIgnoreCase))
                     problems.Add($"The game doesn't read \"{property}\": it wants {key}= exactly (lower case, no spaces).");
             }
+        }
+
+        return problems;
+    }
+
+    /// <summary>
+    /// The property Champion Monsters reads (BgdaExecutable.Champions.cs; the game compares the eight letters, then wants '='):
+    /// below 0 never a Champion, 2 to 9 one with that power, 1 or 10 and up one with a power at random, 0 or none by chance.
+    /// </summary>
+    public const string ChampionKey = "champion";
+
+    /// <summary>What Add Object puts in a new Champion's properties: always one, with a power at random.</summary>
+    public const string ChampionPreset = "champion=1";
+
+    /// <summary>The classes that can be Champions: the 31 kinds Improved Enemy AI knows, the Wisp left out.</summary>
+    public static IReadOnlyList<string> ChampionClasses => Executable.ChampionPatch.Kinds;
+
+    /// <summary>The two of them the game gives no properties (the base creature constructor's t1 = 0): Champions by chance only.</summary>
+    public static readonly IReadOnlyList<string> ChampionClassesWithoutProperties = new[] { "GelCube", "Slime" };
+
+    /// <summary>True for a class that can be a Champion.</summary>
+    public static bool IsChampionClass(string className) => ChampionClasses.Contains(className, StringComparer.Ordinal);
+
+    /// <summary>True for a class that can be a Champion and reads champion=.</summary>
+    public static bool ReadsChampion(string className) =>
+        IsChampionClass(className) && !ChampionClassesWithoutProperties.Contains(className, StringComparer.Ordinal);
+
+    /// <summary>The value of the first champion= as the patch reads it (FUN_0012CB48: C's atoi); null when there is none.</summary>
+    public static int? ChampionValue(IEnumerable<string> properties) => FirstIntValue(properties, ChampionKey);
+
+    /// <summary>
+    /// What <paramref name="value"/> (<see cref="ChampionValue"/>) makes a monster with the patch, and with
+    /// <see cref="ChampionChoice.Power"/> which power (1 Fiery to 8 Stoneskin; champion=2 to 9).
+    /// </summary>
+    public static (ChampionChoice Choice, int Power) ChampionChoiceOf(int? value) => value switch
+    {
+        null or 0 => (ChampionChoice.Chance, 0),
+        < 0 => (ChampionChoice.Never, 0),
+        >= 2 and <= 9 => (ChampionChoice.Power, value.Value - 1),
+        _ => (ChampionChoice.AnyPower, 0)
+    };
+
+    /// <summary>The champion= that makes a monster a Champion with <paramref name="power"/> (1-8), or with any power (0).</summary>
+    public static string ChampionPresetFor(int power) =>
+        power is >= 0 and <= 8 ? $"{ChampionKey}={(power == 0 ? 1 : power + 1)}" : throw new ArgumentOutOfRangeException(nameof(power));
+
+    /// <summary>True when a property looks meant for champion=: its name is "champion" in any case, with or without spaces.</summary>
+    public static bool MentionsChampion(IEnumerable<string> properties) => properties.Any(property =>
+    {
+        var equals = property.IndexOf('=');
+        return (equals < 0 ? property : property[..equals]).Trim().Equals(ChampionKey, StringComparison.OrdinalIgnoreCase);
+    });
+
+    /// <summary>
+    /// What in <paramref name="properties"/> looks meant for champion= but isn't read as meant: a second one (only the first
+    /// counts), "Champion=", "champion =", " champion=" (the game wants the name exactly), or a value with no number in front.
+    /// </summary>
+    public static IReadOnlyList<string> ChampionUnread(IEnumerable<string> properties)
+    {
+        var problems = new List<string>();
+        var found = false;
+        foreach (var property in properties)
+        {
+            if (IsKeyProperty(property, ChampionKey))
+            {
+                var value = property[(ChampionKey.Length + 1)..];
+                if (found) problems.Add($"Only the first {ChampionKey}= counts: the game doesn't read \"{property}\".");
+                else if (!StartsWithNumber(value))
+                    problems.Add($"\"{property}\" has no number, so the game reads 0: it is a Champion only by chance.");
+                found = true;
+                continue;
+            }
+
+            var equals = property.IndexOf('=');
+            var name = equals < 0 ? property : property[..equals];
+            if (name.Trim().Equals(ChampionKey, StringComparison.OrdinalIgnoreCase))
+                problems.Add($"The game doesn't read \"{property}\": it wants {ChampionKey}= exactly (lower case, no spaces).");
         }
 
         return problems;
