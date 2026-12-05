@@ -1,3 +1,4 @@
+using JetBlackEngineLib.Data.Textures;
 using JetBlackEngineLib.Data.Textures.Logo;
 using Microsoft.Win32;
 using System;
@@ -8,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using WorldExplorer.Themes;
 
@@ -30,6 +32,12 @@ public partial class LogoTextWindow : Window
     private int _version;
     private bool _building;
 
+    // A background of one's own (language menu only): the picture, whether it is used, and the last result.
+    private BackgroundSettings? _background;
+    private bool _useBackground;
+    private byte[]? _pictureBgra;
+    private Action? _refreshBackground;
+
     /// <summary>The new texture, when the window closes with Apply.</summary>
     public byte[]? ResultTex { get; private set; }
 
@@ -41,10 +49,20 @@ public partial class LogoTextWindow : Window
 
     internal IReadOnlyDictionary<LogoLine, LogoLineLook> Looks => _looks;
 
+    /// <summary>The background picture chosen (kept for next time, whether used or not).</summary>
+    internal BackgroundSettings? BackgroundPicture => _background;
+
+    /// <summary>True if the result is on <see cref="BackgroundPicture"/> rather than the map.</summary>
+    internal bool UseBackground => _useBackground && _background != null;
+
     /// <param name="editor">The editor of the texture as it was before any edit with this window.</param>
     /// <param name="looks">The settings from the last time (null: the original text).</param>
-    internal LogoTextWindow(LogoTextEditor editor, IReadOnlyDictionary<LogoLine, LogoLineLook>? looks)
+    /// <param name="background">The background picture from the last time, and whether it was used.</param>
+    internal LogoTextWindow(LogoTextEditor editor, IReadOnlyDictionary<LogoLine, LogoLineLook>? looks,
+        BackgroundSettings? background = null, bool useBackground = false)
     {
+        _background = background?.Clone();
+        _useBackground = useBackground && background != null && editor.CanChangeBackground;
         _editor = editor;
         _looks = Lines.ToDictionary(l => l, l => looks != null && looks.TryGetValue(l, out var look)
             ? look.Clone()
@@ -96,6 +114,7 @@ public partial class LogoTextWindow : Window
         _building = true;
         linesPanel.Children.Clear();
         _refreshers.Clear();
+        if (_editor.CanChangeBackground) AddBackgroundPanel();
         AddLinePanel(LogoLine.BaldursGate, "\"Baldur's Gate\"");
         AddLinePanel(LogoLine.DarkAlliance, "\"Dark Alliance\"");
         AddLinePanel(LogoLine.Subtitle, "New line under the title");
@@ -209,6 +228,201 @@ public partial class LogoTextWindow : Window
         linesPanel.Children.Add(panel);
     }
 
+    /// <summary>The map as on the disc, or a picture of one's own behind the title.</summary>
+    private void AddBackgroundPanel()
+    {
+        var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
+        panel.Children.Add(new TextBlock { Text = "Background", Style = (Style)FindResource("Text.Section") });
+        var map = new RadioButton { Content = "The map, as on the disc", GroupName = "background", Margin = new Thickness(0, 0, 0, 4) };
+        var own = new RadioButton { Content = "A picture of your own", GroupName = "background", Margin = new Thickness(0, 0, 0, 4) };
+        panel.Children.Add(map);
+        panel.Children.Add(own);
+
+        var options = new StackPanel { Margin = new Thickness(20, 2, 0, 0) };
+        var chooseRow = new DockPanel { Margin = new Thickness(0, 2, 0, 4) };
+        var choose = new Button { Content = "Choose Picture…", Padding = new Thickness(10, 3, 10, 3) };
+        DockPanel.SetDock(choose, Dock.Left);
+        var name = new TextBlock
+        {
+            Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)FindResource("Text.Caption")
+        };
+        chooseRow.Children.Add(choose);
+        chooseRow.Children.Add(name);
+        options.Children.Add(chooseRow);
+
+        var fitRow = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+        fitRow.Children.Add(RowLabel("Fit"));
+        var fit = new ComboBox
+        {
+            ItemsSource = new[] { "Fill the screen (cut the edges)", "Show it all (black bars)", "Stretch to the screen" }
+        };
+        fitRow.Children.Add(fit);
+        options.Children.Add(fitRow);
+        var darkRow = new DockPanel { Margin = new Thickness(0, 2, 0, 2) };
+        darkRow.Children.Add(RowLabel("Darker below"));
+        var darkShown = new TextBlock { Width = 64, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(darkShown, Dock.Right);
+        darkRow.Children.Add(darkShown);
+        var dark = new Slider
+        {
+            Minimum = 0, Maximum = 0.8, TickFrequency = 0.05, IsSnapToTickEnabled = true, VerticalAlignment = VerticalAlignment.Center,
+            ToolTip = "Darkens the lower half towards the bottom, where the game lists the languages"
+        };
+        darkRow.Children.Add(dark);
+        options.Children.Add(darkRow);
+        var drawTitle = new CheckBox { Content = "Draw the title over it", Margin = new Thickness(0, 4, 0, 2) };
+        options.Children.Add(drawTitle);
+        options.Children.Add(new TextBlock
+        {
+            Style = (Style)FindResource("Text.Caption"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
+            Text = "The title is the main menu's own (title.tex in FRONTEND.LMP: the same picture, on transparency), put over " +
+                   "the picture as the game puts it over the menu video; new words are lifted off the map. The texture gets " +
+                   "a new set of 256 colours made for the picture, dithered alike on both lines of each pair so it doesn't " +
+                   "flicker on a TV. The picture is shown 640 x 512."
+        });
+
+        // Without FRONTEND.LMP the title is lifted off the map, rougher where the D's bowl fades into dark map.
+        var copyPanel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        copyPanel.Children.Add(new TextBlock
+        {
+            Style = (Style)FindResource("Text.Caption"), TextWrapping = TextWrapping.Wrap,
+            Text = "FRONTEND.LMP (the disc's) wasn't found next to this archive, so the title is lifted off the map instead: " +
+                   "rougher round the inside of the D."
+        });
+        var findCopy = new Button
+        {
+            Content = "Find FRONTEND.LMP…", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 4, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        copyPanel.Children.Add(findCopy);
+        options.Children.Add(copyPanel);
+        panel.Children.Add(options);
+        linesPanel.Children.Add(panel);
+
+        void Refresh()
+        {
+            _building = true;
+            map.IsChecked = !_useBackground;
+            own.IsChecked = _useBackground;
+            own.IsEnabled = true;
+            options.IsEnabled = _useBackground;
+            name.Text = _background == null ? "No picture chosen" : _background.Name;
+            fit.SelectedIndex = (int)(_background?.Fit ?? BackgroundFit.Fill);
+            dark.Value = _background?.DarkenLower ?? 0.35;
+            darkShown.Text = string.Format("{0:P0}", dark.Value);
+            drawTitle.IsChecked = _background?.DrawTitle ?? true;
+            copyPanel.Visibility = _editor.Preset.CopyOf != null && !_editor.HasTitleCopy ? Visibility.Visible : Visibility.Collapsed;
+            _building = false;
+        }
+
+        _refreshBackground = Refresh;
+        Refresh();
+
+        map.Checked += (_, _) =>
+        {
+            if (_building) return;
+            _useBackground = false;
+            Refresh();
+            Changed();
+        };
+        own.Checked += (_, _) =>
+        {
+            if (_building) return;
+            if (_background == null && !ChooseBackground())
+            {
+                Refresh();
+                return;
+            }
+
+            _useBackground = true;
+            Refresh();
+            Changed();
+        };
+        choose.Click += (_, _) =>
+        {
+            if (!ChooseBackground()) return;
+            _useBackground = true;
+            Refresh();
+            Changed();
+        };
+        fit.SelectionChanged += (_, _) =>
+        {
+            if (_building || _background == null || fit.SelectedIndex < 0) return;
+            _background.Fit = (BackgroundFit)fit.SelectedIndex;
+            Changed();
+        };
+        dark.ValueChanged += (_, e) =>
+        {
+            darkShown.Text = string.Format("{0:P0}", e.NewValue);
+            if (_building || _background == null) return;
+            _background.DarkenLower = (float)e.NewValue;
+            Changed();
+        };
+        findCopy.Click += (_, _) =>
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "The disc's FRONTEND.LMP (the main menu's title is copied from it)",
+                Filter = "Main menu|FRONTEND.LMP|LMP Archive|*.lmp"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            if (!TitleCopyFiles.TryUse(_editor, dialog.FileName))
+            {
+                MessageBox.Show(this, $"title.tex in {Path.GetFileName(dialog.FileName)} isn't the one on the PAL disc.",
+                    "Edit Title Text", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            Refresh();
+            Changed();
+        };
+        drawTitle.Checked += (_, _) => SetDrawTitle(true);
+        drawTitle.Unchecked += (_, _) => SetDrawTitle(false);
+
+        void SetDrawTitle(bool on)
+        {
+            if (_building || _background == null) return;
+            _background.DrawTitle = on;
+            Changed();
+        }
+    }
+
+    /// <summary>Asks for a picture and reads it; false if none was taken.</summary>
+    private bool ChooseBackground()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "A picture for the language menu (best at 640 x 512 or larger, 5:4; other shapes are fitted)",
+            Filter = "Pictures|*.png;*.jpg;*.jpeg;*.bmp;*.tif;*.tiff;*.gif|All Files|*.*"
+        };
+        if (dialog.ShowDialog(this) != true) return false;
+        try
+        {
+            var decoder = BitmapDecoder.Create(new Uri(dialog.FileName), BitmapCreateOptions.IgnoreColorProfile,
+                BitmapCacheOption.OnLoad);
+            var converted = new FormatConvertedBitmap(decoder.Frames[0], PixelFormats.Bgra32, null, 0);
+            int w = converted.PixelWidth, h = converted.PixelHeight;
+            var pixels = new byte[w * h * 4];
+            converted.CopyPixels(pixels, w * 4, 0);
+            var previous = _background;
+            _background = new BackgroundSettings
+            {
+                Bgra = pixels, Width = w, Height = h, Name = $"{Path.GetFileName(dialog.FileName)} ({w} x {h})",
+                Fit = previous?.Fit ?? BackgroundFit.Fill,
+                DarkenLower = previous?.DarkenLower ?? 0.35f,
+                DrawTitle = previous?.DrawTitle ?? true
+            };
+            return true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Couldn't read the picture: " + ex.Message, "Edit Title Text", MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+            return false;
+        }
+    }
+
     private static TextBlock RowLabel(string text) => new()
     {
         Text = text, Width = 92, VerticalAlignment = VerticalAlignment.Center
@@ -283,10 +497,33 @@ public partial class LogoTextWindow : Window
         }
 
         statusText.Text = "Drawing…";
-        var frame = await Task.Run(() => _editor.Compose(edit));
-        if (version != _version) return;
-        _frame = frame;
-        statusText.Text = "";
+        if (UseBackground)
+        {
+            var background = _background!.Clone();
+            byte[] picture;
+            try
+            {
+                picture = await Task.Run(() => _editor.ComposeOnBackground(edit, background).Picture.ToBgra());
+            }
+            catch (Exception ex)
+            {
+                statusText.Text = "Couldn't put the picture together: " + ex.Message;
+                return;
+            }
+
+            if (version != _version) return;
+            _pictureBgra = picture;
+            statusText.Text = "Shown in the 256 colours it will have.";
+        }
+        else
+        {
+            var frame = await Task.Run(() => _editor.Compose(edit));
+            if (version != _version) return;
+            _frame = frame;
+            _pictureBgra = null;
+            statusText.Text = "";
+        }
+
         if (originalToggle.IsChecked != true) ShowFrame();
     }
 
@@ -341,10 +578,15 @@ public partial class LogoTextWindow : Window
 
     private void ShowFrame()
     {
-        var bgra = originalToggle.IsChecked == true || _frame == null
-            ? _editor.OriginalBgra()
-            : LogoTextEditor.ToBgra(_frame);
-        previewImage.Source = LogoTextRasterizer.ToBitmap(bgra, _editor.Width, _editor.Height, !_editor.Preset.HasAlpha);
+        previewImage.Source = LogoTextRasterizer.ToBitmap(ShownBgra(), _editor.Width, _editor.Height, !_editor.Preset.HasAlpha);
+    }
+
+    /// <summary>The picture on show: the original, the picture on its own background, or the edited map.</summary>
+    private byte[] ShownBgra()
+    {
+        if (originalToggle.IsChecked == true) return _editor.OriginalBgra();
+        if (UseBackground && _pictureBgra != null) return _pictureBgra;
+        return _frame == null ? _editor.OriginalBgra() : LogoTextEditor.ToBgra(_frame);
     }
 
     private void OriginalToggle_Changed(object sender, RoutedEventArgs e) => ShowFrame();
@@ -368,7 +610,9 @@ public partial class LogoTextWindow : Window
             _refreshers[line]();
         }
 
+        _useBackground = false;
         _building = false;
+        _refreshBackground?.Invoke();
         Changed();
     }
 
@@ -380,7 +624,7 @@ public partial class LogoTextWindow : Window
             FileName = Path.GetFileNameWithoutExtension(_editor.Preset.EntryName) + "_title.png"
         };
         if (dialog.ShowDialog(this) != true) return;
-        var bgra = _frame == null ? _editor.OriginalBgra() : LogoTextEditor.ToBgra(_frame);
+        var bgra = ShownBgra();
         using var stream = new FileStream(dialog.FileName, FileMode.Create);
         var encoder = new PngBitmapEncoder();
         encoder.Frames.Add(BitmapFrame.Create(LogoTextRasterizer.ToBitmap(bgra, _editor.Width, _editor.Height,
@@ -402,8 +646,23 @@ public partial class LogoTextWindow : Window
         {
             // Draw once more from the settings as they are now, then write it with the texture's own palette.
             var edit = BuildEdit();
+            var background = UseBackground ? _background!.Clone() : null;
             var (tex, changed) = await Task.Run(() =>
             {
+                if (background != null)
+                {
+                    var (picture, onBackground) = _editor.ComposeOnBackground(edit, background);
+                    var before = _editor.OriginalBgra();
+                    var after = picture.ToBgra();
+                    var differ = 0;
+                    for (var i = 0; i < after.Length; i += 4)
+                    {
+                        if (after[i] != before[i] || after[i + 1] != before[i + 1] || after[i + 2] != before[i + 2]) differ++;
+                    }
+
+                    return (onBackground, differ);
+                }
+
                 var frame = _editor.Compose(edit);
                 return (_editor.Encode(frame, out var count), count);
             });

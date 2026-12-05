@@ -63,6 +63,28 @@ Alliance II files are read with the Dark Alliance formats for now.
   written with the texture's own palette, so every pixel you didn't change keeps its exact bytes. Opening the
   tool again starts from the picture as it was, with your last settings. The language menu is stored as two
   interlaced fields; the tool shows and edits it woven and writes both fields.
+  - **A background of your own** (language menu): under Background pick "A picture of your own" and choose a
+    picture (PNG, JPG…; best 640 x 512 or larger). It is fitted to the screen (fill, show it all, or stretch),
+    darkened towards the bottom where the languages are listed (adjustable), and the title, with your new words
+    if any, is put over it. The language menu's title is a copy of the main menu's (`title.tex` in
+    `FRONTEND.LMP`, stretched from 480 to 512 lines), which has the title on transparency as its artists made it,
+    so that is what goes over your picture, blended as the game blends it over the menu video; WorldExplorer finds
+    `FRONTEND.LMP` next to `LANGMENU.LMP` (or asks). New words are lifted off the map with their own shading and
+    the same soft edge. The texture gets a new set of 256 colours made for the picture, dithered the same on both
+    lines of each pair so it doesn't flicker on a TV. If `langmenu.tex` already has a new background, the tool
+    asks for the disc's own `LANGMENU.LMP` once, to learn the letters from.
+- **Menu Videos** (Dark Alliance; Tools › Menu Videos…, or right-click `PMAINMNU.LMP`): new moving pictures
+  behind the main menu and character select. Each of the nine videos (main menu, the camera moves to and from
+  the scene, the scene without heroes, character select, the heroes appearing and leaving, the hero-picked
+  flashes) can be played, exported as numbered PNGs, MP4 or ProRes in the order the game plays it, and replaced
+  with any video, numbered pictures or a single picture. A clip of another length is fitted (repeated, played
+  back and forth, or made faster or slower). Save to Folder… encodes everything as MPEG-2 the way the game plays
+  it and writes `PMAINMNU.LMP` and the stream files that changed. The three menu loops are split: the game plays
+  60 pictures held in `PMAINMNU.LMP`, then streams the rest from `PWATER.SMG`, `PTRIO.SMG` or `PEMPTY.SMG`
+  (125, 300 and 300 pictures in all), with tables in the archive saying where each 60-picture chunk lies; the
+  tool cuts the new pictures the same way, keeps the stream files' size and chunk places, and keeps every clip
+  and chunk within the room the disc gives it. Needs ffmpeg (ffmpeg.org, or `winget install ffmpeg`), which
+  WorldExplorer finds on the PATH or asks for.
 - **Add archives to a GOB**: right-click the GOB and choose Add Archive (.lmp)…, or use File › Import › Add
   Archive (.LMP) to GOB…, then pick one or more `.lmp` files, e.g. `TMAN2.LMP` into `TAVERN.GOB`. A Dark
   Alliance level loads every archive in its GOB when it starts, so their models, textures and animations can
@@ -408,6 +430,11 @@ Alliance II files are read with the Dark Alliance formats for now.
   (Kromlech's spells, Power Attack, Sorcerer's Blood, either Xantam's Orbs, Inferno Arrow, Entangle, Insect Plague, Poison
   Gas Arrow, Dimension Door, Expert Focus, Phase Axe, Shatter, or Improved Enemy AI's) is brought up to date when it is
   saved, every spell keeping its settings.
+
+  A fourth pool of unused game code and data (33 stretches, 5,652 bytes, the largest 792; the leftovers of three
+  classes the game never builds, among them a cut shop restocker, and functions nothing calls) is kept for the next new
+  enemies and features. It was played through in the game with a tripwire in every stretch (room test 3), and nothing
+  uses it yet; the tab's room text counts it.
 - **Place each player's HUD** on Executable Tuning's Three Players tab (Custom HUD layout): for every player, move
   and resize the health / mana / XP bars, the potion and ammo symbols (with the status icons), the gold total and
   the skill bar in three-player games. X and Y move a part from where the game draws it, in the game's

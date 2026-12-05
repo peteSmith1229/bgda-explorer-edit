@@ -70,6 +70,13 @@ public sealed class LogoRegion
     }
 }
 
+/// <summary>
+/// A title picture that is a copy of another texture's: the texture <paramref name="Entry"/> in
+/// <paramref name="Archive"/>, stretched down by <paramref name="ScaleY"/> and placed at (<paramref name="X"/>,
+/// <paramref name="Y"/>): a pixel (x, y) of this picture shows the other at (x − X, (y − Y) / ScaleY).
+/// </summary>
+public sealed record TitleCopy(string Archive, string Entry, float X, float Y, float ScaleY);
+
 /// <summary>Where a line's text goes and how big it is (picture pixels).</summary>
 /// <param name="CenterX">
 /// The text's centre when centred ("Dark Alliance" without the crescent is centred under "Baldur's Gate").
@@ -103,8 +110,9 @@ public sealed class LogoPreset
 
     private LogoPreset(string entryName, string description, string stockSha256, int width, int height, bool interlaced,
         bool hasAlpha, LogoRegion baldursGate, Polygon[] baldursGateMarks, LogoRegion darkAlliance, Polygon[] darkAllianceMarks,
-        LogoRegion crescent, Polygon[] noSource, IReadOnlyDictionary<LogoLine, LineAnchor> anchors)
+        LogoRegion crescent, Polygon[] noSource, IReadOnlyDictionary<LogoLine, LineAnchor> anchors, TitleCopy? copyOf = null)
     {
+        CopyOf = copyOf;
         NoSource = noSource;
         EntryName = entryName;
         Description = description;
@@ -158,6 +166,14 @@ public sealed class LogoPreset
 
     public IReadOnlyDictionary<LogoLine, LineAnchor> Anchors { get; }
 
+    /// <summary>
+    /// The texture this picture's title is a copy of, if any. The language menu's title is the main menu's
+    /// title.tex (FRONTEND.LMP) stretched from 480 to 512 lines: the letters agree to 2 levels in 255 on average.
+    /// That picture has the title on transparency as its artists made it, so it is the cleanest title to put over
+    /// a new background.
+    /// </summary>
+    public TitleCopy? CopyOf { get; }
+
     /// <summary>The PAL language menu (LANGMENU.LMP): the title painted on the map, 640 x 512, interlaced.</summary>
     public static LogoPreset LanguageMenu { get; } = CreateLanguageMenu();
 
@@ -188,7 +204,8 @@ public sealed class LogoPreset
                 [LogoLine.BaldursGate] = new(331, 222, 90, 29, 1f, false, UncialFont, "Baldur's Gate", 300, 300, 1f, 0.02f),
                 [LogoLine.DarkAlliance] = new(331, 164, 163, 60, 0.83f, true, MainFont, "Dark Alliance", 520, 398, 0.85f, 0f),
                 [LogoLine.Subtitle] = new(353, 164, 216, 24, 0.83f, true, MainFont, "", 440, 440, 0.9f, 0.06f)
-            });
+            },
+            new TitleCopy("FRONTEND.LMP", "title.tex", 91f, 27.765f, 16f / 15f));
     }
 
     // title.tex's own pixels.

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 
 namespace JetBlackEngineLib.Data.Textures.Logo;
@@ -44,6 +45,7 @@ public sealed class LogoTextEditor
     private float[]? _plate;          // _frame with every editable part taken off
     private bool[]? _bgErase, _daErase, _crescentErase;
     private bool[]? _bgLetters, _daLetters;
+    private TitleLayer? _titleCopy;
 
     private LogoTextEditor(LogoPreset preset, byte[] template, float[] frame)
     {
@@ -181,6 +183,66 @@ public sealed class LogoTextEditor
         var bgra = ToBgra(frame);
         if (Preset.Interlaced) bgra = FieldWeave.Unweave(bgra, Width, Height);
         return Psmt8Texture.EncodeKeepingPalette(_template, bgra, out changedPixels);
+    }
+
+    /// <summary>True if the title can be put over a background of one's own (an opaque picture: the language menu).</summary>
+    public bool CanChangeBackground => !Preset.HasAlpha;
+
+    /// <summary>True once <see cref="UseTitleTexture"/> has taken the texture this title is a copy of.</summary>
+    public bool HasTitleCopy => _titleCopy != null;
+
+    /// <summary>
+    /// Takes <paramref name="titleTex"/> (the bytes of <see cref="LogoPreset.CopyOf"/>'s entry, e.g. title.tex from
+    /// FRONTEND.LMP) for the title to be copied from when it goes over a new background. False, and nothing taken,
+    /// if this picture isn't a copy of another or the texture isn't the one on the PAL disc.
+    /// </summary>
+    public bool UseTitleTexture(byte[] titleTex)
+    {
+        var copy = Preset.CopyOf;
+        if (copy == null || titleTex.Length < 0x20 || !Psmt8Texture.IsPsmt8(titleTex)) return false;
+        var source = LogoPreset.All.FirstOrDefault(p => string.Equals(p.EntryName, copy.Entry, StringComparison.OrdinalIgnoreCase));
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(titleTex));
+        if (source == null || !string.Equals(hash, source.StockSha256, StringComparison.OrdinalIgnoreCase)) return false;
+        _titleCopy = TitleLayer.FromTexture(titleTex, Width, Height, copy);
+        return true;
+    }
+
+    /// <summary>
+    /// The title as <paramref name="edit"/> leaves it, as a layer for another background. With the texture it is a
+    /// copy of (<see cref="UseTitleTexture"/>), that is the title, except where the edit changed the picture (new
+    /// words, lines taken off): there it is lifted off the picture.
+    /// </summary>
+    public TitleLayer LiftTitle(LogoEdit edit)
+    {
+        if (!CanChangeBackground) throw new InvalidOperationException("This title is drawn over the game, not on a picture of its own.");
+        if (_titleCopy != null && edit.IsEmpty) return _titleCopy;
+        var composed = Compose(edit);
+        var lifted = TitleLayer.Lift(composed, _plate!, Width, Height, Preset);
+        if (_titleCopy == null) return lifted;
+
+        // The copy's soft edge reaches 4 pixels past a letter, so the changed part is widened by 5: that takes the
+        // edge of a line taken off with it.
+        var n = Width * Height;
+        var redo = new bool[n];
+        for (var i = 0; i < n; i++)
+        {
+            for (var c = 0; c < 4 && !redo[i]; c++) redo[i] = Math.Abs(composed[(4 * i) + c] - _frame[(4 * i) + c]) > 1f / 255;
+        }
+
+        redo = Morph.Dilate(redo, Width, Height, Morph.Disk(5));
+        return TitleLayer.Combine(_titleCopy, lifted, redo);
+    }
+
+    /// <summary>
+    /// The language menu with <paramref name="edit"/> over <paramref name="background"/>, in 256 colours (a new
+    /// palette), as it will be written; and the texture with it.
+    /// </summary>
+    public (QuantisedPicture Picture, byte[] Tex) ComposeOnBackground(LogoEdit edit, BackgroundSettings background)
+    {
+        var title = background.DrawTitle ? LiftTitle(edit) : null;
+        var composed = MenuPicture.Compose(title, background, Width, Height);
+        var picture = MenuPicture.Quantise(composed, title, Width, Height, Preset.Interlaced);
+        return (picture, MenuPicture.Encode(_template, picture, Preset.Interlaced));
     }
 
     /// <summary>Premultiplied float RGBA → straight-alpha BGRA bytes.</summary>
