@@ -16,6 +16,7 @@
 
 using HelixToolkit.Wpf;
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Video;
 using JetBlackEngineLib.Data.World;
 using Microsoft.Win32;
 using System;
@@ -1705,6 +1706,68 @@ public partial class MainWindow : Window
             case GameTools.Da2BuildIso:
                 new Da2IsoWindow { Owner = this }.ShowDialog();
                 break;
+            case GameTools.MenuVideos:
+                OpenMenuVideos();
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Opens Menu Videos on <paramref name="archivePath"/>, or on the menu video archive found: the open file, the
+    /// one used last, or PMAINMNU.LMP in the data folder; else asks for it.
+    /// </summary>
+    public void OpenMenuVideos(string? archivePath = null)
+    {
+        archivePath ??= FindMenuVideoArchive();
+        if (archivePath == null)
+        {
+            var open = new OpenFileDialog
+            {
+                Title = "Open the menu videos: PMAINMNU.LMP in the game's BG\\DATA folder (the .SMG files beside it)",
+                Filter = "Menu videos|PMAINMNU.LMP;MAINMENU.LMP|LMP Archive|*.lmp"
+            };
+            if (open.ShowDialog(this) != true) return;
+            archivePath = open.FileName;
+        }
+
+        var window = new MenuVideosWindow(archivePath) { Owner = this };
+        window.ShowDialog();
+
+        if (window.WrittenArchive != null && ViewModel.World?.FilePath is { } openPath && SamePath(openPath, window.WrittenArchive))
+        {
+            ViewModel.Notifications.Show("Menu videos saved", "The open archive was rewritten on disc.", ToastKind.Success,
+                "Reload", () =>
+                {
+                    if (ConfirmDiscardChanges("reloading")) _ = ReloadAsync();
+                });
+        }
+    }
+
+    private string? FindMenuVideoArchive()
+    {
+        var open = ViewModel.World?.FilePath;
+        if (open != null && MenuVideoSetDefinition.ForArchive(open) != null && File.Exists(open)) return open;
+        var last = App.Settings.Get(MenuVideosWindow.ArchiveSetting, "") ?? "";
+        if (last.Length > 0 && File.Exists(last)) return last;
+        var data = App.Settings.Get("Files.DataPath", "") ?? "";
+        if (data.Length == 0) return null;
+        foreach (var folder in new[] { data, Path.Combine(data, "BG", "DATA"), Path.Combine(data, "DATA") })
+        {
+            if (Directory.Exists(folder) && MenuVideoSet.FindFile(folder, "PMAINMNU.LMP") is { } found) return found;
+        }
+
+        return null;
+    }
+
+    private static bool SamePath(string a, string b)
+    {
+        try
+        {
+            return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 

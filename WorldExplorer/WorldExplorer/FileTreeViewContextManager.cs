@@ -167,6 +167,13 @@ internal partial class FileTreeViewContextManager
                 break;
         }
 
+        if (entry.Label.EndsWith(".m2v", StringComparison.OrdinalIgnoreCase) &&
+            JetBlackEngineLib.Data.Video.MenuVideoSetDefinition.ForArchive(entry.LmpFileProperty.Name) != null)
+        {
+            Add("Menu Videos…", "Icon.Play", () => _window.OpenMenuVideos(OpenFilePathOf(entry.LmpFileProperty)));
+            AddSeparator();
+        }
+
         Add("Save Raw Data…", "Icon.Save", () => SaveRawData(entry));
 
         if (editable)
@@ -213,9 +220,19 @@ internal partial class FileTreeViewContextManager
             AddSeparator();
         }
 
+        if (JetBlackEngineLib.Data.Video.MenuVideoSetDefinition.ForArchive(lmp.Name) != null)
+        {
+            Add("Menu Videos…", "Icon.Play", () => _window.OpenMenuVideos(OpenFilePathOf(lmp)));
+            AddSeparator();
+        }
+
         Add("Export All Textures as PNG…", "Icon.Export", () => BatchExportTextures(lmp));
         Add("Export All Entries…", "Icon.Export", () => BatchExportAll(lmp));
     }
+
+    /// <summary>The path of <paramref name="lmp"/> on disc when it is the open file (null when it is in a GOB).</summary>
+    private string? OpenFilePathOf(LmpFile lmp) =>
+        ReferenceEquals(lmp, ViewModel.World?.WorldLmp) && ViewModel.World?.FilePath is { } path && File.Exists(path) ? path : null;
 
     private void Add(string header, string iconKey, Action action)
     {

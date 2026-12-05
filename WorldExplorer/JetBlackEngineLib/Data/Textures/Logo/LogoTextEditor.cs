@@ -183,6 +183,28 @@ public sealed class LogoTextEditor
         return Psmt8Texture.EncodeKeepingPalette(_template, bgra, out changedPixels);
     }
 
+    /// <summary>True if the title can be put over a background of one's own (an opaque picture: the language menu).</summary>
+    public bool CanChangeBackground => !Preset.HasAlpha;
+
+    /// <summary>The title as <paramref name="edit"/> leaves it, as a layer for another background.</summary>
+    public TitleLayer LiftTitle(LogoEdit edit)
+    {
+        if (!CanChangeBackground) throw new InvalidOperationException("This title is drawn over the game, not on a picture of its own.");
+        return TitleLayer.Lift(Compose(edit), _plate!, Width, Height, Preset);
+    }
+
+    /// <summary>
+    /// The language menu with <paramref name="edit"/> over <paramref name="background"/>, in 256 colours (a new
+    /// palette), as it will be written; and the texture with it.
+    /// </summary>
+    public (QuantisedPicture Picture, byte[] Tex) ComposeOnBackground(LogoEdit edit, BackgroundSettings background)
+    {
+        var title = background.DrawTitle ? LiftTitle(edit) : null;
+        var composed = MenuPicture.Compose(title, background, Width, Height);
+        var picture = MenuPicture.Quantise(composed, title, Width, Height, Preset.Interlaced);
+        return (picture, MenuPicture.Encode(_template, picture, Preset.Interlaced));
+    }
+
     /// <summary>Premultiplied float RGBA → straight-alpha BGRA bytes.</summary>
     public static byte[] ToBgra(float[] premultiplied)
     {
