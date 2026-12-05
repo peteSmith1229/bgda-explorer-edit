@@ -4,14 +4,19 @@ using System.Collections.Generic;
 namespace JetBlackEngineLib.Data.Textures.Logo;
 
 /// <summary>
-/// The title of the language menu lifted off its map, as a layer to put over any other picture: colour
-/// (premultiplied, linear light) and coverage per pixel, at the size of the frame as seen (woven).
+/// The title of the language menu as a layer to put over any other picture: colour (premultiplied, display values)
+/// and coverage per pixel, at the size of the frame as seen (woven).
 ///
-/// <para>A letter is its gold and red parts, plus black only where the black is the letter's own shading: closed in by
-/// the gold or red, or tight against it. The map behind the title is full of dark ink (a coastline runs behind the
-/// crescent), so "everything dark near a letter" would bring scraps of map along. The letters' soft shadow is
-/// then put back as a blurred copy of their shape rather than measured off the map. The Forgotten Realms plaque
-/// (a dark stone plate) is taken whole.</para>
+/// <para>Best is <see cref="FromTexture"/>: the language menu's title is a copy of the main menu's title.tex, which
+/// has the title on transparency as its artists made it (both crescents of the D whole, its inside open, a soft
+/// dark edge round every letter).</para>
+///
+/// <para><see cref="Lift"/> takes it off the map instead, for new words and when title.tex isn't at hand. A letter
+/// is its gold and red parts, plus black only where the black is the letter's own shading: closed in by the gold or
+/// red, or tight against it. The map behind the title is full of dark ink (a coastline runs behind the crescent),
+/// so "everything dark near a letter" would bring scraps of map along; where the D's bowl fades into dark map the
+/// lift is rougher than the copy. The soft edge is then put back as title.tex has it rather than measured off the
+/// map. The Forgotten Realms plaque (a dark stone plate) is taken whole.</para>
 /// </summary>
 public sealed class TitleLayer
 {
@@ -26,7 +31,10 @@ public sealed class TitleLayer
     public int Width { get; }
     public int Height { get; }
 
-    /// <summary>Premultiplied linear RGB, 3 floats a pixel.</summary>
+    /// <summary>
+    /// Premultiplied RGB in display values (sRGB, 0 to 1), 3 floats a pixel: the title is laid over a picture the
+    /// way the PS2 blends it, colour + (1 − alpha) × picture, on display values.
+    /// </summary>
     public float[] Color { get; }
 
     /// <summary>Coverage, 0 to 1.</summary>
@@ -98,26 +106,6 @@ public sealed class TitleLayer
         shape = Morph.Open(shape, w, h, Morph.Disk(1));
         for (var i = 0; i < n; i++) shape[i] |= core[i];
 
-        // Dark insides closed in by a letter go with it, as the disc shows them: the D's inside is its black shading
-        // fading into dark map, and left open it shows the new background through the D and breaks its crescent.
-        // Lighter insides (the A's, the R's …) are the map showing through, and stay open.
-        var solidShape = Morph.Close(core, w, h, Morph.Disk(2));
-        for (var i = 0; i < n; i++) solidShape[i] |= shape[i];
-        var filled = (bool[])solidShape.Clone();
-        Morph.FillHoles(filled, w, h);
-        var insides = new bool[n];
-        for (var i = 0; i < n; i++) insides[i] = filled[i] && !solidShape[i];
-        foreach (var group in Morph.Components(insides, w, h))
-        {
-            var mean = 0.0;
-            foreach (var p in group) mean += lum[p];
-            if (mean / group.Count >= 24) continue;
-            foreach (var p in group) shape[p] = true;
-        }
-
-        var closedShape = Morph.Close(shape, w, h, Morph.Disk(1));
-        for (var i = 0; i < n; i++) shape[i] |= closedShape[i] && lum[i] < 30;
-
         // The plaque and the ™ signs keep the first shape.
         var keepFirst = Mask(w, h, preset.NoSource, 6);
         var markKeep = Mask(w, h, marks, 2);
@@ -126,25 +114,109 @@ public sealed class TitleLayer
             if (keepFirst[i] || markKeep[i]) shape[i] = first[i];
         }
 
-        // Coverage: the shape with a hair of softness on its outline, and a soft shadow down and to the right.
+        // Coverage: the shape, and round it the soft dark-brown edge the main menu's title has (title.tex: about 64 %
+        // a pixel out, 22 % at two, 10 % at three, gone by five; reaching a little further below than above).
         var s = new float[n];
         for (var i = 0; i < n; i++) s[i] = shape[i] ? 1 : 0;
-        var soft = Blur.Gaussian(s, w, h, 1, 0.45f, 0.45f);
-        var blurred = Blur.Gaussian(s, w, h, 1, 2.4f, 2.4f);
+        var edge = Blur.Gaussian(s, w, h, 1, 0.94f, 0.94f);
+        var low = Blur.Gaussian(s, w, h, 1, 1.21f, 1.21f);
         var color = new float[n * 3];
         var alpha = new float[n];
         for (var y = 0; y < h; y++)
         for (var x = 0; x < w; x++)
         {
             var i = (y * w) + x;
-            var solid = shape[i] ? Math.Max(soft[i], 0.75f) : soft[i];
-            var shadow = x >= 2 && y >= 2 ? blurred[i - (2 * w) - 2] * 0.5f : 0;
-            alpha[i] = Math.Max(solid, shape[i] ? 0 : shadow);
-            if (solid <= 0) continue;
-            for (var c = 0; c < 3; c++) color[(3 * i) + c] = Srgb.ToLinear(composed[(4 * i) + c]) * solid;
+            if (shape[i])
+            {
+                alpha[i] = 1;
+                var a = Math.Max(composed[(4 * i) + 3], 1e-6f);
+                for (var c = 0; c < 3; c++) color[(3 * i) + c] = Math.Clamp(composed[(4 * i) + c] / a, 0, 1);
+                continue;
+            }
+
+            var below = Sample(low, w, h, x, y - 1.45f);
+            var halo = Math.Min(0.95f, Math.Max(2.26f * edge[i], below));
+            alpha[i] = halo;
+            for (var c = 0; c < 3; c++) color[(3 * i) + c] = HaloColour[c] * halo;
         }
 
         return new TitleLayer(w, h, color, alpha);
+    }
+
+    /// <summary>The colour of the soft edge round the main menu's title (display values).</summary>
+    private static readonly float[] HaloColour = { 44 / 255f, 35 / 255f, 18 / 255f };
+
+    /// <summary>
+    /// The title copied from another texture (<paramref name="titleTex"/>, a PSMT8 texture with transparency) as
+    /// <paramref name="copy"/> places it, sampled bilinearly. Its alpha is taken as the PS2 blends it (0x80 opaque).
+    /// </summary>
+    public static TitleLayer FromTexture(byte[] titleTex, int w, int h, TitleCopy copy)
+    {
+        var tex = Psmt8Texture.Read(titleTex);
+        int tw = tex.Width, th = tex.Height;
+        var bgra = tex.ToBgra(); // alpha doubled (0x7F shown as 254): the PS2's share is bgra / 256
+        var src = new float[tw * th * 4];
+        for (var i = 0; i < tw * th; i++)
+        {
+            var a = bgra[(4 * i) + 3] / 256f;
+            src[4 * i] = bgra[(4 * i) + 2] / 255f * a;
+            src[(4 * i) + 1] = bgra[(4 * i) + 1] / 255f * a;
+            src[(4 * i) + 2] = bgra[4 * i] / 255f * a;
+            src[(4 * i) + 3] = a;
+        }
+
+        var color = new float[w * h * 3];
+        var alpha = new float[w * h];
+        for (var y = 0; y < h; y++)
+        {
+            var ty = (y - copy.Y) / copy.ScaleY;
+            var y0 = (int)MathF.Floor(ty);
+            var fy = ty - y0;
+            for (var x = 0; x < w; x++)
+            {
+                var tx = x - copy.X;
+                var x0 = (int)MathF.Floor(tx);
+                var fx = tx - x0;
+                var i = (y * w) + x;
+                for (var k = 0; k < 4; k++)
+                {
+                    int sx = x0 + (k & 1), sy = y0 + (k >> 1);
+                    if (sx < 0 || sy < 0 || sx >= tw || sy >= th) continue;
+                    var weight = ((k & 1) == 1 ? fx : 1 - fx) * ((k >> 1) == 1 ? fy : 1 - fy);
+                    if (weight <= 0) continue;
+                    var j = 4 * ((sy * tw) + sx);
+                    for (var c = 0; c < 3; c++) color[(3 * i) + c] += src[j + c] * weight;
+                    alpha[i] += src[j + 3] * weight;
+                }
+            }
+        }
+
+        return new TitleLayer(w, h, color, alpha);
+    }
+
+    /// <summary><paramref name="lifted"/> where <paramref name="useLifted"/> is set, <paramref name="copy"/> elsewhere.</summary>
+    public static TitleLayer Combine(TitleLayer copy, TitleLayer lifted, bool[] useLifted)
+    {
+        var color = (float[])copy.Color.Clone();
+        var alpha = (float[])copy.Alpha.Clone();
+        for (var i = 0; i < alpha.Length; i++)
+        {
+            if (!useLifted[i]) continue;
+            alpha[i] = lifted.Alpha[i];
+            for (var c = 0; c < 3; c++) color[(3 * i) + c] = lifted.Color[(3 * i) + c];
+        }
+
+        return new TitleLayer(copy.Width, copy.Height, color, alpha);
+    }
+
+    /// <summary>Linear between rows (x is whole), 0 outside.</summary>
+    private static float Sample(float[] data, int w, int h, int x, float y)
+    {
+        var y0 = (int)MathF.Floor(y);
+        var f = y - y0;
+        var a = y0 >= 0 && y0 < h ? data[(y0 * w) + x] : 0;
+        var b = y0 + 1 >= 0 && y0 + 1 < h ? data[((y0 + 1) * w) + x] : 0;
+        return (a * (1 - f)) + (b * f);
     }
 
     private static bool[] Mask(int w, int h, IEnumerable<Polygon> polygons, int grow)
@@ -333,37 +405,6 @@ internal static class Morph
         }
 
         for (var i = 0; i < m.Length; i++) m[i] |= !outside[i];
-    }
-
-    /// <summary>The 4-connected groups of set pixels.</summary>
-    public static List<List<int>> Components(bool[] m, int w, int h)
-    {
-        var groups = new List<List<int>>();
-        var seen = new bool[m.Length];
-        var stack = new Stack<int>();
-        for (var start = 0; start < m.Length; start++)
-        {
-            if (!m[start] || seen[start]) continue;
-            var group = new List<int>();
-            seen[start] = true;
-            stack.Push(start);
-            while (stack.Count > 0)
-            {
-                var p = stack.Pop();
-                group.Add(p);
-                int x = p % w, y = p / w;
-                foreach (var q in new[] { x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1 })
-                {
-                    if (q < 0 || !m[q] || seen[q]) continue;
-                    seen[q] = true;
-                    stack.Push(q);
-                }
-            }
-
-            groups.Add(group);
-        }
-
-        return groups;
     }
 
     /// <summary>Clears 8-connected groups smaller than <paramref name="minSize"/>.</summary>

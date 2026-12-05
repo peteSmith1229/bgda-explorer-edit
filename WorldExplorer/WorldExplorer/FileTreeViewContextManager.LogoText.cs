@@ -76,6 +76,13 @@ internal partial class FileTreeViewContextManager
             sessions[entry.Label] = session;
         }
 
+        // The language menu's title is a copy of the main menu's: over a new background it is copied from there.
+        if (session.Editor.Preset.CopyOf != null && !session.Editor.HasTitleCopy)
+        {
+            TitleCopyFiles.TryFind(session.Editor, OpenFilePathOf(lmp), App.Settings.Get(OriginalLanguageMenuSetting, ""),
+                ViewModel.World?.DataPath, App.Settings.Get("Files.DataPath", ""));
+        }
+
         var window = new LogoTextWindow(session.Editor, session.Looks, session.Background, session.UseBackground) { Owner = _window };
         var applied = window.ShowDialog() == true && window.ResultTex != null;
         session.Background = window.BackgroundPicture;
@@ -155,6 +162,66 @@ internal partial class FileTreeViewContextManager
         catch (Exception)
         {
             return null;
+        }
+    }
+}
+
+/// <summary>
+/// Finds the texture the language menu's title is a copy of (<see cref="LogoPreset.CopyOf"/>: title.tex in
+/// FRONTEND.LMP, the main menu's title), for the title to be copied from when it goes over a new background.
+/// </summary>
+internal static class TitleCopyFiles
+{
+    /// <summary>Where the disc's FRONTEND.LMP was last found.</summary>
+    public const string Setting = "Files.OriginalFrontend";
+
+    /// <summary>
+    /// Looks in each folder given (or the folder of each file given), then where it was found last. True if the
+    /// editor has its copy now (or needs none).
+    /// </summary>
+    public static bool TryFind(LogoTextEditor editor, params string?[] places)
+    {
+        var copy = editor.Preset.CopyOf;
+        if (copy == null || editor.HasTitleCopy) return true;
+        foreach (var place in places)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(place)) continue;
+                var folder = Directory.Exists(place) ? place : Path.GetDirectoryName(place);
+                if (folder == null || !Directory.Exists(folder)) continue;
+                var file = Directory.EnumerateFiles(folder)
+                    .FirstOrDefault(f => string.Equals(Path.GetFileName(f), copy.Archive, StringComparison.OrdinalIgnoreCase));
+                if (file != null && TryUse(editor, file)) return true;
+            }
+            catch (Exception)
+            {
+                // An unreadable folder: try the next.
+            }
+        }
+
+        var remembered = App.Settings.Get(Setting, "") ?? "";
+        return remembered.Length > 0 && TryUse(editor, remembered);
+    }
+
+    /// <summary>Takes the title from <paramref name="archivePath"/> if it holds the disc's; remembers where it was.</summary>
+    public static bool TryUse(LogoTextEditor editor, string archivePath)
+    {
+        var copy = editor.Preset.CopyOf;
+        if (copy == null) return false;
+        try
+        {
+            if (!File.Exists(archivePath)) return false;
+            var bytes = File.ReadAllBytes(archivePath);
+            var lmp = new LmpFile(JetBlackEngineLib.EngineVersion.DarkAlliance, Path.GetFileName(archivePath), bytes, 0, bytes.Length);
+            var tex = lmp.GetEntryBytes(copy.Entry);
+            if (tex == null || !editor.UseTitleTexture(tex)) return false;
+            App.Settings[Setting] = archivePath;
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 }

@@ -10,7 +10,7 @@ namespace JetBlackEngineLib.Tests;
 /// <summary>
 /// A background of one's own on the language menu: the title lifted as a layer (<see cref="TitleLayer"/>), the
 /// picture fitted and cut to 256 colours (<see cref="MenuPicture"/>, <see cref="PaletteQuantizer"/>) and written
-/// into langmenu.tex. Needs LANGMENU.LMP in Test_files.
+/// into langmenu.tex. Needs LANGMENU.LMP in Test_files (and FRONTEND.LMP for the title copied from the main menu).
 /// </summary>
 [TestFixture]
 public class MenuPictureTests
@@ -26,6 +26,18 @@ public class MenuPictureTests
         editor.Prepare();
         return editor;
     }
+
+    /// <summary>title.tex from FRONTEND.LMP: the main menu's title, which the language menu's is a copy of.</summary>
+    private static byte[] MainMenuTitle()
+    {
+        var path = Path.Combine(BgdaWorldCollisionTests.TestFiles(), "FRONTEND.LMP");
+        if (!File.Exists(path)) Assert.Ignore("FRONTEND.LMP is not in Test_files.");
+        var bytes = File.ReadAllBytes(path);
+        return new LmpFile(EngineVersion.DarkAlliance, "FRONTEND.LMP", bytes, 0, bytes.Length).GetEntryBytes("title.tex")!;
+    }
+
+    // Deep inside the D (between the red crescent and the D's gold bowl), see-through on the main menu's title.
+    private const int DInsideX0 = 127, DInsideX1 = 134, DInsideY0 = 128, DInsideY1 = 152;
 
     /// <summary>A night-blue gradient with a few bright dots, 800 x 600 (another shape than the screen).</summary>
     private static BackgroundSettings Night()
@@ -72,7 +84,7 @@ public class MenuPictureTests
         {
             if (layer.Alpha[i] < 0.999f) continue;
             solid++;
-            for (var c = 0; c < 3; c++) err += Math.Abs(Srgb.FromLinear(layer.Color[(3 * i) + c]) - original[(4 * i) + c]);
+            for (var c = 0; c < 3; c++) err += Math.Abs(layer.Color[(3 * i) + c] - original[(4 * i) + c]);
         }
 
         Assert.That(solid, Is.GreaterThan(10000));
@@ -95,15 +107,97 @@ public class MenuPictureTests
 
         Assert.That(crescent, Is.GreaterThan(800));
 
-        // The D's inside (dark, closed in by the crescent and the D's bowl) is part of the letter, as on the disc;
-        // the A's inside (lighter map) is not.
+        // The D's inside stays open, as on the main menu's title; so does the A's.
         var dInside = 0;
-        for (var y = 110; y < 190; y++)
-        for (var x = 122; x < 154; x++)
-            if (layer.Alpha[(y * w) + x] >= 0.75f) dInside++;
-        Assert.That(dInside, Is.GreaterThan(0.9 * 80 * 32), "the D's inside");
+        for (var y = DInsideY0; y < DInsideY1; y++)
+        for (var x = DInsideX0; x < DInsideX1; x++)
+            if (layer.Alpha[(y * w) + x] >= 0.5f) dInside++;
+        Assert.That(dInside, Is.LessThanOrEqualTo(8), "the D's inside");
         Assert.That(layer.Alpha[(128 * w) + 213], Is.LessThan(0.5f), "the A's inside");
         Assert.That((double)mapInk / crescent, Is.LessThan(0.08), $"{mapInk} of {crescent}");
+    }
+
+    [Test]
+    public void TitleIsCopiedFromTheMainMenu()
+    {
+        var editor = PreparedStockEditor();
+        Assert.That(editor.UseTitleTexture(MainMenuTitle()), Is.True);
+        Assert.That(editor.HasTitleCopy, Is.True);
+        var layer = editor.LiftTitle(new LogoEdit());
+        var original = LogoTextEditor.ToPremultiplied(editor.OriginalBgra());
+        int w = editor.Width, h = editor.Height;
+
+        // Where the copy is solid it is the language menu's own title, to a couple of levels.
+        var solid = 0;
+        var err = 0.0;
+        for (var i = 0; i < w * h; i++)
+        {
+            if (layer.Alpha[i] < 0.97f) continue;
+            solid++;
+            for (var c = 0; c < 3; c++) err += Math.Abs((layer.Color[(3 * i) + c] / layer.Alpha[i]) - original[(4 * i) + c]);
+        }
+
+        Assert.That(solid, Is.GreaterThan(15000));
+        Assert.That(err / (solid * 3) * 255, Is.LessThan(3.0));
+
+        // The D: its inside see-through, its bowl whole down to the dark edge facing that inside.
+        for (var y = DInsideY0; y < DInsideY1; y++)
+        for (var x = DInsideX0; x < DInsideX1; x++)
+            Assert.That(layer.Alpha[(y * w) + x], Is.LessThan(0.01f), $"inside the D at {x}, {y}");
+        var darkEdge = 0;
+        for (var y = 110; y < 186; y++)
+        for (var x = 140; x < 171; x++)
+        {
+            var i = (y * w) + x;
+            if (layer.Alpha[i] < 0.95f) continue;
+            float r = original[4 * i] * 255, g = original[(4 * i) + 1] * 255, b = original[(4 * i) + 2] * 255;
+            if ((0.299f * r) + (0.587f * g) + (0.114f * b) < 24) darkEdge++;
+        }
+
+        Assert.That(darkEdge, Is.GreaterThan(500));
+
+        // A soft edge round the letters, nothing below the title.
+        Assert.That(layer.Alpha.Count(a => a > 0.05f && a < 0.9f), Is.GreaterThan(3000));
+        for (var y = 280; y < h; y++)
+        for (var x = 0; x < w; x++)
+            Assert.That(layer.Alpha[(y * w) + x], Is.EqualTo(0f));
+
+        // Only the disc's title.tex is taken.
+        var other = LogoTextEditor.TryCreate("langmenu.tex", LanguageMenuTex())!;
+        Assert.That(other.UseTitleTexture(LanguageMenuTex()), Is.False);
+        Assert.That(other.HasTitleCopy, Is.False);
+    }
+
+    [Test]
+    public void ChangedLinesAreLiftedTheRestIsCopied()
+    {
+        var editor = PreparedStockEditor();
+        Assert.That(editor.UseTitleTexture(MainMenuTitle()), Is.True);
+        var copy = editor.LiftTitle(new LogoEdit());
+        var layer = editor.LiftTitle(new LogoEdit { EraseBaldursGate = true });
+        int w = editor.Width;
+
+        // "Baldur's Gate" (and its soft edge) is gone...
+        var left = 0;
+        for (var y = 57; y < 99; y++)
+        for (var x = 216; x < 454; x++)
+            if (layer.Alpha[(y * w) + x] > 0.1f) left++;
+        Assert.That(left, Is.LessThan(40));
+
+        // ...and "Dark Alliance", away from it, is still the copy, byte for byte.
+        for (var y = 140; y < 190; y++)
+        for (var x = 160; x < 560; x++)
+        {
+            var i = (y * w) + x;
+            Assert.That(layer.Alpha[i], Is.EqualTo(copy.Alpha[i]));
+            Assert.That(layer.Color[3 * i], Is.EqualTo(copy.Color[3 * i]));
+        }
+    }
+
+    private static byte[] LanguageMenuTex()
+    {
+        var bytes = File.ReadAllBytes(Path.Combine(BgdaWorldCollisionTests.TestFiles(), "LANGMENU.LMP"));
+        return new LmpFile(EngineVersion.DarkAlliance, "LANGMENU.LMP", bytes, 0, bytes.Length).GetEntryBytes("langmenu.tex")!;
     }
 
     [Test]

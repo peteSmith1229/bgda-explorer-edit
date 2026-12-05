@@ -60,9 +60,10 @@ public static class MenuPicture
                 var i = (y * width) + x;
                 for (var c = 0; c < 3; c++)
                 {
-                    var lin = bg[(3 * i) + c] * shade;
-                    if (title != null && background.DrawTitle) lin = title.Color[(3 * i) + c] + ((1 - title.Alpha[i]) * lin);
-                    bgra[(4 * i) + 2 - c] = (byte)Math.Clamp((int)MathF.Round(Srgb.FromLinear(lin) * 255), 0, 255);
+                    var shown = Srgb.FromLinear(bg[(3 * i) + c] * shade);
+                    // The title goes over it as the PS2 blends the main menu's title over its video: on display values.
+                    if (title != null && background.DrawTitle) shown = title.Color[(3 * i) + c] + ((1 - title.Alpha[i]) * shown);
+                    bgra[(4 * i) + 2 - c] = (byte)Math.Clamp((int)MathF.Round(shown * 255), 0, 255);
                 }
 
                 bgra[(4 * i) + 3] = 255;

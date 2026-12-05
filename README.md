@@ -66,10 +66,13 @@ Alliance II files are read with the Dark Alliance formats for now.
   - **A background of your own** (language menu): under Background pick "A picture of your own" and choose a
     picture (PNG, JPG…; best 640 x 512 or larger). It is fitted to the screen (fill, show it all, or stretch),
     darkened towards the bottom where the languages are listed (adjustable), and the title, with your new words
-    if any, is put over it: the letters are lifted off the map with their own shading and a soft shadow, without
-    the map's ink around them. The texture gets a new set of 256 colours made for the picture, dithered the same
-    on both lines of each pair so it doesn't flicker on a TV. If `langmenu.tex` already has a new background,
-    the tool asks for the disc's own `LANGMENU.LMP` once, to learn the letters from.
+    if any, is put over it. The language menu's title is a copy of the main menu's (`title.tex` in
+    `FRONTEND.LMP`, stretched from 480 to 512 lines), which has the title on transparency as its artists made it,
+    so that is what goes over your picture, blended as the game blends it over the menu video; WorldExplorer finds
+    `FRONTEND.LMP` next to `LANGMENU.LMP` (or asks). New words are lifted off the map with their own shading and
+    the same soft edge. The texture gets a new set of 256 colours made for the picture, dithered the same on both
+    lines of each pair so it doesn't flicker on a TV. If `langmenu.tex` already has a new background, the tool
+    asks for the disc's own `LANGMENU.LMP` once, to learn the letters from.
 - **Menu Videos** (Dark Alliance; Tools › Menu Videos…, or right-click `PMAINMNU.LMP`): new moving pictures
   behind the main menu and character select. Each of the nine videos (main menu, the camera moves to and from
   the scene, the scene without heroes, character select, the heroes appearing and leaving, the hero-picked

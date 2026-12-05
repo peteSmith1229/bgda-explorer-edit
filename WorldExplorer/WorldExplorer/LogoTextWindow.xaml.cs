@@ -276,10 +276,27 @@ public partial class LogoTextWindow : Window
         options.Children.Add(new TextBlock
         {
             Style = (Style)FindResource("Text.Caption"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0),
-            Text = "The title is lifted off the map (its letters, their own shading and a soft shadow) and put over the picture. " +
-                   "The texture gets a new set of 256 colours made for the picture, dithered alike on both lines of each " +
-                   "pair so it doesn't flicker on a TV. The picture is shown 640 x 512."
+            Text = "The title is the main menu's own (title.tex in FRONTEND.LMP: the same picture, on transparency), put over " +
+                   "the picture as the game puts it over the menu video; new words are lifted off the map. The texture gets " +
+                   "a new set of 256 colours made for the picture, dithered alike on both lines of each pair so it doesn't " +
+                   "flicker on a TV. The picture is shown 640 x 512."
         });
+
+        // Without FRONTEND.LMP the title is lifted off the map, rougher where the D's bowl fades into dark map.
+        var copyPanel = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+        copyPanel.Children.Add(new TextBlock
+        {
+            Style = (Style)FindResource("Text.Caption"), TextWrapping = TextWrapping.Wrap,
+            Text = "FRONTEND.LMP (the disc's) wasn't found next to this archive, so the title is lifted off the map instead: " +
+                   "rougher round the inside of the D."
+        });
+        var findCopy = new Button
+        {
+            Content = "Find FRONTEND.LMP…", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(0, 4, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left
+        };
+        copyPanel.Children.Add(findCopy);
+        options.Children.Add(copyPanel);
         panel.Children.Add(options);
         linesPanel.Children.Add(panel);
 
@@ -295,6 +312,7 @@ public partial class LogoTextWindow : Window
             dark.Value = _background?.DarkenLower ?? 0.35;
             darkShown.Text = string.Format("{0:P0}", dark.Value);
             drawTitle.IsChecked = _background?.DrawTitle ?? true;
+            copyPanel.Visibility = _editor.Preset.CopyOf != null && !_editor.HasTitleCopy ? Visibility.Visible : Visibility.Collapsed;
             _building = false;
         }
 
@@ -339,6 +357,24 @@ public partial class LogoTextWindow : Window
             darkShown.Text = string.Format("{0:P0}", e.NewValue);
             if (_building || _background == null) return;
             _background.DarkenLower = (float)e.NewValue;
+            Changed();
+        };
+        findCopy.Click += (_, _) =>
+        {
+            var dialog = new OpenFileDialog
+            {
+                Title = "The disc's FRONTEND.LMP (the main menu's title is copied from it)",
+                Filter = "Main menu|FRONTEND.LMP|LMP Archive|*.lmp"
+            };
+            if (dialog.ShowDialog(this) != true) return;
+            if (!TitleCopyFiles.TryUse(_editor, dialog.FileName))
+            {
+                MessageBox.Show(this, $"title.tex in {Path.GetFileName(dialog.FileName)} isn't the one on the PAL disc.",
+                    "Edit Title Text", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            Refresh();
             Changed();
         };
         drawTitle.Checked += (_, _) => SetDrawTitle(true);
