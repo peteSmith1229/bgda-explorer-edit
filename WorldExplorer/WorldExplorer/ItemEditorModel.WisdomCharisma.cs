@@ -82,8 +82,8 @@ public sealed partial class ItemEditorModel
     // ═══════════════════════════════ what uses it ═══════════════════════════════
 
     /// <summary>
-    /// What has of Wisdom or of Charisma as edited here: items, shop entries whose text adds it (one selling an item that has it
-    /// counts as that item) and random-loot lists.
+    /// What has of Wisdom or of Charisma as edited here: items, shop entries and extra items whose text adds it (one selling
+    /// an item that has it counts as that item) and random-loot lists.
     /// </summary>
     public List<string> WisdomCharismaUsers
     {
@@ -103,6 +103,14 @@ public sealed partial class ItemEditorModel
                 var parsed = ItemText.Parse(text, items);
                 if (parsed.ItemIndex >= 0 && WisdomCharisma.Uses(parsed.Flags & ~items[parsed.ItemIndex].Flags))
                     list.Add($"{ShopName(shop.Stock)} #{shop.Position} ({text})");
+            }
+
+            foreach (var extra in _allExtras)
+            {
+                var text = extra.Text.Trim();
+                var parsed = ItemText.Parse(text, items);
+                if (parsed.ItemIndex >= 0 && WisdomCharisma.Uses(parsed.Flags & ~items[parsed.ItemIndex].Flags))
+                    list.Add($"{ShopName(extra.Stock)} extra item {extra.Position} ({text})");
             }
 
             foreach (var choice in LootLists)
