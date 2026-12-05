@@ -1523,7 +1523,10 @@ public sealed class EnhancementsModel : ObservableObject
                    $"{BgdaExecutable.ChampionsCardName} go into a third pool of such code, {BgdaExecutable.Pool3Stretches} stretches and " +
                    $"{BgdaExecutable.Pool3Bytes:N0} bytes, which nothing else uses, each in stretches of its own: the spiders take " +
                    $"{BgdaExecutable.SpidersBytes:N0} bytes of it when in and the Champions {BgdaExecutable.ChampionsBytes:N0}, leaving " +
-                   $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0) - (Champions.On ? BgdaExecutable.ChampionsBytes : 0):N0} free.";
+                   $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0) - (Champions.On ? BgdaExecutable.ChampionsBytes : 0):N0} free. " +
+                   $"A fourth pool of unused game code and data, {BgdaExecutable.Pool4Stretches} stretches and " +
+                   $"{BgdaExecutable.Pool4Bytes:N0} bytes (the largest {BgdaExecutable.Pool4Largest:N0}), is kept for the next new " +
+                   "enemies and features; nothing uses it yet.";
         }
     }
 
