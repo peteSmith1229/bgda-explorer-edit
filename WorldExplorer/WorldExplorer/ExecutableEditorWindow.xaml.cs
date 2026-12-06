@@ -15,8 +15,8 @@
 // page has the ItemProp fix, which lets an ItemProp object in a level be the item its item= property names;
 // the file saved (or opened) here is the one the level view checks ItemProp objects against.
 //
-// Three Players: switches the three-player patch (ADRIANNA27) on or off,
-// updates an older three-player build (ADRIANNA26 to 19) to ADRIANNA27 on
+// Three Players: switches the three-player patch (ADRIANNA28) on or off,
+// updates an older three-player build (ADRIANNA27 to 19) to ADRIANNA28 on
 // save, edits its balance / marker colours / small map, and edits the difficulty
 // scaling for every player count (BgdaExecutable.ThreePlayer.cs / .Difficulty.cs).
 // With three players, any player can take a free panel of the inventory or a shop; the join
@@ -724,7 +724,7 @@ public partial class ExecutableEditorWindow : Window
     }
 
     /// <summary>
-    /// GTEXT.LMP has to change for the three-player join prompt (ADRIANNA27): its text goes in while three players are on
+    /// GTEXT.LMP has to change for the three-player join prompt (ADRIANNA27 and later): its text goes in while three players are on
     /// and it lacks it, and comes out while they are off and it has it.
     /// </summary>
     private bool ThreePlayerTextsPending =>
