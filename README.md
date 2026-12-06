@@ -443,6 +443,13 @@ Alliance II files are read with the Dark Alliance formats for now.
   classes the game never builds, among them a cut shop restocker, and functions nothing calls) is kept for the next new
   enemies and features. It was played through in the game with a tripwire in every stretch (room test 3). The
   Shops page's More items uses it; the tab's room text counts what it takes.
+- **Any player in a free panel** with three players (the three-player patch's ADRIANNA27 build), as in Champions of
+  Norrath: any player can take a free panel of the inventory or a shop. A player's panel is drawn on his own side
+  (at first player 1 left, players 2 and 3 right); when a side is free, whichever player is out presses the button and
+  takes it, so player 3 can shop or sort his belongings beside player 1 or player 2, and player 1 can end up on the
+  right. The join prompt says "Enter Inventory" without a player number: the Three Players tab puts its text (in the
+  game's five languages) in the Items tab's GTEXT.LMP when you save. One- and two-player games are as before. An
+  executable with the earlier ADRIANNA26 (or 25 to 19) is brought up to date when saved, its settings kept.
 - **Place each player's HUD** on Executable Tuning's Three Players tab (Custom HUD layout): for every player, move
   and resize the health / mana / XP bars, the potion and ammo symbols (with the status icons), the gold total and
   the skill bar in three-player games. X and Y move a part from where the game draws it, in the game's

@@ -159,10 +159,11 @@ public class BgdaBorrowedSpellsTests
             More: new IReadOnlyList<int>[] { new[] { 10, 30, 100, 200, 255 }, new[] { 1, 10, 25, 100, 255 }, new[] { 0, 10, 25, 100, 255 } });
 
     /// <summary>
-    /// featpatch.py version 26 on ADRIANNA26 (the stock file with three players turned on): all fifteen (--ai off), and all fifteen
-    /// with Improved Enemy AI (no options).
+    /// featpatch.py version 26 on ADRIANNA27 (the stock file with three players turned on): all fifteen (--ai off), and all fifteen
+    /// with Improved Enemy AI (no options). On ADRIANNA26 they were 5e29deb91697338c51ea5425cbd3076d and
+    /// 77888f0358a1f06038f02b7eeecca295.
     /// </summary>
-    private const string ThreePlayersMd5 = "5e29deb91697338c51ea5425cbd3076d", ThreePlayersAiMd5 = "77888f0358a1f06038f02b7eeecca295";
+    private const string ThreePlayersMd5 = "d1ae2e819082fb2b32477dec798ff92d", ThreePlayersAiMd5 = "3432409a02e7adf870e608b2c3472f6e";
 
     /// <summary>
     /// Version 17 on the stock executable (featpatch.py version 17, all fifteen at its tested settings: MD5 below), as the changes it
@@ -3026,7 +3027,7 @@ public class BgdaBorrowedSpellsTests
         // three players turned on and off underneath it
         exe = OpenBytes(all, "ai-three");
         exe.EnableThreePlayers();
-        Assert.That(Md5(Bytes(exe, "ai-three2")), Is.EqualTo(ThreePlayersAiMd5), "featpatch.py's file on ADRIANNA26");
+        Assert.That(Md5(Bytes(exe, "ai-three2")), Is.EqualTo(ThreePlayersAiMd5), "featpatch.py's file on ADRIANNA27");
         Assert.That((exe.GetBorrowedSpellsState(), exe.GetEnemyAi(), exe.GetThreePlayerState()),
                     Is.EqualTo((BorrowedSpellsState.On, FeatPatch.EnemyAiParts, ThreePlayerState.On)));
         exe.DisableThreePlayers();
@@ -5061,7 +5062,7 @@ public class BgdaBorrowedSpellsTests
         var withSpells = Bytes(exe, "spells");
         exe.EnableThreePlayers();
         var three = Bytes(exe, "spells-three");
-        Assert.That(Md5(three), Is.EqualTo(ThreePlayersMd5), "featpatch.py's file on ADRIANNA26");
+        Assert.That(Md5(three), Is.EqualTo(ThreePlayersMd5), "featpatch.py's file on ADRIANNA27");
         Assert.That(exe.GetBorrowedSpellsState(), Is.EqualTo(BorrowedSpellsState.On));
         Assert.That(exe.GetThreePlayerState(), Is.EqualTo(ThreePlayerState.On));
 

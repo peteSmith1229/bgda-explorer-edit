@@ -15,10 +15,13 @@
 // page has the ItemProp fix, which lets an ItemProp object in a level be the item its item= property names;
 // the file saved (or opened) here is the one the level view checks ItemProp objects against.
 //
-// Three Players: switches the tested three-player patch (ADRIANNA26) on or off,
-// updates an older three-player build (ADRIANNA25 to 19) to ADRIANNA26 on
+// Three Players: switches the three-player patch (ADRIANNA27) on or off,
+// updates an older three-player build (ADRIANNA26 to 19) to ADRIANNA27 on
 // save, edits its balance / marker colours / small map, and edits the difficulty
 // scaling for every player count (BgdaExecutable.ThreePlayer.cs / .Difficulty.cs).
+// With three players, any player can take a free panel of the inventory or a shop; the join
+// prompt's text without a player number (PlayerAnyEnter, ThreePlayerTexts) goes in the Items tab's
+// GTEXT.LMP when you save with three players on, and comes out with them off.
 // With three players on, 'Custom HUD layout' puts in the HUD layout patch: each player's
 // health / mana / XP panel, potion / ammo icons, gold and skill bar moved and resized in
 // three-player games (BgdaExecutable.HudLayout.cs); clearing the box takes it out again. Its grid
@@ -366,6 +369,7 @@ public partial class ExecutableEditorWindow : Window
         _items.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ItemEditorModel.Names)) _enhancements.NamesReloaded();
+            if (e.PropertyName == nameof(ItemEditorModel.Names) && threePlayerStatus is not null) UpdateThreePlayerStatus();
         };
         if (ItemEditorModel.FindGameFile("ICONS.LMP", _gameFolders) is { } icons)
             EnhancementsView.TryLoadIcons(_enhancements, icons, this, quiet: true);
@@ -520,7 +524,7 @@ public partial class ExecutableEditorWindow : Window
         _items.RoomChanged(); // three players turned on make room for added items
         UpdateThreePlayerStatus();
         UpdateDifficultyStatus();
-        var namesSaved = (_items.NamesNeedSaving || _enhancements.NamesPending) && SaveNames();
+        var namesSaved = (_items.NamesNeedSaving || _enhancements.NamesPending || ThreePlayerTextsPending) && SaveNames();
         var iconsSaved = _items.InventryNeedsSaving && SaveInventry();
         var spellIconsSaved = _enhancements.IconsNeedSaving && SaveSpellIcons();
         var enhancements = _enhancements.FilesNote(namesSaved);
@@ -533,6 +537,7 @@ public partial class ExecutableEditorWindow : Window
         var corrosive = _items.CorrosiveFilesNote();
         var wisdomCharisma = _items.WisdomCharismaFilesNote();
         var whoMayUse = _items.WhoMayUseFilesNote();
+        var joinText = ThreePlayerTextsNote();
         MessageBox.Show(this,
             "Saved. Replace the executable in your game image with this file " +
             (others.Count > 0 ? $"and {Join(others)} with the one{(others.Count > 1 ? "s" : "")} you saved " : "") +
@@ -541,6 +546,7 @@ public partial class ExecutableEditorWindow : Window
             (corrosive is null ? "" : "\n\n" + corrosive) +
             (wisdomCharisma is null ? "" : "\n\n" + wisdomCharisma) +
             (whoMayUse is null ? "" : "\n\n" + whoMayUse) +
+            (joinText is null ? "" : "\n\n" + joinText) +
             (enhancements is null ? "" : "\n\n" + enhancements) +
             (cutscenes is null ? "" : "\n\n" + cutscenes),
             "Executable Tuning", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -615,6 +621,7 @@ public partial class ExecutableEditorWindow : Window
         {
             _items.ApplyNames();
             _enhancements.ApplyNames();
+            ApplyThreePlayerTexts();
         }
         catch (ArgumentException ex)
         {
@@ -636,6 +643,35 @@ public partial class ExecutableEditorWindow : Window
         File.WriteAllBytes(dialog.FileName, bytes);
         _items.NamesSaved(GameText.Read(bytes), dialog.FileName);
         return true;
+    }
+
+    /// <summary>
+    /// GTEXT.LMP has to change for the three-player join prompt (ADRIANNA27): its text goes in while three players are on
+    /// and it lacks it, and comes out while they are off and it has it.
+    /// </summary>
+    private bool ThreePlayerTextsPending =>
+        _items.Names is { } names && _exe.GetThreePlayerState() switch
+        {
+            ThreePlayerState.On or ThreePlayerState.Outdated => !ThreePlayerTexts.HasTexts(names),
+            ThreePlayerState.Off => ThreePlayerTexts.HasAny(names),
+            _ => false
+        };
+
+    private void ApplyThreePlayerTexts()
+    {
+        if (_items.Names is not { } names || !ThreePlayerTextsPending) return;
+        if (_exe.GetThreePlayerState() == ThreePlayerState.Off) ThreePlayerTexts.RemoveTexts(names);
+        else ThreePlayerTexts.AddTexts(names);
+    }
+
+    /// <summary>After saving: what the game will show without the join text, or null when nothing.</summary>
+    private string? ThreePlayerTextsNote()
+    {
+        if (_exe.GetThreePlayerState() is not (ThreePlayerState.On or ThreePlayerState.Outdated)) return null;
+        if (_items.Names is { } names && ThreePlayerTexts.HasTexts(names)) return null;
+        return "Three players: GTEXT.LMP " + (_items.Names == null ? "wasn't loaded" : "wasn't saved") + ", so with three " +
+               "players the inventory's join prompt shows \"P1 Enter Inventory\" or \"P2 Enter Inventory\" (by the panel's " +
+               "side) instead of \"Enter Inventory\". Any player can still take it. Load GTEXT.LMP on the Items tab and save to add it.";
     }
 
     private static void CommitGrid(DataGrid grid)
@@ -859,6 +895,18 @@ public partial class ExecutableEditorWindow : Window
         UpdateHudStatus();
     }
 
+    /// <summary>A sentence on the join prompt's text in GTEXT.LMP (three players on).</summary>
+    private string JoinTextStatus()
+    {
+        if (_items?.Names is not { } names)
+            return " With three players any player can take a free panel of the inventory or a shop; its prompt says \"Enter " +
+                   "Inventory\" once GTEXT.LMP has the text (load it on the Items tab), and \"P1\" or \"P2 Enter Inventory\" until then.";
+        return ThreePlayerTexts.HasTexts(names)
+            ? " With three players any player can take a free panel of the inventory or a shop; GTEXT.LMP has its prompt (\"Enter Inventory\")."
+            : " With three players any player can take a free panel of the inventory or a shop; its prompt (\"Enter Inventory\", in " +
+              "all five languages) goes in GTEXT.LMP when you save.";
+    }
+
     private void UpdateThreePlayerStatus()
     {
         var state = _exe.GetThreePlayerState(out var detail);
@@ -875,7 +923,7 @@ public partial class ExecutableEditorWindow : Window
                 "Three players will be turned off when you save: the original code is restored and the " +
                 "three-player settings below (the HUD layout too) are discarded.",
             _ => detail
-        };
+        } + (want && state != ThreePlayerState.Unrecognized ? JoinTextStatus() : "");
         threePlayerSettingsPanel.IsEnabled = want && state != ThreePlayerState.Unrecognized;
         UpdateCutsceneStatus();
         UpdateHudStatus();
