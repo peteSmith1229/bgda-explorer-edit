@@ -1632,7 +1632,7 @@ public partial class MainWindow : Window
         menu.IsOpen = true;
     }
 
-    /// <summary>Menu items for the selected game's tools; script tools come after a separator.</summary>
+    /// <summary>Menu items for the selected game's tools (GameTools.For: the script tools aren't among them).</summary>
     private List<FrameworkElement> CreateToolMenuItems()
     {
         var items = new List<FrameworkElement>();
@@ -1643,14 +1643,8 @@ public partial class MainWindow : Window
             return items;
         }
 
-        GameTool? previous = null;
         foreach (var tool in tools)
         {
-            if (previous != null && previous.NeedsScript != tool.NeedsScript)
-            {
-                items.Add(new Separator { Tag = ToolMenuTag });
-            }
-
             var item = new MenuItem
             {
                 Header = tool.MenuHeader.Replace("_", "__"),
@@ -1664,7 +1658,6 @@ public partial class MainWindow : Window
             };
             ToolTipService.SetShowOnDisabled(item, true);
             items.Add(item);
-            previous = tool;
         }
 
         return items;
