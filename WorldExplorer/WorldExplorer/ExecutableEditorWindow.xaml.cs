@@ -52,6 +52,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -279,6 +280,12 @@ public partial class ExecutableEditorWindow : Window
     }
 
     private readonly BgdaExecutable _exe;
+
+    /// <summary>The setting (Settings, Executable Tuning) that has Save As… offer to save patch notes.</summary>
+    public const string PatchNotesSetting = "Tuning.PatchNotes";
+
+    /// <summary>The executable as it was opened, before any edit: what the patch notes count changes from.</summary>
+    private readonly byte[] _openedBytes;
     private readonly List<XpRow> _xpRows;
     private readonly List<StatRow> _statRows;
     private readonly List<FeatRow> _featRows;
@@ -302,6 +309,7 @@ public partial class ExecutableEditorWindow : Window
         InitializeComponent();
         ThemeManager.Attach(this);
         _exe = exe;
+        _openedBytes = exe.ToArray();
         _gameFolders = new[] { System.IO.Path.GetDirectoryName(_exe.FilePath), App.Settings.Get("Files.DataPath", "") };
 
         var xp = _exe.GetXpTable();
@@ -538,6 +546,10 @@ public partial class ExecutableEditorWindow : Window
         var wisdomCharisma = _items.WisdomCharismaFilesNote();
         var whoMayUse = _items.WhoMayUseFilesNote();
         var joinText = ThreePlayerTextsNote();
+        var patchNotes = App.Settings.Get(PatchNotesSetting, false)
+            ? SavePatchNotes(dialog.FileName, OtherFilesSaved(namesSaved, iconsSaved, spellIconsSaved),
+                new[] { corrosive, wisdomCharisma, whoMayUse, joinText, enhancements, cutscenes }.OfType<string>().ToList())
+            : null;
         MessageBox.Show(this,
             "Saved. Replace the executable in your game image with this file " +
             (others.Count > 0 ? $"and {Join(others)} with the one{(others.Count > 1 ? "s" : "")} you saved " : "") +
@@ -548,8 +560,74 @@ public partial class ExecutableEditorWindow : Window
             (whoMayUse is null ? "" : "\n\n" + whoMayUse) +
             (joinText is null ? "" : "\n\n" + joinText) +
             (enhancements is null ? "" : "\n\n" + enhancements) +
-            (cutscenes is null ? "" : "\n\n" + cutscenes),
+            (cutscenes is null ? "" : "\n\n" + cutscenes) +
+            (patchNotes is null ? "" : $"\n\nPatch notes saved to {patchNotes}."),
             "Executable Tuning", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    /// <summary>The names, item icons and spell icons files Save As… has just saved, for the patch notes.</summary>
+    private List<PatchNotesFile> OtherFilesSaved(bool names, bool icons, bool spellIcons)
+    {
+        var files = new List<PatchNotesFile>();
+        if (names) files.Add(new PatchNotesFile("GTEXT.LMP", "the item, spell and other names the game shows", _items.NamesPath));
+        if (icons) files.Add(new PatchNotesFile("INVENTRY.LMP", "the item card's icons", _items.InventryPath));
+        if (spellIcons) files.Add(new PatchNotesFile("ICONS.LMP", "the HUD's spell icons", _enhancements.IconsPath));
+        return files;
+    }
+
+    /// <summary>
+    /// Compares the executable just saved at <paramref name="savedPath"/> (monster HP included) with the one opened, and
+    /// saves the patch notes where the user says. The path they were saved to, or null when they weren't.
+    /// </summary>
+    private string? SavePatchNotes(string savedPath, IReadOnlyList<PatchNotesFile> otherFiles, IReadOnlyList<string> notes)
+    {
+        var now = DateTime.Now;
+        string text;
+        try
+        {
+            var saved = File.ReadAllBytes(savedPath);
+            var comparison = BgdaPatchNotes.Compare(
+                BgdaExecutable.FromBytes((byte[])_openedBytes.Clone(), _exe.FilePath),
+                BgdaExecutable.FromBytes((byte[])saved.Clone(), savedPath),
+                BgdaMonsters.FromBytes(_openedBytes, _exe.FilePath), BgdaMonsters.FromBytes(saved, savedPath));
+            text = BgdaPatchNotes.ToMarkdown(comparison, new PatchNotesInfo
+            {
+                Date = now,
+                SavedPath = savedPath,
+                SavedBytes = saved,
+                OpenedPath = _exe.FilePath,
+                OpenedIsOriginal = BgdaPatchNotes.IsOriginalGame(_openedBytes),
+                OtherFiles = otherFiles,
+                Notes = notes
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            MessageBox.Show(this, "The patch notes couldn't be made: " + ex.Message, "Executable Tuning",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return null;
+        }
+
+        var dialog = new SaveFileDialog
+        {
+            Title = "Save the patch notes",
+            Filter = "Patch notes (Markdown)|*.md|Text|*.txt|All Files|*.*",
+            FileName = $"{System.IO.Path.GetFileName(savedPath)} patch notes {now:yyyy-MM-dd}.md"
+        };
+        if (System.IO.Path.GetDirectoryName(savedPath) is { } folder && Directory.Exists(folder)) dialog.InitialDirectory = folder;
+        if (dialog.ShowDialog(this) != true) return null;
+
+        try
+        {
+            File.WriteAllText(dialog.FileName, text, new UTF8Encoding(false));
+            return dialog.FileName;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, "The patch notes couldn't be saved: " + ex.Message, "Executable Tuning",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+            return null;
+        }
     }
 
     /// <summary>"a", "a and b", "a, b and c".</summary>

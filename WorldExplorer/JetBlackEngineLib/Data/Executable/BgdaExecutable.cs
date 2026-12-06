@@ -144,9 +144,14 @@ public partial class BgdaExecutable
     /// <see cref="NotSupportedException"/> otherwise, so the UI never writes to an
     /// unrecognized file at the wrong offsets.
     /// </summary>
-    public static BgdaExecutable Open(string path)
+    public static BgdaExecutable Open(string path) => FromBytes(File.ReadAllBytes(path), path);
+
+    /// <summary>
+    /// <see cref="Open"/> for bytes already in memory (e.g. a copy kept from before editing);
+    /// <paramref name="path"/> is only recorded as <see cref="FilePath"/>.
+    /// </summary>
+    public static BgdaExecutable FromBytes(byte[] data, string path)
     {
-        var data = File.ReadAllBytes(path);
         if (data.Length < 4 || data[0] != 0x7F || data[1] != (byte)'E'
             || data[2] != (byte)'L' || data[3] != (byte)'F')
         {
@@ -363,6 +368,9 @@ public partial class BgdaExecutable
     // ---- io ----
 
     public void Save(string path) => File.WriteAllBytes(path, _data);
+
+    /// <summary>A copy of the file's bytes as they are now (edits included).</summary>
+    public byte[] ToArray() => (byte[])_data.Clone();
 
     private int ReadInt(int off) => BitConverter.ToInt32(_data, off);
 

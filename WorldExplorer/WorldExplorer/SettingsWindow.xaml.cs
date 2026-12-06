@@ -35,6 +35,7 @@ public partial class SettingsWindow : Window
 
         dataPathTextblock.Text = App.Settings.Get("Files.DataPath", "");
         reopenLastFileCheckBox.IsChecked = App.Settings.Get("Files.ReopenLastFile", true);
+        patchNotesCheckBox.IsChecked = App.Settings.Get(ExecutableEditorWindow.PatchNotesSetting, false);
         forceOpaqueCheckBox.IsChecked = App.ForceOpaqueSetting;
         worldLightCheckBox.IsChecked = App.WorldLightSetting;
         gizmoSizeSlider.Value = App.Settings.Get("Editor.GizmoScale", 1.0);
@@ -78,6 +79,7 @@ public partial class SettingsWindow : Window
         App.Settings["Appearance.Theme"] = theme.ToString();
         App.Settings["Files.DataPath"] = dataPathTextblock.Text.Trim();
         App.Settings["Files.ReopenLastFile"] = reopenLastFileCheckBox.IsChecked == true;
+        App.Settings[ExecutableEditorWindow.PatchNotesSetting] = patchNotesCheckBox.IsChecked == true;
         App.Settings["Textures.ForceOpaque"] = forceOpaqueCheckBox.IsChecked == true;
         App.Settings["Textures.WorldLight"] = worldLightCheckBox.IsChecked == true;
         App.Settings["Editor.GizmoScale"] = gizmoSizeSlider.Value;
