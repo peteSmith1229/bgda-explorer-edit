@@ -344,24 +344,97 @@
                                 </DockPanel>
                             </StackPanel>
                         </Border>
-                        <DataGrid ItemsSource="{Binding ShopRows}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
-                                  HeadersVisibility="Column">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="#" Binding="{Binding Position}" IsReadOnly="True" Width="40" />
-                                <DataGridTextColumn Header="List" Binding="{Binding ListText}" IsReadOnly="True" Width="80" />
-                                <DataGridTextColumn Header="Item text" Width="260"
-                                                    Binding="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                <DataGridTextColumn Header="In the game" Binding="{Binding Result}" IsReadOnly="True" Width="*" />
-                                <DataGridTextColumn Header="Problem" Binding="{Binding Problem}" IsReadOnly="True" Width="260">
-                                    <DataGridTextColumn.ElementStyle>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
-                                            <Setter Property="TextWrapping" Value="Wrap" />
-                                        </Style>
-                                    </DataGridTextColumn.ElementStyle>
-                                </DataGridTextColumn>
-                            </DataGrid.Columns>
-                        </DataGrid>
+                        <!-- the shop's own items (top) and, with the more-shop-items patch, extra and random items after them -->
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" MinHeight="90" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="THE SHOP'S OWN ITEMS" Style="{StaticResource Heading}" Margin="0,0,0,4" />
+                            <DataGrid Grid.Row="1" ItemsSource="{Binding ShopRows}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                                      HeadersVisibility="Column">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="#" Binding="{Binding Position}" IsReadOnly="True" Width="40" />
+                                    <DataGridTextColumn Header="List" Binding="{Binding ListText}" IsReadOnly="True" Width="80" />
+                                    <DataGridTextColumn Header="Item text" Width="260"
+                                                        Binding="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                    <DataGridTextColumn Header="In the game" Binding="{Binding Result}" IsReadOnly="True" Width="*" />
+                                    <DataGridTextColumn Header="Problem" Binding="{Binding Problem}" IsReadOnly="True" Width="260">
+                                        <DataGridTextColumn.ElementStyle>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                <Setter Property="TextWrapping" Value="Wrap" />
+                                            </Style>
+                                        </DataGridTextColumn.ElementStyle>
+                                    </DataGridTextColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <Border Grid.Row="2" Style="{StaticResource Card}" Padding="12,8" Margin="0,8,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="MORE ITEMS" Style="{StaticResource Text.Section}" Margin="0,0,0,4" />
+                                    <TextBlock Style="{StaticResource Help}" Text="A shop's weapons, armour and other lists each hold 64 items, but the game fills far fewer. Give the shop chosen above extra items (item text, as above: each goes in its item's list, after the shop's own) and random items for each list, picked by the game's random loot over the price range of the shop's Extreme stock (weapons are sorted by price, as the game sorts its own). Bartley's extra items are for the tavern, Branoch's for the mine camp, Sleyvas's for every other level and Extreme's for every shop on Extreme. Every player's panel shows the same items. A full inventory tab now refuses to buy instead of taking the gold for nothing." />
+                                    <TextBlock Style="{StaticResource Problem}" Margin="0,0,0,6" Text="{Binding ShopExtrasProblem}"
+                                               Visibility="{Binding ShopExtrasProblem, Converter={StaticResource NullToVisibility}}" />
+                                    <StackPanel IsEnabled="{Binding ShopExtrasUsable}">
+                                        <TextBlock Style="{StaticResource Help}" Text="{Binding ShopListsText}" />
+                                        <!-- random items for each list of the chosen shop: a box and how many fit -->
+                                        <DockPanel Margin="0,2,0,4">
+                                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource FieldLabel}" Text="Random items" />
+                                            <ItemsControl ItemsSource="{Binding ShopRandomRows}" ItemsPanel="{StaticResource WrapItems}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <StackPanel Orientation="Horizontal" Margin="0,0,18,0" ToolTip="{Binding Problem}">
+                                                            <TextBlock Style="{StaticResource FieldLabel}" Text="{Binding ListText}" />
+                                                            <TextBox Width="46" Margin="0,3,6,3" Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" />
+                                                            <TextBlock Style="{StaticResource FieldLabel}" Text="{Binding LimitText}" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </DockPanel>
+                                        <ItemsControl ItemsSource="{Binding ShopRandomRows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Style="{StaticResource Problem}" Margin="0,0,0,2" Text="{Binding Problem}"
+                                                               Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <CheckBox Content="New random items every visit (every shop)" IsChecked="{Binding ShopExtrasFresh}" Margin="0,2,0,6"
+                                                  ToolTip="On: the random items are picked again each time a shop opens. Off: each shop has the same random items every visit, in every game." />
+                                        <!-- extra items of the chosen shop -->
+                                        <DockPanel Margin="0,0,0,4">
+                                            <Button DockPanel.Dock="Left" Content="Add item" VerticalAlignment="Top" Click="AddShopExtra_Click" IsEnabled="{Binding CanAddShopExtra}"
+                                                    ToolTip="Adds an extra item to the shop chosen above: type its item text (it goes in its item's list, after the shop's own items)." />
+                                            <Button DockPanel.Dock="Left" Content="Remove item" Margin="6,0,0,0" VerticalAlignment="Top" Click="RemoveShopExtra_Click"
+                                                    IsEnabled="{Binding CanRemoveShopExtra}" ToolTip="Takes the selected extra item out of the shop." />
+                                            <TextBlock Style="{StaticResource Help}" Margin="10,0,0,0" VerticalAlignment="Center" Text="{Binding ShopExtrasRoomText}" />
+                                        </DockPanel>
+                                        <DataGrid x:Name="shopExtraGrid" ItemsSource="{Binding ShopExtraRows}" SelectedItem="{Binding SelectedShopExtra, Mode=TwoWay}"
+                                                  AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
+                                                  MinHeight="60" MaxHeight="170">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="#" Binding="{Binding Position}" IsReadOnly="True" Width="40" />
+                                                <DataGridTextColumn Header="List" Binding="{Binding ListText}" IsReadOnly="True" Width="80" />
+                                                <DataGridTextColumn Header="Item text" Width="260"
+                                                                    Binding="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                <DataGridTextColumn Header="In the game" Binding="{Binding Result}" IsReadOnly="True" Width="*" />
+                                                <DataGridTextColumn Header="Problem" Binding="{Binding Problem}" IsReadOnly="True" Width="260">
+                                                    <DataGridTextColumn.ElementStyle>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                                            <Setter Property="TextWrapping" Value="Wrap" />
+                                                        </Style>
+                                                    </DataGridTextColumn.ElementStyle>
+                                                </DataGridTextColumn>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <TextBlock Style="{StaticResource Help}" Margin="0,6,0,0" Text="{Binding ShopExtrasStatus}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
                     </DockPanel>
                 </Grid>
             </TabItem>

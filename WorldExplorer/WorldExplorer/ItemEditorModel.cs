@@ -114,6 +114,7 @@ public sealed partial class ItemEditorModel : ObservableObject
             foreach (var e in _exe.GetShopEntries()) _allShops.Add(new ShopRow(this, e));
         }
 
+        LoadShopExtras();
         LoadGlow();
         LoadCorrosive();
         LoadWisdomCharisma();
@@ -416,6 +417,7 @@ public sealed partial class ItemEditorModel : ObservableObject
     private void RefreshShops()
     {
         foreach (var s in _allShops) s.Refresh();
+        RefreshShopExtras();
         OnPropertyChanged(nameof(TryResult));
         OnPropertyChanged(nameof(LevelItemResult));
     }
@@ -437,7 +439,9 @@ public sealed partial class ItemEditorModel : ObservableObject
         get => _selectedShopStock;
         set
         {
-            if (SetProperty(ref _selectedShopStock, value)) OnPropertyChanged(nameof(ShopRows));
+            if (!SetProperty(ref _selectedShopStock, value)) return;
+            OnPropertyChanged(nameof(ShopRows));
+            ShopStockShown();
         }
     }
 
@@ -586,6 +590,8 @@ public sealed partial class ItemEditorModel : ObservableObject
             if (row.Problem is { } problem) throw new ArgumentException($"{BgdaExecutable.ShopStockName(row.Stock)}, entry {row.Position}: {problem}");
             edits.ShopTexts[row.Number] = row.Text.Trim();
         }
+
+        BuildShopExtrasEdits(edits);
 
         if (Materials.Any(m => m.IsChanged)) edits.MaterialMultipliers = Materials.Select(m => m.Parse()).ToArray();
         if (StanceWeights.Any(m => m.IsChanged)) edits.StanceWeights = StanceWeights.Select(m => m.Parse()).ToArray();

@@ -636,8 +636,8 @@ public partial class BgdaExecutable
     // ═══════════════════════════════ what uses it ═══════════════════════════════
 
     /// <summary>
-    /// What in this executable has Corrosive or Corrosive Burst: item records, shop entries and random-loot lists, in a few words
-    /// each (empty when nothing does). Levels, scripts and starting kits name items too, but they aren't in the executable.
+    /// What in this executable has Corrosive or Corrosive Burst: item records, shop entries (the game's and extra items) and
+    /// random-loot lists, in a few words each (empty when nothing does). Levels, scripts and starting kits name items too, but they aren't in the executable.
     /// </summary>
     public List<string> CorrosiveUses()
     {
@@ -651,6 +651,11 @@ public partial class BgdaExecutable
             {
                 if (Corrosive.Uses(ItemText.Parse(e.Text, items).Flags)) list.Add($"{ShopStockName(e.Stock)} ({e.Text})");
             }
+        }
+
+        foreach (var (where, text) in ShopExtraTexts())
+        {
+            if (Corrosive.Uses(ItemText.Parse(text, items).Flags)) list.Add($"extra item {text} ({where})");
         }
 
         foreach (var (lootList, _, _) in LootLists)

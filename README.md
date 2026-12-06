@@ -216,6 +216,14 @@ Alliance II files are read with the Dark Alliance formats for now.
   three-player executable Add item puts about 90 more after the game's 81 (the three-player patch frees the room
   after the item table). The names the game shows come from `GTEXT.LMP` (found next to the executable or in the
   data folder of Settings) and are saved to it after the executable.
+- **Sell more in the shops** on the Items tab's Shops page (More items). A shop's weapons, armour and other lists
+  each hold 64 items, but the game fills far fewer (Bartley 17, 17 and 5). Give each shop (Bartley in the tavern,
+  Branoch in the mine camp, Sleyvas everywhere else, and every shop on Extreme) extra items, as item text, and a
+  number of random items for each list, which the game's random loot picks over the price range of that shop's
+  Extreme stock, new every visit or the same every time. The page says how many more each list has room for. The
+  patch goes in the executable when it is saved with any of them, in the fourth pool, and a full inventory tab then
+  refuses to buy instead of taking the gold; with none left it comes out again. Every player's panel sells the same,
+  with or without three players.
 - **Give items their own enchant glow** on the Items tab's Glow tab. Glow styles replace the game's glow
   function: 16 styles (a halo and a core colour, each with a strength), up to 16 rules that give items with
   some modifiers a style or no glow (Frost icy blue, Keen silver, of Defence none …), and a setting for each item
@@ -433,8 +441,8 @@ Alliance II files are read with the Dark Alliance formats for now.
 
   A fourth pool of unused game code and data (33 stretches, 5,652 bytes, the largest 792; the leftovers of three
   classes the game never builds, among them a cut shop restocker, and functions nothing calls) is kept for the next new
-  enemies and features. It was played through in the game with a tripwire in every stretch (room test 3), and nothing
-  uses it yet; the tab's room text counts it.
+  enemies and features. It was played through in the game with a tripwire in every stretch (room test 3). The
+  Shops page's More items uses it; the tab's room text counts what it takes.
 - **Place each player's HUD** on Executable Tuning's Three Players tab (Custom HUD layout): for every player, move
   and resize the health / mana / XP bars, the potion and ammo symbols (with the status icons), the gold total and
   the skill bar in three-player games. X and Y move a part from where the game draws it, in the game's

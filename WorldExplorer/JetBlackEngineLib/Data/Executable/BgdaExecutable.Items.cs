@@ -81,6 +81,12 @@ public sealed class ItemEdits
     /// <summary>New item text of shop entries, by entry number.</summary>
     public Dictionary<int, string> ShopTexts { get; } = new();
 
+    /// <summary>
+    /// The more-shop-items patch's extra items, random items and visits setting (empty settings take it out); null leaves it
+    /// as it is (BgdaExecutable.ShopExtras.cs). Written after the items, so an extra item may be a new or renamed one.
+    /// </summary>
+    public ShopExtrasSettings? ShopExtras { get; set; }
+
     public float[]? MaterialMultipliers { get; set; }
     public float[]? StanceWeights { get; set; }
 
@@ -123,7 +129,7 @@ public sealed class ItemEdits
     public bool? WhoMayUse { get; set; }
 
     public bool IsEmpty => Items.Count == 0 && AddedItems == null && Models.Count == 0 && AddedModels.Count == 0 && RemoveAddedModels == 0 &&
-                           ShopTexts.Count == 0 &&
+                           ShopTexts.Count == 0 && ShopExtras == null &&
                            MaterialMultipliers == null && StanceWeights == null && Glow == null && GlowStyles == null &&
                            !RemoveGlowStyles && Loot.Count == 0 && Corrosive == null && !RemoveCorrosive && ItemPropFix == null &&
                            WisdomCharisma == null && WhoMayUse == null;
@@ -290,7 +296,7 @@ public partial class BgdaExecutable
     /// <summary>
     /// Applies item edits together: glow styles removed, the Corrosive, the Wisdom &amp; Charisma and the "who may use it"
     /// patches put in, then the added items and the other items (so shops can sell a new or renamed record), then models,
-    /// shops, materials, stance weights, the glow colours, glow styles and the loot lists, the ItemProp fix put in or taken
+    /// shops, the shops' extra items, materials, stance weights, the glow colours, glow styles and the loot lists, the ItemProp fix put in or taken
     /// out, and the Corrosive, the Wisdom &amp; Charisma and the "who may use it" patches taken out. When any of them is refused
     /// nothing changes, and the exception (<see cref="ArgumentException"/> for a bad value,
     /// <see cref="InvalidOperationException"/> when there is no room for added items or glow styles or the Corrosive
@@ -327,6 +333,7 @@ public partial class BgdaExecutable
             if (shopsBefore != null)
                 PlaceShopTexts(shopsBefore, shopsBefore.Select(e => edits.ShopTexts.TryGetValue(e.Number, out var t) ? t : e.Text).ToArray());
             else if (edits.ShopTexts.Count > 0) SetShopTexts(edits.ShopTexts);
+            if (edits.ShopExtras != null) SetShopExtras(edits.ShopExtras);
             if (edits.MaterialMultipliers != null) SetMaterialMultipliers(edits.MaterialMultipliers);
             if (edits.StanceWeights != null) SetStanceWeights(edits.StanceWeights);
             if (edits.Glow is { } glow) SetEnchantGlow(glow);
@@ -337,6 +344,7 @@ public partial class BgdaExecutable
             if (edits.WisdomCharisma == false) SetWisdomCharisma(false);
             if (edits.WhoMayUse == false) SetWhoMayUse(false);
             CheckShopsSellItems();
+            CheckShopExtrasSellItems();
             CheckItemGlows();
             CheckCorrosiveUse();
             CheckWisdomCharismaUse();

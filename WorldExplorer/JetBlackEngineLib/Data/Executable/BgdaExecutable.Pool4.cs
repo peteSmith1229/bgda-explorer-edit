@@ -2,7 +2,9 @@
 // NEW FILE: WorldExplorer/JetBlackEngineLib/Data/Executable/BgdaExecutable.Pool4.cs
 //
 // The fourth pool (BgdaPool4.cs): 33 stretches, 5,652 bytes of game code and data that nothing uses, outside the feats
-// patch's two pools and the third pool, kept for the next new enemies and features. Nothing writes there yet.
+// patch's two pools and the third pool, kept for the next new enemies and features. More shop items
+// (BgdaExecutable.ShopExtras.cs) is the first to write there: its code and header in three stretches, its item texts in
+// as many more as they need.
 //
 // What is in it (room.md, hidden-areas.md):
 //   - the code and vtables of three classes the game never builds: IceChunk (an earlier version of the frozen death, which

@@ -166,6 +166,19 @@ public partial class ItemEditorView : UserControl
 
     private void RemoveModel_Click(object sender, RoutedEventArgs e) => Model?.RemoveModel();
 
+    // ── the Shops tab ──
+
+    private void AddShopExtra_Click(object sender, RoutedEventArgs e)
+    {
+        if (Model?.AddShopExtra() is not { } row) return;
+        shopExtraGrid.ScrollIntoView(row);
+        shopExtraGrid.CurrentCell = new DataGridCellInfo(row, shopExtraGrid.Columns[2]);
+        shopExtraGrid.Focus();
+        shopExtraGrid.BeginEdit();
+    }
+
+    private void RemoveShopExtra_Click(object sender, RoutedEventArgs e) => Model?.RemoveShopExtra();
+
     // ── the Glow tab ──
 
     private void UseGlowStyles_Click(object sender, RoutedEventArgs e) => Model?.TurnOnGlowStyles();

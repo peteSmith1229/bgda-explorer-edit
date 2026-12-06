@@ -1526,7 +1526,10 @@ public sealed class EnhancementsModel : ObservableObject
                    $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0) - (Champions.On ? BgdaExecutable.ChampionsBytes : 0):N0} free. " +
                    $"A fourth pool of unused game code and data, {BgdaExecutable.Pool4Stretches} stretches and " +
                    $"{BgdaExecutable.Pool4Bytes:N0} bytes (the largest {BgdaExecutable.Pool4Largest:N0}), is kept for the next new " +
-                   "enemies and features; nothing uses it yet.";
+                   $"enemies and features. {BgdaExecutable.ShopExtrasName} (Items tab, Shops page) uses it: " +
+                   (_exe.ShopExtrasBytes is var shops and > 0
+                       ? $"{shops:N0} bytes in this executable, leaving {BgdaExecutable.Pool4Bytes - shops:N0} free."
+                       : "none in this executable, as it has no extra or random shop items.");
         }
     }
 
