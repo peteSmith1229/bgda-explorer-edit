@@ -8,8 +8,8 @@ using System.Text;
 namespace JetBlackEngineLib.Tests;
 
 /// <summary>
-/// Older three-player builds (ADRIANNA26, 22, 21 and 19, which the tab used to write, and ADRIANNA25, 24, 23
-/// and 20, which were handed out) are recognised and updated to the current build (ADRIANNA27). The older files are
+/// Older three-player builds (ADRIANNA27, 26, 22, 21 and 19, which the tab used to write, and ADRIANNA25, 24, 23
+/// and 20, which were handed out) are recognised and updated to the current build (ADRIANNA28). The older files are
 /// rebuilt here from the stock executable in Test_files plus the differences the patch data stores
 /// (skipped when the stock executable is not present).
 /// </summary>
@@ -104,7 +104,8 @@ public class BgdaThreePlayerUpdateTests
         var older = OlderBuilds();
         Assert.That(older.Select(o => o.Name), Is.EqualTo(new[]
         {
-            "ADRIANNA26", "ADRIANNA25", "ADRIANNA24", "ADRIANNA23", "ADRIANNA22", "ADRIANNA21", "ADRIANNA20", "ADRIANNA19"
+            "ADRIANNA27", "ADRIANNA26", "ADRIANNA25", "ADRIANNA24", "ADRIANNA23", "ADRIANNA22", "ADRIANNA21", "ADRIANNA20",
+            "ADRIANNA19"
         }));
 
         foreach (var (name, delta) in older)
@@ -150,7 +151,7 @@ public class BgdaThreePlayerUpdateTests
     [Test]
     public void Adrianna21_IsUpdated_ForTheMemoryCountersFix()
     {
-        Assert.That(ThreePlayerPatch.CurrentName, Is.EqualTo("ADRIANNA27"));
+        Assert.That(ThreePlayerPatch.CurrentName, Is.EqualTo("ADRIANNA28"));
         var (bytes, delta) = Older("ADRIANNA21");
         var exe = BgdaExecutable.Open(Write("a21.72", bytes));
 
@@ -204,7 +205,7 @@ public class BgdaThreePlayerUpdateTests
         var current = Current();
         int Differing(List<(int Offset, byte[] Old)> d) => d.Sum(r => r.Old.Where((b, i) => b != current[r.Offset + i]).Count());
         var (_, a26) = OlderBuilds().First(o => o.Name == "ADRIANNA26");
-        Assert.That(Differing(delta) - Differing(a26), Is.LessThan(100), "only those and the new code (besides ADRIANNA27's)");
+        Assert.That(Differing(delta) - Differing(a26), Is.LessThan(100), "only those and the new code (besides ADRIANNA27's and 28's)");
     }
 
     [Test]
@@ -226,10 +227,35 @@ public class BgdaThreePlayerUpdateTests
         Assert.That(Covers(delta, 0x000BD394 + StagedToFile), Is.True, "the message box's slot");
         var current = Current();
         var differing = delta.Sum(d => d.Old.Where((b, i) => b != current[d.Offset + i]).Count());
-        Assert.That(differing, Is.LessThan(1600), "the new code and the hooks only");
+        Assert.That(differing, Is.LessThan(1700), "the new code and the hooks only");
 
         exe.UpgradeThreePlayers();
         var up = Path.Combine(_workDir, "a26-updated.72");
+        exe.Save(up);
+        Assert.That(File.ReadAllBytes(up), Is.EqualTo(current));
+    }
+
+    [Test]
+    public void Adrianna27_IsUpdated_ForTheShopAndTheQuestLog()
+    {
+        var (bytes, delta) = Older("ADRIANNA27");
+        var exe = BgdaExecutable.Open(Write("a27.72", bytes));
+
+        Assert.That(exe.GetThreePlayerState(out var detail, out var build), Is.EqualTo(ThreePlayerState.Outdated), detail);
+        Assert.That(build, Is.EqualTo("ADRIANNA27"));
+        Assert.That(detail, Does.Contain("talks to a shopkeeper"), "says what the update changes");
+        Assert.That(detail, Does.Contain("quest log"), "says what the update changes");
+        // the quest log's two x loads, the shop opening's stub (now a jump to the block) and the block's new code
+        Assert.That(Covers(delta, 0x0017A5F8 - VaToFile), Is.True, "the quest titles' x");
+        Assert.That(Covers(delta, 0x0017A648 - VaToFile), Is.True, "the quest descriptions' x");
+        Assert.That(Covers(delta, 0x000BD368 + StagedToFile), Is.True, "the shop opening's stub");
+        Assert.That(Covers(delta, 0x005F4600 + 0x58C - VaToFile), Is.True, "the block's new code");
+        var current = Current();
+        var differing = delta.Sum(d => d.Old.Where((b, i) => b != current[d.Offset + i]).Count());
+        Assert.That(differing, Is.LessThan(200), "those only");
+
+        exe.UpgradeThreePlayers();
+        var up = Path.Combine(_workDir, "a27-updated.72");
         exe.Save(up);
         Assert.That(File.ReadAllBytes(up), Is.EqualTo(current));
     }
@@ -253,6 +279,12 @@ public class BgdaThreePlayerUpdateTests
         Assert.That(Word(0x0016B9A8 - VaToFile) >> 26, Is.EqualTo(2u));
         Assert.That((Word(0x0016B9A8 - VaToFile) & 0x03FFFFFF) << 2, Is.InRange(0x000DC000u, 0x000DCC6Fu));
         Assert.That((Word(0x0016E890 - VaToFile) & 0x03FFFFFF) << 2, Is.InRange(0x000DC000u, 0x000DCC6Fu));
+        // the shop opening's stub (ADRIANNA26's, at 0x000BD340) copies entry 1 to entry 2, then jumps into the block
+        Assert.That(Word(0x000BD368 + StagedToFile) >> 26, Is.EqualTo(2u));
+        Assert.That((Word(0x000BD368 + StagedToFile) & 0x03FFFFFF) << 2, Is.InRange(0x000DC000u, 0x000DCC6Fu));
+        // the quest log: 'move s1, zero' and 'move s0, zero' where the game loaded the character table's x
+        Assert.That(Word(0x0017A5F8 - VaToFile), Is.EqualTo(0x0000882Du));
+        Assert.That(Word(0x0017A648 - VaToFile), Is.EqualTo(0x0000802Du));
     }
 
     [Test]
