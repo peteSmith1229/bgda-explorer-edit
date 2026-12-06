@@ -8,8 +8,8 @@ using System.Text;
 namespace JetBlackEngineLib.Tests;
 
 /// <summary>
-/// Older three-player builds (ADRIANNA22, 21 and 19, which the tab used to write, and ADRIANNA25, 24, 23
-/// and 20, which were handed out) are recognised and updated to the current build. The older files are
+/// Older three-player builds (ADRIANNA26, 22, 21 and 19, which the tab used to write, and ADRIANNA25, 24, 23
+/// and 20, which were handed out) are recognised and updated to the current build (ADRIANNA27). The older files are
 /// rebuilt here from the stock executable in Test_files plus the differences the patch data stores
 /// (skipped when the stock executable is not present).
 /// </summary>
@@ -104,7 +104,7 @@ public class BgdaThreePlayerUpdateTests
         var older = OlderBuilds();
         Assert.That(older.Select(o => o.Name), Is.EqualTo(new[]
         {
-            "ADRIANNA25", "ADRIANNA24", "ADRIANNA23", "ADRIANNA22", "ADRIANNA21", "ADRIANNA20", "ADRIANNA19"
+            "ADRIANNA26", "ADRIANNA25", "ADRIANNA24", "ADRIANNA23", "ADRIANNA22", "ADRIANNA21", "ADRIANNA20", "ADRIANNA19"
         }));
 
         foreach (var (name, delta) in older)
@@ -150,7 +150,7 @@ public class BgdaThreePlayerUpdateTests
     [Test]
     public void Adrianna21_IsUpdated_ForTheMemoryCountersFix()
     {
-        Assert.That(ThreePlayerPatch.CurrentName, Is.EqualTo("ADRIANNA26"));
+        Assert.That(ThreePlayerPatch.CurrentName, Is.EqualTo("ADRIANNA27"));
         var (bytes, delta) = Older("ADRIANNA21");
         var exe = BgdaExecutable.Open(Write("a21.72", bytes));
 
@@ -202,8 +202,88 @@ public class BgdaThreePlayerUpdateTests
         Assert.That(Covers(delta, 0x00157974 - VaToFile), Is.True, "the current Look at");
         Assert.That(Covers(delta, 0x00157A7C - VaToFile), Is.True, "the next Look at");
         var current = Current();
+        int Differing(List<(int Offset, byte[] Old)> d) => d.Sum(r => r.Old.Where((b, i) => b != current[r.Offset + i]).Count());
+        var (_, a26) = OlderBuilds().First(o => o.Name == "ADRIANNA26");
+        Assert.That(Differing(delta) - Differing(a26), Is.LessThan(100), "only those and the new code (besides ADRIANNA27's)");
+    }
+
+    [Test]
+    public void Adrianna26_IsUpdated_ForAnyPanel()
+    {
+        var (bytes, delta) = Older("ADRIANNA26");
+        var exe = BgdaExecutable.Open(Write("a26.72", bytes));
+
+        Assert.That(exe.GetThreePlayerState(out var detail), Is.EqualTo(ThreePlayerState.Outdated), detail);
+        Assert.That(detail, Does.Contain("any player can take a free panel of the inventory or a shop"), "says what the update changes");
+        // the inventory and shop screens' entry hooks, the panel logic's, the side table, the staged block and the boot
+        // stub's jump to BOOT2, the message box's slot (ADRIANNA26's stub, rewritten)
+        Assert.That(Covers(delta, 0x0016B9A8 - VaToFile), Is.True, "the inventory screen");
+        Assert.That(Covers(delta, 0x0016E890 - VaToFile), Is.True, "the shop screen");
+        Assert.That(Covers(delta, 0x0016AE88 - VaToFile), Is.True, "the inventory panel logic");
+        Assert.That(Covers(delta, 0x00321F71 - VaToFile), Is.True, "the side table");
+        Assert.That(Covers(delta, 0x005F4600 - VaToFile), Is.True, "the staged block");
+        Assert.That(Covers(delta, 0x005FD0A0 - VaToFile), Is.True, "the boot stub's last jump");
+        Assert.That(Covers(delta, 0x000BD394 + StagedToFile), Is.True, "the message box's slot");
+        var current = Current();
         var differing = delta.Sum(d => d.Old.Where((b, i) => b != current[d.Offset + i]).Count());
-        Assert.That(differing, Is.LessThan(100), "only those and the new code");
+        Assert.That(differing, Is.LessThan(1600), "the new code and the hooks only");
+
+        exe.UpgradeThreePlayers();
+        var up = Path.Combine(_workDir, "a26-updated.72");
+        exe.Save(up);
+        Assert.That(File.ReadAllBytes(up), Is.EqualTo(current));
+    }
+
+    [Test]
+    public void CurrentBuild_HasTheAnyPanelPieces()
+    {
+        var current = Current();
+        uint Word(int fileOffset) => BitConverter.ToUInt32(current, fileOffset);
+        // the side table: player 1 left, players 2 and 3 right
+        Assert.That(current.AsSpan(0x00321F70 - VaToFile, 4).ToArray(), Is.EqualTo(new byte[] { 0, 1, 1, 0 }));
+        // the boot stub ends with 'j BOOT2' (0x005F4600), BOOT2 starts 'lui t0, 0x005F' and ends 'j 0x00100010'
+        Assert.That(Word(0x005FD0A0 - VaToFile), Is.EqualTo(0x0817D180u));
+        Assert.That(Word(0x005F4600 - VaToFile), Is.EqualTo(0x3C08005Fu));
+        var boot = Enumerable.Range(0, 16).Select(i => Word(0x005F4600 - VaToFile + 4 * i)).ToList();
+        Assert.That(boot, Does.Contain(0x08040004u));
+        // the join prompt's key, in the block
+        var block = Encoding.ASCII.GetString(current, 0x005F4600 - VaToFile, 0xC70);
+        Assert.That(block, Does.Contain(ThreePlayerTexts.JoinKey + "\0"));
+        // the screens jump into the block (it runs at 0x000DC000)
+        Assert.That(Word(0x0016B9A8 - VaToFile) >> 26, Is.EqualTo(2u));
+        Assert.That((Word(0x0016B9A8 - VaToFile) & 0x03FFFFFF) << 2, Is.InRange(0x000DC000u, 0x000DCC6Fu));
+        Assert.That((Word(0x0016E890 - VaToFile) & 0x03FFFFFF) << 2, Is.InRange(0x000DC000u, 0x000DCC6Fu));
+    }
+
+    [Test]
+    public void TheJoinText_GoesInAndComesOut()
+    {
+        var texts = new[]
+        {
+            new List<(string, string)> { ("Player1Enter", "%cP1 Enter Inventory"), ("Player2Enter", "%cP2 Enter Inventory") },
+            new List<(string, string)> { ("Player1Enter", "%cP1 ouvrir l'inventaire") },
+            new List<(string, string)> { ("Player1Enter", "%cS1 Gepäck öffnen") },
+            new List<(string, string)> { ("Player1Enter", "%cG1 Accedi all'Inventario") },
+            new List<(string, string)> { ("Player1Enter", "%cInventario de J1") }
+        };
+        var original = JetBlackEngineLib.Data.DataContainers.LmpWriter.PackEntries(EngineVersion.DarkAlliance,
+            JetBlackEngineLib.Data.Text.GameText.Files.Select((f, i) => (f.File, new JetBlackEngineLib.Data.Text.UniTextFile(texts[i]).ToArray())).ToList());
+        var text = JetBlackEngineLib.Data.Text.GameText.Read(original);
+        Assert.That(ThreePlayerTexts.HasAny(text), Is.False);
+
+        ThreePlayerTexts.AddTexts(text);
+        Assert.That(ThreePlayerTexts.HasTexts(text), Is.True);
+        var saved = JetBlackEngineLib.Data.Text.GameText.Read(text.ToArray());
+        Assert.That(ThreePlayerTexts.HasTexts(saved), Is.True, "read back from the file");
+        Assert.That(saved.Get("PlayerAnyEnter", 0), Is.EqualTo("%cEnter Inventory"));
+        Assert.That(saved.Get("PlayerAnyEnter", 4), Is.EqualTo("%cAbrir inventario"));
+        Assert.That(saved.Get("Player1Enter", 0), Is.EqualTo("%cP1 Enter Inventory"), "the game's own texts stay");
+        Assert.That(ThreePlayerTexts.Texts.All(t => t.Text.StartsWith("%c") && t.Text.Skip(2).All(c => JetBlackEngineLib.Data.Text.GameText.TextCharacters.Contains(c))),
+                    Is.True, "letters the game's font draws");
+
+        ThreePlayerTexts.RemoveTexts(saved);
+        Assert.That(ThreePlayerTexts.HasAny(saved), Is.False);
+        Assert.That(saved.ToArray(), Is.EqualTo(original), "taken out: the file as it was");
     }
 
     [Test]
