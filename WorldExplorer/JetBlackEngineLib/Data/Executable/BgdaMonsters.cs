@@ -192,6 +192,9 @@ public class BgdaMonsters
     public static BgdaMonsters Open(string path) =>
         new(File.ReadAllBytes(path), path);
 
+    /// <summary><see cref="Open"/> for bytes already in memory; <paramref name="path"/> is only recorded.</summary>
+    public static BgdaMonsters FromBytes(byte[] data, string path) => new(data, path);
+
     private static int VaToOff(uint va) => (int)(va - VaToOffset);
     private static uint OffToVa(int off) => (uint)off + VaToOffset;
 

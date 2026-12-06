@@ -209,6 +209,13 @@ Alliance II files are read with the Dark Alliance formats for now.
   the selected script. For Dark Alliance II: Executable Tuning, which makes the PCSX2 cheat file of the
   three-player mod, Build Three-Player ISO, and the same two script tools (Dark Alliance II's level scripts have
   Dark Alliance's format and reward commands). Games without tools yet say so.
+- **Patch notes**: tick Generate Patch Notes in Settings (Executable Tuning) and, once Dark Alliance's Executable
+  Tuning has saved the executable (and any names or icons with it), you are asked where to save its patch notes: a
+  Markdown file with the title, date, the executable's size and SHA-256, the optional features on (three players,
+  glow styles, enhancements…), every value changed (XP, stats, feats, items with their property bits, models,
+  shops, glow, loot, monster HP, three-player settings, HUD, difficulty, borrowed spells), the other files saved
+  and how to install them. Changes are counted from the executable as it was opened, and the notes say whether
+  that was the original game's.
 - **Edit items** in Executable Tuning's Items tab: every weapon, armour piece, potion, ring and amulet (damage,
   armour, price, weight, slot, stance, models and the 64 property bits, with the game's own damage and price
   formulas previewed), the item models, what each shop sells, material multipliers, the enchant glow and the

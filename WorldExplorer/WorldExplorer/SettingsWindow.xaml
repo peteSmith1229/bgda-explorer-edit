@@ -50,6 +50,12 @@
             <CheckBox x:Name="reopenLastFileCheckBox" Content="Reopen the last file when WorldExplorer starts"
                       Margin="0,12,0,0" />
 
+            <!-- ── Executable Tuning ── -->
+            <TextBlock Text="EXECUTABLE TUNING" Style="{StaticResource Heading}" />
+            <CheckBox x:Name="patchNotesCheckBox" Content="Generate Patch Notes" />
+            <TextBlock Style="{StaticResource Hint}"
+                       Text="After Save As… has saved the executable (and any names or icons with it), you are asked where to save its patch notes: a Markdown file with the date, the files, the optional features on, and every value changed from the executable you opened (the original game's, when that's what you opened)." />
+
             <!-- ── Textures ── -->
             <TextBlock Text="TEXTURES" Style="{StaticResource Heading}" />
             <CheckBox x:Name="forceOpaqueCheckBox" Content="Force opaque (ignore alpha)" />
