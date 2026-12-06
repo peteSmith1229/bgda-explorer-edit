@@ -175,6 +175,10 @@ public partial class ItemEditorView : UserControl
         shopExtraGrid.CurrentCell = new DataGridCellInfo(row, shopExtraGrid.Columns[2]);
         shopExtraGrid.Focus();
         shopExtraGrid.BeginEdit();
+        // the list is as tall as its rows and the page scrolls: bring the new row onto the page once it is laid out
+        Dispatcher.BeginInvoke(() =>
+            (shopExtraGrid.ItemContainerGenerator.ContainerFromItem(row) as FrameworkElement)?.BringIntoView(),
+            System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
     private void RemoveShopExtra_Click(object sender, RoutedEventArgs e) => Model?.RemoveShopExtra();
