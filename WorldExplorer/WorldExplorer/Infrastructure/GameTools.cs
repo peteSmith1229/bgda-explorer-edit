@@ -4,7 +4,11 @@ using System.Linq;
 
 namespace WorldExplorer.Infrastructure;
 
-/// <summary>A game-specific tool (Tools menu, toolbar drop-down, start page).</summary>
+/// <summary>
+/// A game-specific tool. The ones that work on a whole file are listed in the Tools menu, the toolbar's Tools
+/// drop-down and on the start page; the script tools are offered where a script is: its right-click menu in the
+/// explorer and the Script view's buttons.
+/// </summary>
 public sealed class GameTool
 {
     public GameTool(string id, string name, string description, string iconKey, bool needsScript,
@@ -25,7 +29,10 @@ public sealed class GameTool
     public string Description { get; }
     public string IconKey { get; }
 
-    /// <summary>The tool works on the script (.scr) selected in the explorer.</summary>
+    /// <summary>
+    /// The tool works on the script (.scr) selected in the explorer, so it isn't listed with the others (see
+    /// <see cref="GameTools.For"/>).
+    /// </summary>
     public bool NeedsScript { get; }
 
     public IReadOnlyList<GameOption> Games { get; }
@@ -46,9 +53,9 @@ public static class GameTools
     public const string MenuVideos = "MenuVideos";
 
     // Reverse-engineered against Baldur's Gate: Dark Alliance (PAL SLES-506.72) and
-    // Dark Alliance II (USA SLUS-206.75 v1.03, with its three-player mod). The order is the menu's:
-    // each game's executable tools first, then (after a separator) the script tools, which work on
-    // both games' level scripts (Dark Alliance II's have the same format and reward commands).
+    // Dark Alliance II (USA SLUS-206.75 v1.03, with its three-player mod). The order is the menu's.
+    // The script tools work on both games' level scripts (Dark Alliance II's have the same format
+    // and reward commands).
     public static IReadOnlyList<GameTool> All { get; } = new[]
     {
         new GameTool(ExecutableTuning, "Executable Tuning",
@@ -80,8 +87,12 @@ public static class GameTools
             "Icon.Add", needsScript: true, GameOption.DarkAlliance, GameOption.DarkAlliance2),
     };
 
+    /// <summary>
+    /// The tools listed for <paramref name="game"/> in the Tools menus and on the start page: not the script
+    /// tools, which only work on the script selected (they are in its right-click menu and the Script view).
+    /// </summary>
     public static IReadOnlyList<GameTool> For(GameOption game) =>
-        All.Where(tool => tool.Games.Contains(game)).ToList();
+        All.Where(tool => tool.Games.Contains(game) && !tool.NeedsScript).ToList();
 
     public static bool IsAvailable(string toolId, GameOption game) =>
         All.Any(tool => tool.Id == toolId && tool.Games.Contains(game));

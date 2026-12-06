@@ -204,11 +204,12 @@ Alliance II files are read with the Dark Alliance formats for now.
   Details says who may wear the entry, and when a look's hero can't wear it, that the look isn't seen in the game.
 - **Tools** for the selected game are in the Tools menu, the Tools drop-down on the toolbar and the start page. For
   Dark Alliance: Executable Tuning (the XP each of the 40 levels needs, starting stats, feats and spells, items,
-  monster HP, three-player co-op and difficulty scaling, enhancements, saved to a copy of `SLES_506.72`), the Save
-  Game Editor (memory-card exports, `.psu`), and Edit Script Rewards and Insert Reward at Call Site, which work on
-  the selected script. For Dark Alliance II: Executable Tuning, which makes the PCSX2 cheat file of the
-  three-player mod, Build Three-Player ISO, and the same two script tools (Dark Alliance II's level scripts have
-  Dark Alliance's format and reward commands). Games without tools yet say so.
+  monster HP, three-player co-op and difficulty scaling, enhancements, saved to a copy of `SLES_506.72`) and the Save
+  Game Editor (memory-card exports, `.psu`). For Dark Alliance II: Executable Tuning, which makes the PCSX2 cheat
+  file of the three-player mod, and Build Three-Player ISO. Games without tools yet say so. Edit Script Rewards and
+  Insert Reward at Call Site work on one level script, so they are where a script is: right-click a `.scr` in the
+  explorer, or use the Rewards… and Insert Reward… buttons of its Script view (for both games: Dark Alliance II's
+  level scripts have Dark Alliance's format and reward commands).
 - **Patch notes**: tick Generate Patch Notes in Settings (Executable Tuning) and, once Dark Alliance's Executable
   Tuning has saved the executable (and any names or icons with it), you are asked where to save its patch notes: a
   Markdown file with the title, date, the executable's size and SHA-256, the optional features on (three players,
