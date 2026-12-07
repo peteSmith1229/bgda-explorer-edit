@@ -175,6 +175,16 @@ public class BgdaItemTests
         Assert.That(Problem(12, i => i.Stance = ItemStance.Bow), Does.Contain("bow"));
         Assert.That(Problem(0, i => i.Stance = ItemStance.OneHanded), Does.Contain("bow"));
         Assert.That(Problem(12, i => i.Model = 105), Does.Contain("look"));
+        // which models the looks need, and how to make them fit
+        var looks = ItemBits.Looks(items[12].Flags);
+        var tooFew = Problem(12, i => i.Model = 105);
+        Assert.That(tooFew, Does.Contain($"Looks is {looks}, so the item uses models 105 to {104 + looks}"));
+        Assert.That(tooFew, Does.Contain("Set Looks to 3 or fewer"));
+        Assert.That(tooFew, Does.Contain($"add {looks - 3} more model"));
+        Assert.That(Problem(12, i => (i.Model, i.Flags) = (107, ItemBits.WithLooks(i.Flags, 2))),
+            Does.Contain("Set Looks to 1 to use model 107 alone, or add 1 more model on"));
+        Assert.That(Problem(12, i => i.Model = 108), Does.StartWith("Model 108 isn't in the model table, which has models 0 to 107."));
+        Assert.That(Problem(12, i => i.PickupModel = 200), Does.StartWith("Pickup model 200 isn't in the model table"));
         Assert.That(Problem(51, i => i.Model = 84), Does.Contain("ARMOR.YAK"));
         Assert.That(Problem(51, i => i.Model = -1), Does.Contain("ARMOR.YAK"));
         Assert.That(Problem(51, i => i.Model = 59), Is.Empty, "an entry added to ARMOR.YAK");

@@ -443,6 +443,9 @@
                         <TabItem Tag="{x:Static infra:ContentView.Cutscene}">
                             <views:CutsceneView DataContext="{Binding CutsceneEditor}" />
                         </TabItem>
+                        <TabItem Tag="{x:Static infra:ContentView.Dialogue}">
+                            <views:DialogueView DataContext="{Binding DialogueEditor}" />
+                        </TabItem>
                         <TabItem Tag="{x:Static infra:ContentView.Details}">
                             <views:DetailsView />
                         </TabItem>

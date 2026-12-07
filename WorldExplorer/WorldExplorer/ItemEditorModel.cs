@@ -1106,6 +1106,17 @@ public sealed class ItemRow : ObservableObject
     /// <summary>The record the boxes describe, or null; <paramref name="problem"/> says what is wrong.</summary>
     internal GameItem? TryBuild(out string? problem)
     {
+        if (Draft(out problem) is not { } item) return null;
+        problem = BgdaExecutable.CheckItem(item, Source, _owner.CurrentNames(), _owner.Models.Count);
+        return problem == null ? item : null;
+    }
+
+    /// <summary>
+    /// The record the boxes describe before it is checked against the game's rules (what the grid and the panel show while
+    /// something is wrong), or null when a box can't be read; <paramref name="problem"/> says which.
+    /// </summary>
+    private GameItem? Draft(out string? problem)
+    {
         problem = null;
         var item = Source.WithIndex(_index);
         item.Name = _name.Trim();
@@ -1160,9 +1171,7 @@ public sealed class ItemRow : ObservableObject
         item.UsableBy = WhoMayUse.Normalize(_ticked);
         var keepLooksBits = looks == ItemBits.Looks(Source.Flags) ? Source.Flags & ItemBits.LooksMask : ItemBits.WithLooks(0, looks);
         item.Flags = _otherFlags | (uint)enchantment | keepLooksBits;
-
-        problem = BgdaExecutable.CheckItem(item, Source, _owner.CurrentNames(), _owner.Models.Count);
-        return problem == null ? item : null;
+        return item;
     }
 
     /// <summary>True when <paramref name="built"/> differs from the record in the executable.</summary>
@@ -1222,7 +1231,11 @@ public sealed class ItemRow : ObservableObject
 
     // ── what the grid and the panel show ──
 
-    private GameItem Current => TryBuild(out _) ?? Source;
+    /// <summary>
+    /// The item as the boxes describe it, even while something is wrong (so the grid's kind, damage and price and the
+    /// panel follow the edits); the record in the executable only while a box can't be read.
+    /// </summary>
+    private GameItem Current => Draft(out _) ?? Source;
 
     public string KindText
     {

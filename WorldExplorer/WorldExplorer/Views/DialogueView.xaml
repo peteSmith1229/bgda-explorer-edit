@@ -1,0 +1,513 @@
+<UserControl x:Class="WorldExplorer.Views.DialogueView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:controls="clr-namespace:WorldExplorer.Controls"
+             xmlns:local="clr-namespace:WorldExplorer"
+             mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="700"
+             d:DataContext="{d:DesignInstance Type=local:DialogueEditorViewModel}">
+    <!-- A dialogue tree (.dbin) as a graph: lines (boxes) and the replies that join them (arrows).
+         DataContext: DialogueEditorViewModel. -->
+    <UserControl.Resources>
+        <!-- A box of the details panel: its label above, the box below; Enter applies, Esc puts it back. -->
+        <Style x:Key="ValueBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="Padding" Value="5,3" />
+            <Setter Property="Text" Value="{Binding Draft, UpdateSourceTrigger=PropertyChanged}" />
+            <Setter Property="ToolTip" Value="{Binding ToolTip}" />
+            <Setter Property="IsReadOnly" Value="{Binding IsEditable, Converter={StaticResource InverseBool}}" />
+            <EventSetter Event="KeyDown" Handler="ValueBox_KeyDown" />
+            <EventSetter Event="LostKeyboardFocus" Handler="ValueBox_LostKeyboardFocus" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding HasError}" Value="True">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Danger}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="ValueTemplate" DataType="{x:Type local:DialogueValueViewModel}">
+            <StackPanel Margin="0,0,0,8">
+                <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Caption}" Margin="0,0,0,3" />
+                <TextBox Style="{StaticResource ValueBox}" FontFamily="{StaticResource Font.Mono}" FontSize="12" />
+                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap"
+                           Style="{StaticResource Text.Caption}" Margin="0,3,0,0"
+                           Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate x:Key="TextTemplate" DataType="{x:Type local:DialogueValueViewModel}">
+            <StackPanel Margin="0,0,0,8">
+                <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Caption}" Margin="0,0,0,3" />
+                <TextBox Style="{StaticResource ValueBox}" TextWrapping="Wrap" MinHeight="44" AcceptsReturn="False"
+                         VerticalContentAlignment="Top" />
+                <TextBlock Text="{Binding Error}" Foreground="{DynamicResource Brush.Danger}" TextWrapping="Wrap"
+                           Style="{StaticResource Text.Caption}" Margin="0,3,0,0"
+                           Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- A reply row in a line's box: its text, what it needs and does, where it goes, and the dot to drag. -->
+        <DataTemplate x:Key="ReplyRowTemplate" DataType="{x:Type local:DialogueReplyViewModel}">
+            <Grid x:Name="Row" Height="24" Background="Transparent" ToolTip="{Binding ToolTip}"
+                  MouseLeftButtonDown="Reply_MouseLeftButtonDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="18" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="12" />
+                </Grid.ColumnDefinitions>
+                <Border x:Name="Highlight" Grid.ColumnSpan="5" Margin="2,1" CornerRadius="3" Background="Transparent" />
+                <TextBlock Grid.Column="0" Text="›" HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Foreground="{DynamicResource Brush.TextMuted}" />
+                <TextBlock x:Name="ReplyText" Grid.Column="1" Text="{Binding Text}" TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" FontSize="12" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0">
+                    <Border Background="{DynamicResource Brush.AccentSubtle}" CornerRadius="3" Padding="4,0" Margin="2,0"
+                            Visibility="{Binding HasCondition, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="if" FontSize="10" Foreground="{DynamicResource Brush.Accent}" />
+                    </Border>
+                    <Border Background="{DynamicResource Brush.SurfaceAlt}" CornerRadius="3" Padding="4,0" Margin="2,0"
+                            Visibility="{Binding HasAction, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="do" FontSize="10" Foreground="{DynamicResource Brush.Warning}" />
+                    </Border>
+                </StackPanel>
+                <TextBlock Grid.Column="3" Text="{Binding NextText}" Style="{StaticResource Text.Caption}"
+                           FontFamily="{StaticResource Font.Mono}" VerticalAlignment="Center" Margin="4,0,6,0" />
+                <Ellipse x:Name="Port" Grid.Column="4" Width="11" Height="11" HorizontalAlignment="Right"
+                         Margin="0,0,-7,0" VerticalAlignment="Center" Cursor="Cross" Stroke="{DynamicResource Brush.Elevated}"
+                         StrokeThickness="2" Fill="{DynamicResource Brush.Accent}"
+                         MouseLeftButtonDown="Port_MouseLeftButtonDown" />
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter TargetName="Highlight" Property="Background" Value="{DynamicResource Brush.Selection}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsAutoLink}" Value="True">
+                    <Setter TargetName="ReplyText" Property="FontStyle" Value="Italic" />
+                    <Setter TargetName="ReplyText" Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Ends}" Value="True">
+                    <Setter TargetName="Port" Property="Fill" Value="{DynamicResource Brush.TextMuted}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- A line's box: the header to drag it by, its text, its replies. Sizes match DialogueEditorViewModel's. -->
+        <DataTemplate x:Key="NodeTemplate" DataType="{x:Type local:DialogueNodeViewModel}">
+            <Border x:Name="Box" Width="{Binding Width}" Background="{DynamicResource Brush.Elevated}"
+                    BorderBrush="{DynamicResource Brush.BorderStrong}" BorderThickness="1" CornerRadius="6"
+                    MouseLeftButtonDown="Node_MouseLeftButtonDown">
+                <Border.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Add Reply" Click="NodeMenu_AddReply" />
+                        <MenuItem Header="Duplicate Line" Click="NodeMenu_Duplicate" />
+                        <MenuItem Header="Preview from Here" Click="NodeMenu_Preview" />
+                        <Separator />
+                        <MenuItem Header="Delete Line" Click="NodeMenu_Delete" />
+                    </ContextMenu>
+                </Border.ContextMenu>
+                <StackPanel>
+                    <Border Height="28" CornerRadius="5,5,0,0" Background="{DynamicResource Brush.SurfaceAlt}"
+                            Cursor="SizeAll" MouseLeftButtonDown="Header_MouseLeftButtonDown"
+                            ToolTip="Drag to move the box (only the editor's layout: the game doesn't use it)">
+                        <DockPanel Margin="8,0,6,0">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="7" Height="7" Margin="4,0" Fill="{DynamicResource Brush.Modified}"
+                                         Visibility="{Binding IsModified, Converter={StaticResource BoolToVisibility}}"
+                                         ToolTip="Changed since the file was saved" />
+                                <Border Background="{DynamicResource Brush.Accent}" CornerRadius="3" Padding="5,0"
+                                        Margin="4,0,0,0" ToolTip="{Binding StartNote}"
+                                        Visibility="{Binding IsStart, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="START" FontSize="10" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource Brush.OnAccent}" />
+                                </Border>
+                                <controls:GeometryIcon Data="{StaticResource Icon.Kind.Audio}" Width="13" Height="13"
+                                                       Margin="6,0,0,0" ToolTip="{Binding VoiceNote}"
+                                                       Fill="{DynamicResource Brush.TextSecondary}"
+                                                       Visibility="{Binding HasVoice, Converter={StaticResource BoolToVisibility}}" />
+                                <controls:GeometryIcon Data="{StaticResource Icon.Warning}" Width="13" Height="13"
+                                                       Margin="6,0,0,0" Fill="{DynamicResource Brush.Warning}"
+                                                       ToolTip="Nothing in this level's script starts this line and no reply leads to it"
+                                                       Visibility="{Binding IsUnreached, Converter={StaticResource BoolToVisibility}}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding Key}" Style="{StaticResource Text.Caption}" Margin="8,0,0,0"
+                                       FontFamily="{StaticResource Font.Mono}" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                        </DockPanel>
+                    </Border>
+                    <Border Height="44" Padding="8,4,8,2">
+                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                   FontSize="12" ToolTip="{Binding Text}" />
+                    </Border>
+                    <ItemsControl ItemsSource="{Binding Replies}" ItemTemplate="{StaticResource ReplyRowTemplate}"
+                                  Focusable="False" />
+                    <Border Height="8" />
+                </StackPanel>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                    <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+                    <Setter TargetName="Box" Property="BorderThickness" Value="2" />
+                    <Setter TargetName="Box" Property="Margin" Value="-1" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsUnreached}" Value="True">
+                    <Setter TargetName="Box" Property="Opacity" Value="0.75" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- A link: the curve and its arrowhead (dashed for an autolink). -->
+        <DataTemplate x:Key="LinkTemplate" DataType="{x:Type local:DialogueLinkViewModel}">
+            <Grid IsHitTestVisible="False">
+                <Path x:Name="Curve" Data="{Binding Curve}" Stroke="{DynamicResource Brush.TextMuted}" StrokeThickness="1.5" />
+                <Path x:Name="Head" Data="{Binding Head}" Fill="{DynamicResource Brush.TextMuted}" />
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsAutoLink}" Value="True">
+                    <Setter TargetName="Curve" Property="StrokeDashArray" Value="4 3" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
+                    <Setter TargetName="Curve" Property="Stroke" Value="{DynamicResource Brush.Accent}" />
+                    <Setter TargetName="Curve" Property="StrokeThickness" Value="2.5" />
+                    <Setter TargetName="Head" Property="Fill" Value="{DynamicResource Brush.Accent}" />
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <!-- Toolbar -->
+        <Border DockPanel.Dock="Top" Background="{DynamicResource Brush.Chrome}"
+                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,0,0,1" Padding="12,5,10,5">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <TextBlock Text="Language" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox ItemsSource="{Binding LanguageNames}" SelectedIndex="{Binding Language}" Width="96"
+                              ToolTip="The language the graph and the preview show" />
+                    <Separator Width="1" Height="20" Margin="8,0,6,0" />
+                    <Button Style="{StaticResource Button.Subtle}" Command="{Binding AddNodeCommand}" Content="Add Line"
+                            controls:ControlAssist.Icon="{StaticResource Icon.Add}"
+                            ToolTip="Add a line beside the selected one (or double-click empty space)" />
+                    <Button Style="{StaticResource Button.Subtle}" Command="{Binding ArrangeCommand}" Content="Arrange"
+                            controls:ControlAssist.Icon="{StaticResource Icon.Refresh}" Margin="2,0,0,0"
+                            ToolTip="Lay the lines out again: where the script starts them, then a column for each reply further on" />
+                    <Separator Width="1" Height="20" Margin="8,0,6,0" />
+                    <Button Style="{StaticResource Button.Subtle}" Command="{Binding ZoomOutCommand}"
+                            controls:ControlAssist.Icon="{StaticResource Icon.ZoomOut}" ToolTip="Zoom out (Ctrl+wheel)" />
+                    <Button Style="{StaticResource Button.Subtle}" Command="{Binding ZoomResetCommand}" MinWidth="48"
+                            Content="{Binding Zoom}" ContentStringFormat="{}{0:P0}" ToolTip="Back to 100%" />
+                    <Button Style="{StaticResource Button.Subtle}" Command="{Binding ZoomInCommand}"
+                            controls:ControlAssist.Icon="{StaticResource Icon.ZoomIn}" ToolTip="Zoom in (Ctrl+wheel)" />
+                    <Separator Width="1" Height="20" Margin="8,0,6,0" />
+                    <ToggleButton Style="{StaticResource ToggleButton.Subtle}" IsChecked="{Binding ShowPreview}"
+                                  Content="Preview" controls:ControlAssist.Icon="{StaticResource Icon.Play}"
+                                  ToolTip="Play the conversation as the game would, with story flags you can switch" />
+                    <Button Style="{StaticResource Button.Subtle}" Command="{Binding RevertCommand}" Content="Revert"
+                            controls:ControlAssist.Icon="{StaticResource Icon.History}" Margin="2,0,0,0"
+                            ToolTip="Put back the tree and its texts as they were last saved (Ctrl+Z undoes this)" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Dialogue tree" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Summary}" Style="{StaticResource Text.Caption}" Margin="10,0,0,0"
+                               VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center"
+                                Visibility="{Binding HasChanges, Converter={StaticResource BoolToVisibility}}"
+                                ToolTip="Lines that differ from the saved file. Save (Ctrl+S) to write them into the GOB.">
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource Brush.Modified}" VerticalAlignment="Center"
+                                 Margin="0,0,6,0" />
+                        <TextBlock Text="{Binding ChangeSummary}" Style="{StaticResource Text.Caption}" />
+                    </StackPanel>
+                    <ToggleButton x:Name="ProblemsToggle" Style="{StaticResource ToggleButton.Subtle}" Margin="14,0,0,0"
+                                  Visibility="{Binding HasProblems, Converter={StaticResource BoolToVisibility}}"
+                                  controls:ControlAssist.Icon="{StaticResource Icon.Warning}"
+                                  Content="{Binding ProblemsSummary}" ToolTip="{Binding ProblemsText}" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- Why the tree is read-only -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource Callout}" Margin="12,10,12,0"
+                Visibility="{Binding ReadOnlyReason, Converter={StaticResource NullToVisibility}}">
+            <TextBlock Text="{Binding ReadOnlyReason}" TextWrapping="Wrap" />
+        </Border>
+
+        <!-- What to check -->
+        <Border DockPanel.Dock="Top" Style="{StaticResource Callout}" Margin="12,10,12,0" MaxHeight="140"
+                BorderBrush="{DynamicResource Brush.Warning}"
+                Visibility="{Binding IsChecked, ElementName=ProblemsToggle, Converter={StaticResource BoolToVisibility}}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <TextBlock Text="{Binding ProblemsText}" TextWrapping="Wrap" />
+            </ScrollViewer>
+        </Border>
+
+        <!-- How editing works -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Chrome}"
+                BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0" Padding="14,6">
+            <Grid>
+                <TextBlock Style="{StaticResource Text.Caption}" TextTrimming="CharacterEllipsis"
+                           Visibility="{Binding HasError, Converter={StaticResource InverseBoolToVisibility}}"
+                           Text="Click a line or reply to edit it. Drag a reply's dot onto a line to link it, or onto empty space for a new line. Changes go into the open file: save (Ctrl+S), or undo with Ctrl+Z." />
+                <StackPanel Orientation="Horizontal"
+                            Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
+                    <controls:GeometryIcon Data="{StaticResource Icon.Error}" Width="14" Height="14" Margin="0,0,7,0"
+                                           Fill="{DynamicResource Brush.Danger}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding ErrorText}" Style="{StaticResource Text.Caption}"
+                               Foreground="{DynamicResource Brush.Danger}" TextTrimming="CharacterEllipsis"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" MinHeight="160" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="320" />
+                <ColumnDefinition Width="5" />
+                <ColumnDefinition Width="360" MinWidth="260" />
+            </Grid.ColumnDefinitions>
+
+            <!-- The graph -->
+            <ScrollViewer x:Name="GraphScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
+                          Background="{DynamicResource Brush.Window}" PreviewMouseWheel="GraphScroll_PreviewMouseWheel"
+                          Focusable="True" KeyDown="Graph_KeyDown">
+                <Grid x:Name="GraphRoot" Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}"
+                      HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent"
+                      MouseLeftButtonDown="Graph_MouseLeftButtonDown" MouseMove="Graph_MouseMove"
+                      MouseLeftButtonUp="Graph_MouseLeftButtonUp" LostMouseCapture="Graph_LostMouseCapture">
+                    <Grid.LayoutTransform>
+                        <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}" />
+                    </Grid.LayoutTransform>
+                    <ItemsControl ItemsSource="{Binding Links}" ItemTemplate="{StaticResource LinkTemplate}"
+                                  IsHitTestVisible="False" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                    <Path x:Name="DragLine" Stroke="{DynamicResource Brush.Accent}" StrokeThickness="2"
+                          StrokeDashArray="3 2" IsHitTestVisible="False" Visibility="Collapsed" />
+                    <ItemsControl ItemsSource="{Binding Nodes}" ItemTemplate="{StaticResource NodeTemplate}" Focusable="False">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Canvas.Left" Value="{Binding X}" />
+                                <Setter Property="Canvas.Top" Value="{Binding Y}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                    </ItemsControl>
+                </Grid>
+            </ScrollViewer>
+
+            <GridSplitter Grid.Column="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                          ResizeBehavior="PreviousAndNext" />
+
+            <!-- Details of the selection -->
+            <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Background="{DynamicResource Brush.Surface}">
+                <StackPanel Margin="16,12,16,16">
+                    <!-- Nothing selected: the tree -->
+                    <StackPanel Visibility="{Binding ShowTreeDetails, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="THE TREE" Style="{StaticResource Text.Section}" FontSize="11" Margin="0,0,0,8" />
+                        <TextBlock Text="Started by" Style="{StaticResource Text.Caption}" />
+                        <TextBlock Text="{Binding StartsText}" TextWrapping="Wrap" Margin="0,2,0,10" />
+                        <TextBlock Text="{Binding TextTablesText}" TextWrapping="Wrap" Style="{StaticResource Text.Secondary}"
+                                   Margin="0,0,0,10" />
+                        <TextBlock TextWrapping="Wrap" Style="{StaticResource Text.Secondary}">
+                            Click a line to edit its text in all five languages, its voice clip and face animation; click a
+                            reply for its text, the condition that shows it, the action it runs and the line it leads to.
+                            A script starts the tree at a line with startDialog("callName", "file.dbin", line). New texts
+                            go into the level's text files; quests remember things in the game's story flags, and only
+                            BART_TheifComment and mine3Clear are free.
+                        </TextBlock>
+                    </StackPanel>
+
+                    <!-- A line -->
+                    <StackPanel Visibility="{Binding ShowNodeDetails, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="{Binding SelectedNode.Title}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,10" />
+                        <ItemsControl ItemsSource="{Binding NodeValues}" ItemTemplate="{StaticResource ValueTemplate}" Focusable="False" />
+                        <TextBlock Text="TEXT" Style="{StaticResource Text.Section}" FontSize="11" />
+                        <TextBlock Text="{Binding SharedTextNote}" TextWrapping="Wrap" Style="{StaticResource Text.Caption}"
+                                   Foreground="{DynamicResource Brush.Warning}" Margin="0,0,0,6"
+                                   Visibility="{Binding SharedTextNote, Converter={StaticResource NullToVisibility}}" />
+                        <ItemsControl ItemsSource="{Binding TextValues}" ItemTemplate="{StaticResource TextTemplate}" Focusable="False" />
+                        <TextBlock Text="LINKS" Style="{StaticResource Text.Section}" FontSize="11" />
+                        <TextBlock Text="{Binding NodeLinksText}" TextWrapping="Wrap" Style="{StaticResource Text.Secondary}" />
+                        <WrapPanel Margin="0,12,0,0">
+                            <Button Style="{StaticResource Button.Subtle}" Command="{Binding AddReplyCommand}" Content="Add Reply"
+                                    controls:ControlAssist.Icon="{StaticResource Icon.Add}" />
+                            <Button Style="{StaticResource Button.Subtle}" Command="{Binding DuplicateNodeCommand}" Content="Duplicate"
+                                    controls:ControlAssist.Icon="{StaticResource Icon.Duplicate}" />
+                            <Button Style="{StaticResource Button.Subtle}" Command="{Binding PreviewFromCommand}" Content="Preview"
+                                    controls:ControlAssist.Icon="{StaticResource Icon.Play}" />
+                            <Button Style="{StaticResource Button.Subtle}" Command="{Binding DeleteNodeCommand}" Content="Delete Line"
+                                    controls:ControlAssist.Icon="{StaticResource Icon.Delete}"
+                                    ToolTip="Delete the line (Del). Replies that led to it end the conversation instead, later lines move down one, and the script's startDialog numbers are not changed." />
+                        </WrapPanel>
+                    </StackPanel>
+
+                    <!-- A reply -->
+                    <StackPanel Visibility="{Binding ShowReplyDetails, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="{Binding SelectedReply.Title}" Style="{StaticResource Text.Subtitle}" Margin="0,0,0,10" />
+                        <CheckBox Content="Goes on by itself (autolink)" IsChecked="{Binding SelectedIsAutoLink}" Margin="0,0,0,10"
+                                  ToolTip="An autolink isn't shown: the first one whose condition holds is followed at once, and the next line's text is shown with this one's." />
+                        <ItemsControl ItemsSource="{Binding ReplyValues}" ItemTemplate="{StaticResource ValueTemplate}" Focusable="False"
+                                      Visibility="{Binding SelectedIsAutoLink, Converter={StaticResource InverseBoolToVisibility}}" />
+                        <TextBlock Text="{Binding SharedTextNote}" TextWrapping="Wrap" Style="{StaticResource Text.Caption}"
+                                   Foreground="{DynamicResource Brush.Warning}" Margin="0,0,0,6"
+                                   Visibility="{Binding SharedTextNote, Converter={StaticResource NullToVisibility}}" />
+                        <ItemsControl ItemsSource="{Binding TextValues}" ItemTemplate="{StaticResource TextTemplate}" Focusable="False" />
+
+                        <TextBlock Text="SHOWN" Style="{StaticResource Text.Section}" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding ConditionKinds}" DisplayMemberPath="Title" SelectedValuePath="Value"
+                                  SelectedValue="{Binding ConditionKind}" Margin="0,0,0,6" />
+                        <StackPanel Visibility="{Binding ConditionHasName, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding ConditionNameLabel}" Style="{StaticResource Text.Caption}" Margin="0,0,0,3" />
+                            <ComboBox IsEditable="True" Tag="{Binding ConditionName}" ItemsSource="{Binding ConditionName.Choices}"
+                                      Text="{Binding ConditionName.Draft, UpdateSourceTrigger=PropertyChanged}"
+                                      ToolTip="{Binding ConditionName.ToolTip}" FontFamily="{StaticResource Font.Mono}"
+                                      KeyDown="NameBox_KeyDown" LostKeyboardFocus="NameBox_LostKeyboardFocus"
+                                      DropDownClosed="NameBox_DropDownClosed" />
+                            <TextBlock Text="{Binding ConditionName.Error}" Foreground="{DynamicResource Brush.Danger}"
+                                       TextWrapping="Wrap" Style="{StaticResource Text.Caption}" Margin="0,3,0,0"
+                                       Visibility="{Binding ConditionName.HasError, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding ConditionOther}" FontFamily="{StaticResource Font.Mono}"
+                                   Visibility="{Binding ConditionOther, Converter={StaticResource NullToVisibility}}" />
+
+                        <TextBlock Text="WHEN CHOSEN" Style="{StaticResource Text.Section}" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding ActionKinds}" DisplayMemberPath="Title" SelectedValuePath="Value"
+                                  SelectedValue="{Binding ActionKind}" Margin="0,0,0,6" />
+                        <StackPanel Visibility="{Binding ActionHasName, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding ActionNameLabel}" Style="{StaticResource Text.Caption}" Margin="0,0,0,3" />
+                            <ComboBox IsEditable="True" Tag="{Binding ActionName}" ItemsSource="{Binding ActionName.Choices}"
+                                      Text="{Binding ActionName.Draft, UpdateSourceTrigger=PropertyChanged}"
+                                      ToolTip="{Binding ActionName.ToolTip}" FontFamily="{StaticResource Font.Mono}"
+                                      KeyDown="NameBox_KeyDown" LostKeyboardFocus="NameBox_LostKeyboardFocus"
+                                      DropDownClosed="NameBox_DropDownClosed" />
+                            <TextBlock Text="{Binding ActionName.Error}" Foreground="{DynamicResource Brush.Danger}"
+                                       TextWrapping="Wrap" Style="{StaticResource Text.Caption}" Margin="0,3,0,0"
+                                       Visibility="{Binding ActionName.HasError, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+                        <StackPanel Visibility="{Binding ActionHasMessage, Converter={StaticResource BoolToVisibility}}" Margin="0,6,0,0">
+                            <ContentControl Content="{Binding ActionMessage}" ContentTemplate="{StaticResource ValueTemplate}" Focusable="False" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding ActionOther}" FontFamily="{StaticResource Font.Mono}"
+                                   Visibility="{Binding ActionOther, Converter={StaticResource NullToVisibility}}" />
+
+                        <TextBlock Text="THEN" Style="{StaticResource Text.Section}" FontSize="11" />
+                        <ComboBox ItemsSource="{Binding NextChoices}" DisplayMemberPath="Title" SelectedValuePath="Value"
+                                  SelectedValue="{Binding SelectedNext}"
+                                  ToolTip="The line the reply leads to, or the end of the conversation" />
+                        <WrapPanel Margin="0,12,0,0">
+                            <Button Style="{StaticResource Button.Subtle}" Command="{Binding MoveReplyUpCommand}" Content="Up"
+                                    controls:ControlAssist.Icon="{StaticResource Icon.ArrowLeft}"
+                                    ToolTip="Show the reply one place earlier" />
+                            <Button Style="{StaticResource Button.Subtle}" Command="{Binding MoveReplyDownCommand}" Content="Down"
+                                    controls:ControlAssist.Icon="{StaticResource Icon.ArrowRight}"
+                                    ToolTip="Show the reply one place later" />
+                            <Button Style="{StaticResource Button.Subtle}" Command="{Binding DeleteReplyCommand}" Content="Delete Reply"
+                                    controls:ControlAssist.Icon="{StaticResource Icon.Delete}" ToolTip="Delete the reply (Del)" />
+                        </WrapPanel>
+                    </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Preview -->
+            <GridSplitter Grid.Row="1" Grid.ColumnSpan="3" Height="5" HorizontalAlignment="Stretch"
+                          ResizeBehavior="PreviousAndNext" ResizeDirection="Rows"
+                          Visibility="{Binding ShowPreview, Converter={StaticResource BoolToVisibility}}" />
+            <Border Grid.Row="2" Grid.ColumnSpan="3" Height="230" Background="{DynamicResource Brush.Surface}"
+                    BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0"
+                    Visibility="{Binding ShowPreview, Converter={StaticResource BoolToVisibility}}">
+                <Grid Margin="12,8" DataContext="{Binding Preview}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="300" />
+                    </Grid.ColumnDefinitions>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
+                            <TextBlock Text="PREVIEW" Style="{StaticResource Text.Section}" FontSize="11" Margin="0,0,10,0"
+                                       VerticalAlignment="Center" />
+                            <TextBlock Text="Start at" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <ComboBox ItemsSource="{Binding StartChoices}" DisplayMemberPath="Title" SelectedValuePath="Value"
+                                      SelectedValue="{Binding StartNode}" Width="230" />
+                            <Button Style="{StaticResource Button.Subtle}" Command="{Binding RestartCommand}" Content="Restart"
+                                    controls:ControlAssist.Icon="{StaticResource Icon.Refresh}" Margin="6,0,0,0" />
+                            <TextBlock Text="{Binding Status}" Style="{StaticResource Text.Caption}" Margin="12,0,0,0"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                        <ItemsControl DockPanel.Dock="Bottom" ItemsSource="{Binding Replies}" Margin="0,6,0,0" Focusable="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type local:PreviewReply}">
+                                    <Button Content="{Binding Text}" Margin="0,0,6,4" Padding="10,3"
+                                            Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <ScrollViewer x:Name="PreviewScroll" VerticalScrollBarVisibility="Auto">
+                            <ItemsControl ItemsSource="{Binding Lines}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:PreviewLine}">
+                                        <DockPanel Margin="0,1">
+                                            <Button DockPanel.Dock="Left" Style="{StaticResource Button.Link}" Width="30"
+                                                    Content="{Binding Label}" Command="{Binding ShowCommand}"
+                                                    ToolTip="Show this line in the graph" VerticalAlignment="Top" />
+                                            <TextBlock x:Name="LineText" Text="{Binding Text}" TextWrapping="Wrap" />
+                                        </DockPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding IsNote}" Value="True">
+                                                <Setter TargetName="LineText" Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                                                <Setter TargetName="LineText" Property="FontStyle" Value="Italic" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </DockPanel>
+                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="STORY FLAGS" Style="{StaticResource Text.Section}" FontSize="11" Margin="0,0,0,4"
+                                       Visibility="{Binding HasFlags, Converter={StaticResource BoolToVisibility}}" />
+                            <ItemsControl ItemsSource="{Binding Flags}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:PreviewToggle}">
+                                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" Margin="0,1" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="SCRIPT FUNCTIONS (TRUE WHEN TICKED)" Style="{StaticResource Text.Section}" FontSize="11"
+                                       Margin="0,8,0,4"
+                                       Visibility="{Binding HasFunctions, Converter={StaticResource BoolToVisibility}}" />
+                            <ItemsControl ItemsSource="{Binding Functions}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate DataType="{x:Type local:PreviewToggle}">
+                                        <CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn}" Margin="0,1" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+    </DockPanel>
+</UserControl>

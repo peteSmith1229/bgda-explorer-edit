@@ -180,6 +180,31 @@ Alliance II files are read with the Dark Alliance formats for now.
   `Player2`, then `Player3`; a copy of anyone else keeps the name, and the name's list picks another
   character. `Player` and `Player2` stand in for players 1 and 2; with the ADRIANNA23 executable, `Player3`
   does for player 3 in three-player games.
+- **Edit dialogue** (Dark Alliance): select a dialogue tree (`.dbin`, e.g. `drunk.dbin` in `TAVERN.GOB`'s
+  `tavern.lmp`, Lortimer's) to open the Dialogue view. The tree is a graph: each line is a box (its number, text
+  key and text), each reply a row in its box, and an arrow joins a reply to the line it leads to (dashed for an
+  autolink, which isn't shown but followed at once). A line the level's script starts with
+  `startDialog("callName", "file.dbin", line)` is marked START; one nothing starts or leads to has a warning.
+  - Click a line to edit its text in all five languages (the level's own `.uni` files: new texts go into the one
+    named after the level, else the first), its text key, voice clip (`.vag`) and face animation (`.anm`). A text
+    several lines share changes for all of them, and the panel says so.
+  - Click a reply for its text, whether it goes on by itself (autolink), the condition that shows it (always, a
+    story flag set or clear, or a function of the level's script), the action it runs when chosen (set or clear a
+    story flag, run a script function, go to a level, play a cutscene, switch objects on or off, show a message
+    box) and the line it leads to. The flag list has the game's 115 story flags, the free ones first: only
+    `BART_TheifComment` and `mine3Clear` are left that nothing in the game (or Lortimer's quest) uses.
+  - Drag a box by its header to move it, and a reply's dot onto a line to link it there, or onto empty space for
+    a new line it leads to. Double-click empty space for a new line; Del deletes the selected reply or line (the
+    replies that led to a deleted line end the conversation instead); Arrange lays the lines out again;
+    Ctrl+wheel zooms. Where the boxes are is kept in the settings, per tree: the game doesn't use it.
+  - Preview plays the conversation as the game does, from any line: tick the story flags and script functions
+    to try each branch, and an action's flags tick themselves as it runs.
+  - Changes go into the tree and the level's text files together, as one step: Ctrl+Z undoes both and Ctrl+S
+    saves both. "Things to check" lists keys missing from the level's text (the game shows `NF:`), flags that
+    aren't in the game's table, functions the level's script hasn't, autolinks that go round in a circle and
+    lines nothing reaches.
+  - Right-click a level's archive and choose New Dialogue Tree… for a new tree of one line, with its text in all
+    five languages, editable at once.
 - **Edit worn armour** (Dark Alliance): open `ARMOR.YAK`. Each entry is a piece of armour (an item's model picks
   it, and the next entry is its enchanted look), named in the explorer, with one child per character (human, elf,
   dwarf, and a fourth the game fills with copies of the dwarf's). Right-click a child to export its texture as PNG

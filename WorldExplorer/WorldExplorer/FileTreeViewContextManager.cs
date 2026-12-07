@@ -16,6 +16,7 @@
 
 using JetBlackEngineLib;
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Dialogue;
 using JetBlackEngineLib.Data.Models;
 using JetBlackEngineLib.Data.Textures;
 using JetBlackEngineLib.Data.World;
@@ -206,6 +207,11 @@ internal partial class FileTreeViewContextManager
             Add(inGob ? "Save This Archive As .LMP…" : "Save Archive…", "Icon.Save",
                 () => _window.SaveArchive(lmp));
             Add("Add Entry…", "Icon.Add", () => AddEntry(lmp));
+            if (ViewModel.EngineVersion == EngineVersion.DarkAlliance)
+            {
+                Add("New Dialogue Tree…", "Icon.Kind.Dialog", () => NewDialogueTree(lmp));
+            }
+
             if (inGob && ViewModel.World?.WorldGob is { } gob)
             {
                 if (ViewModel.EngineVersion == EngineVersion.DarkAlliance)
@@ -678,6 +684,42 @@ internal partial class FileTreeViewContextManager
 
         ViewModel.Notifications.Success(replacing ? $"'{entryName}' replaced" : $"'{entryName}' added to {lmpFile.Name}",
             "The change is pending — save to write it to disk.");
+    }
+
+    /// <summary>
+    /// Adds a new dialogue tree (.dbin) to a level's archive: one line, whose text goes into the level's text
+    /// files in all five languages, ready to be edited in the Dialogue view.
+    /// </summary>
+    public void NewDialogueTree(LmpFile lmpFile)
+    {
+        if (lmpFile is ClpFile) return;
+        var nameDialog = new EntryNameDialog("new.dbin", lmpFile.HasEntry) { Owner = _window, Title = "New Dialogue Tree" };
+        if (nameDialog.ShowDialog() != true) return;
+        var entryName = nameDialog.EntryName;
+        if (!entryName.EndsWith(".dbin", StringComparison.OrdinalIgnoreCase)) entryName += ".dbin";
+        if (lmpFile.HasEntry(entryName))
+        {
+            ViewModel.Notifications.Warning("Not added", $"{lmpFile.Name} already has {entryName}: open it in the Dialogue view instead.");
+            return;
+        }
+
+        var text = LevelText.Read(lmpFile);
+        var stem = new string(Path.GetFileNameWithoutExtension(entryName).Where(c => char.IsLetterOrDigit(c) || c == '_').ToArray());
+        var key = text.CanAdd ? text.NewKey(stem.Length == 0 ? "line" : stem[..Math.Min(stem.Length, 8)]) : "";
+        if (key.Length > 0) text.SetAll(key, new[] { "(new line)" });
+        foreach (var (entry, bytes) in text.ChangedFiles()) lmpFile.ReplaceEntry(entry, bytes);
+        lmpFile.AddEntry(entryName, DialogueTree.Create(key).ToArray());
+        EditApplied();
+
+        if (FindArchiveNode(lmpFile)?.ShowAddedEntry(entryName) is { } node)
+        {
+            if (ReferenceEquals(ViewModel.SelectedNode, node)) Reselect(node);
+            else _window.RevealAndSelect(node);
+        }
+
+        ViewModel.Notifications.Success($"'{entryName}' added to {lmpFile.Name}",
+            $"A script starts it with startDialog(\"<speaker's callName>\", \"{entryName}\", 0); the speaker needs " +
+            "dialogName= for the heroes to talk to them. The change is pending — save to write it to disk.");
     }
 
     /// <summary>Adds .lmp files to the open GOB as archives the level loads.</summary>
