@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using JetBlackEngineLib;
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Equipment;
 using JetBlackEngineLib.Data.Text;
 using Microsoft.Win32;
 
@@ -62,7 +63,14 @@ public partial class ItemEditorView : UserControl
             var names = lmp.Directory.Keys.ToList();
             if (!names.Any(n => n.EndsWith(".vif", StringComparison.OrdinalIgnoreCase)))
                 throw new InvalidDataException("It has no models (.vif files).");
-            model.LoadEquipment(names, path);
+            // weapon models (held in a hand) that list no effect points: Flaming or Shock on them crashes the game
+            var withoutPoints = names.Where(n => n.EndsWith(".vif", StringComparison.OrdinalIgnoreCase)).Where(n =>
+            {
+                var entry = lmp.Directory[n];
+                var vif = lmp.FileData.AsSpan(entry.StartOffset, entry.Length).ToArray();
+                return vif.Length >= 0x30 && HeldModel.Mount(vif) is 0 or 1 or 5 or 6 && !HeldModel.HasEffectPoints(vif);
+            }).ToList();
+            model.LoadEquipment(names, path, withoutPoints);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or

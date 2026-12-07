@@ -628,20 +628,43 @@ public sealed partial class ItemEditorModel : ObservableObject
 
     private HashSet<string>? _equipment;
 
+    /// <summary>EQUIPMNT.LMP's weapon models (held in a hand) that list no effect points.</summary>
+    private HashSet<string> _withoutEffectPoints = new(StringComparer.Ordinal);
+
     public string? EquipmentPath { get; private set; }
 
     public string EquipmentStatus => EquipmentPath == null
         ? "EQUIPMNT.LMP isn't loaded, so new file names can't be checked against it. The game needs every file a model names in EQUIPMNT.LMP."
         : $"File names are checked against {EquipmentPath}.";
 
-    /// <summary>The entries of EQUIPMNT.LMP, the archive the models' files are loaded from.</summary>
-    public void LoadEquipment(IEnumerable<string> entryNames, string path)
+    /// <summary>
+    /// The entries of EQUIPMNT.LMP, the archive the models' files are loaded from, and its weapon models with no effect
+    /// points (an item showing one can't be Flaming or Shock: the game would crash).
+    /// </summary>
+    public void LoadEquipment(IEnumerable<string> entryNames, string path, IEnumerable<string>? weaponModelsWithoutEffectPoints = null)
     {
         _equipment = new HashSet<string>(entryNames, StringComparer.Ordinal);
+        _withoutEffectPoints = new HashSet<string>(weaponModelsWithoutEffectPoints ?? Array.Empty<string>(), StringComparer.Ordinal);
         EquipmentPath = path;
         OnPropertyChanged(nameof(EquipmentPath));
         OnPropertyChanged(nameof(EquipmentStatus));
         foreach (var m in Models) m.Refresh();
+    }
+
+    /// <summary>
+    /// A model file held in the hand by <paramref name="item"/> (a weapon, any of its looks) that lists no effect points,
+    /// or null: Flaming and Shock pick their flames' and arcs' places from the model's effect points, and with none the
+    /// game divides by zero.
+    /// </summary>
+    internal string? HeldModelWithoutEffectPoints(GameItem item)
+    {
+        if (_withoutEffectPoints.Count == 0 || item.Slot is not (ItemSlot.OneHanded or ItemSlot.TwoHanded)) return null;
+        for (var k = 0; k < ItemBits.Looks(item.Flags); k++)
+        {
+            if (ModelAt(item.Model + k) is { } model && _withoutEffectPoints.Contains(model.Vif)) return model.Vif;
+        }
+
+        return null;
     }
 
     /// <summary>Why a model can't load <paramref name="file"/> from EQUIPMNT.LMP, or null (also when it isn't loaded).</summary>
@@ -1182,6 +1205,14 @@ public sealed class ItemRow : ObservableObject
             if (!(name == Source.Name && !IsNew || _owner.NamesLoaded || GameText.ReadyMadeItemNames.Contains(name)))
                 warnings.Add($"Open GTEXT.LMP to give \"{name}\" a name: without one the game shows NF:{(name + "_name")[..Math.Min(16, name.Length + 5)]}.");
             if (WhoMayUse.StartingGearProblem(name, HeroesNow) is { } kit) warnings.Add(kit);
+            if (_owner.HeldModelWithoutEffectPoints(Current) is { } bare)
+            {
+                warnings.Add($"Its model {bare} has no effect points (where Flaming flames and Shock arcs appear), so as a " +
+                             "Flaming or Shock weapon it would crash the game. Give the model some in the EQUIPMNT.LMP explorer " +
+                             "(Import Model from glTF with an \"effect points\" object), or keep the item from fire and shock " +
+                             "(never in random loot, and no shop selling it so).");
+            }
+
             return warnings.Count == 0 ? null : string.Join(Environment.NewLine, warnings);
         }
     }

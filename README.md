@@ -202,6 +202,20 @@ Alliance II files are read with the Dark Alliance formats for now.
   executable (the one last opened or saved in Executable Tuning, or `SLES_506.72` next to the game's data; the
   dialog shows which and can pick another), so it is saved there and then, with the refusal's texts in `GTEXT.LMP`;
   Details says who may wear the entry, and when a look's hero can't wear it, that the look isn't seen in the game.
+- **Edit held equipment** (Dark Alliance): open `EQUIPMNT.LMP`, the weapons, shields, bows and the shop, ground and
+  inventory models (the game keeps it in memory in every level). Selecting a model, Details says where a hero holds
+  it (its mount: right hand, two-handed grip, shield arm, bow hand, staff grip; each hero's own body model places it)
+  and its effect points: where Flaming flames and Shock arcs appear, kept in every weapon and bow before its mesh (a
+  weapon without any can't be Flaming or Shock: the game would crash, and the Items tab warns about such an item).
+  Right-click a model to export it as glTF on its own (the grip at the origin, the blade along +Y in Blender) or in
+  Vahn's, Adrianna's or Kromlech's hand in the bind pose (with the hero as "body: …" objects); its effect points come
+  as the object "effect points", one diamond per point, which you can move, scale, duplicate or delete. Import Model
+  from glTF reads any new shape back into the model's own space (a file with a hero is matched against each hero to
+  know whose hand it was in), with the file's effect points, or the old ones fitted to the new shape's size. Reshape
+  and Recolour scales it from the grip, or only beyond the grip's end (a longer, broader blade on the same hilt),
+  with its effect points following, and turns its 16-colour texture's hues, vividness and brightness, with a live
+  3D preview on its own or in a hero's hand. Copy as a New Model adds a copy with its own texture; add it to the
+  model table in Executable Tuning › Items › Models and point an item at it.
 - **Tools** for the selected game are in the Tools menu, the Tools drop-down on the toolbar and the start page. For
   Dark Alliance: Executable Tuning (the XP each of the 40 levels needs, starting stats, feats and spells, items,
   monster HP, three-player co-op and difficulty scaling, enhancements, saved to a copy of `SLES_506.72`) and the Save
