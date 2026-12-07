@@ -19,6 +19,7 @@ using JetBlackEngineLib.Data.Animation;
 using JetBlackEngineLib.Data.Armour;
 using JetBlackEngineLib.Data.CutScenes;
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Equipment;
 using JetBlackEngineLib.Data.Models;
 using JetBlackEngineLib.Data.Scripting;
 using JetBlackEngineLib.Data.Textures;
@@ -1358,6 +1359,18 @@ public class MainWindowViewModel : ObservableObject
         }
     }
 
+    /// <summary>For a model of EQUIPMNT.LMP: where it's held and its effect points (null for other archives).</summary>
+    private static string? HeldModelFacts(LmpFile lmp, ReadOnlySpan<byte> data)
+    {
+        if (lmp is ClpFile || !Path.GetFileNameWithoutExtension(lmp.Name).Equals("EQUIPMNT", StringComparison.OrdinalIgnoreCase)) return null;
+        var vif = data.ToArray();
+        if (ArmorModel.Problem(vif) != null) return null;
+        var model = new ArmorModel(vif);
+        return $"{HeldModel.Describe(vif)}\nModel: {model.VertexCount:N0} vertices in {model.Chunks.Count} chunks, VU program {model.Program}, " +
+               $"{vif.Length:N0} bytes (EQUIPMNT.LMP stays in memory in every level).\n" +
+               "Right-click it for Export Model as glTF, Import Model from glTF, Reshape and Recolour, and Copy as a New Model.";
+    }
+
     private static LmpFile.EntryInfo? FindSiblingTex(LmpFile lmp, string vifLabel)
     {
         // Strongest signal: ask the DDF for the specific texture hash that
@@ -1385,6 +1398,10 @@ public class MainWindowViewModel : ObservableObject
         // Legacy BGDA naming convention — same basename, .tex extension.
         var legacy = Path.GetFileNameWithoutExtension(vifLabel) + ".tex";
         if (lmp.Directory.TryGetValue(legacy, out var byBasename)) return byBasename;
+
+        // EQUIPMNT.LMP's set pickups (pk…_boot, _glov, _helm) share their set's pk…_acc.tex
+        if (HeldTexture.NameFor(vifLabel, lmp.Directory.ContainsKey) is { } held && lmp.Directory.TryGetValue(held, out var heldTex))
+            return heldTex;
 
         // Last resort: any .tex with the same entity-name token.
         var vifEntity = ExtractEntityToken(vifLabel);
@@ -1587,8 +1604,10 @@ public class MainWindowViewModel : ObservableObject
                 _modelViewModel.VifModel = model;
 
                 var decodeLog = log.ToString();
-                LogText = decodeLog.Length > 0 ? decodeLog : null;
-                DetailsTitle = "Decoder log";
+                var held = HeldModelFacts(lmpFile, data.Span);
+                LogText = held != null ? held + (decodeLog.Length > 0 ? "\n\nDecoder log:\n" + decodeLog : "")
+                    : decodeLog.Length > 0 ? decodeLog : null;
+                DetailsTitle = held != null ? "Held model" : "Decoder log";
 
                 MainWindow.SetViewportText(ContentView.Model, lmpEntry.Label, "");
                 RequestCameraReset(ContentView.Model);

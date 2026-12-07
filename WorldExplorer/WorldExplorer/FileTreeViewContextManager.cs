@@ -158,6 +158,7 @@ internal partial class FileTreeViewContextManager
                 Add("Export Model (glTF / OBJ)…", "Icon.Export", () => ExportModel(entry));
                 Add("Save Parsed VIF Data…", "Icon.Save", () => SaveParsedVifData(entry));
                 AddSeparator();
+                if (editable) BuildHeldItems(entry); // EQUIPMNT.LMP's weapons, shields and pickups
                 break;
             case NodeKind.Script when editable && GameTools.IsAvailable(GameTools.ScriptRewards, ViewModel.SelectedGame):
                 // Reward patching follows the Dark Alliance script calling convention.

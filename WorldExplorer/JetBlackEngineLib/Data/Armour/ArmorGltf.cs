@@ -351,6 +351,13 @@ public static class ArmorGltf
         /// it; when it had been moved (turned, scaled) the armour was put back with it.
         /// </summary>
         public ArmorBodyCheck? Body { get; set; }
+
+        /// <summary>
+        /// Objects set aside by name (<c>aside</c> in <see cref="Read"/>): posed and put back as the armour is, but not part
+        /// of it (a held weapon's effect points). Their vertices keep their bones when they have any; texture
+        /// coordinates are optional.
+        /// </summary>
+        public Dictionary<string, ArmorMesh> Aside { get; } = new();
     }
 
     /// <summary>
@@ -358,11 +365,12 @@ public static class ArmorGltf
     /// path), its texture coordinates read against a texture of <paramref name="textureWidth"/> ×
     /// <paramref name="textureHeight"/>. Unweighted vertices take the nearest <paramref name="wearer"/> vertex's weights.
     /// With the <paramref name="character"/> the game draws (body and hair), the file's copy of it is compared with it
-    /// (<see cref="Imported.Body"/>), and armour on a character moved in the file is put back. Throws
+    /// (<see cref="Imported.Body"/>), and armour on a character moved in the file is put back. Objects whose names start
+    /// with one of <paramref name="aside"/> go to <see cref="Imported.Aside"/> instead of the armour. Throws
     /// <see cref="InvalidDataException"/> with what's wrong.
     /// </summary>
     public static Imported Read(byte[] file, int textureWidth, int textureHeight, Func<string, byte[]?>? external = null,
-        ArmorMesh? wearer = null, IReadOnlyCollection<ArmorMesh>? character = null)
+        ArmorMesh? wearer = null, IReadOnlyCollection<ArmorMesh>? character = null, IReadOnlyCollection<string>? aside = null)
     {
         var (json, glbBin) = Split(file);
         using var doc = JsonDocument.Parse(json);
@@ -579,6 +587,17 @@ public static class ArmorGltf
         {
             var mesh = meshes[nodes[ni].GetProperty("mesh").GetInt32()];
             var read = false;
+            var isAside = aside != null && aside.Any(prefix => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+            ArmorMesh target;
+            if (isAside)
+            {
+                if (!result.Aside.TryGetValue(name, out target!)) result.Aside[name] = target = new ArmorMesh();
+            }
+            else
+            {
+                target = result.Mesh;
+            }
+
             foreach (var prim in mesh.GetProperty("primitives").EnumerateArray())
             {
                 var mode = prim.TryGetProperty("mode", out var md) ? md.GetInt32() : 4;
@@ -594,10 +613,11 @@ public static class ArmorGltf
                 var count = positions.Length;
                 var normals = Attr("NORMAL") is { } na ? Accessor(na) : null;
                 var uvs = Attr("TEXCOORD_0") is { } ua ? Accessor(ua) :
+                    isAside ? Enumerable.Range(0, count).Select(_ => new double[2]).ToArray() :
                     throw new InvalidDataException($"{name} has no texture coordinates (UV-unwrap it onto the piece's texture).");
                 var posed = Posed(ni, name, attributes, count, true);
 
-                var baseVertex = result.Mesh.Vertices.Count;
+                var baseVertex = target.Vertices.Count;
                 for (var i = 0; i < count; i++)
                 {
                     var (m, bones, total) = posed[i];
@@ -623,6 +643,10 @@ public static class ArmorGltf
                             .Select(g => (g.Key, (int)Math.Round(g.Sum(b => b.Weight) / total * 255000))).ToArray();
                         weights = ArmorModelWriter.NormalisedWeights(weights, baseVertex + i);
                     }
+                    else if (isAside)
+                    {
+                        weights = System.Array.Empty<(int, int)>();
+                    }
                     else if (wearer is { Vertices.Count: > 0 })
                     {
                         weights = wearer.Vertices.MinBy(v => (v.X - x) * (v.X - x) + (v.Y - y) * (v.Y - y) + (v.Z - z) * (v.Z - z))!.Weights;
@@ -633,7 +657,7 @@ public static class ArmorGltf
                         throw new InvalidDataException($"{name} has vertices that no bone moves (weight them to the game's bones).");
                     }
 
-                    result.Mesh.Vertices.Add(new ArmorMesh.Vertex(x, y, z, nx, ny, nz, weights));
+                    target.Vertices.Add(new ArmorMesh.Vertex(x, y, z, nx, ny, nz, weights));
                 }
 
                 // triangles
@@ -658,12 +682,12 @@ public static class ArmorGltf
                 }
 
                 ArmorMesh.Corner C(int i) => new(baseVertex + i, uvs[i][0] * textureWidth, uvs[i][1] * textureHeight);
-                foreach (var (a, b, c) in triangles) result.Mesh.Triangles.Add(new ArmorMesh.Triangle(C(a), C(b), C(c)));
-                if (normals == null) SmoothNormals(result.Mesh, baseVertex);
+                foreach (var (a, b, c) in triangles) target.Triangles.Add(new ArmorMesh.Triangle(C(a), C(b), C(c)));
+                if (normals == null) SmoothNormals(target, baseVertex);
                 read = true;
             }
 
-            if (read) result.Objects.Add(name);
+            if (read && !isAside) result.Objects.Add(name);
         }
 
         if (result.Mesh.Triangles.Count == 0)
