@@ -9,10 +9,12 @@ using WorldExplorer.Infrastructure;
 namespace WorldExplorer;
 
 /// <summary>
-/// Base for the editors of one archive entry (the Script and Cutscene views).
+/// Base for the editors of one archive entry (the Script, Cutscene and Dialogue views).
 /// Every change writes the whole entry straight into the archive's pending
 /// edits, so the next save (Ctrl+S) puts it in the GOB, and becomes a step of
 /// the entry's undo history; undo, redo and Revert put whole snapshots back.
+/// An editor can also write other entries of the same archive with its own (the
+/// Dialogue view writes the level's text files): see <see cref="CompanionEntries"/>.
 /// </summary>
 public abstract class EntryEditorViewModel : ObservableObject
 {
@@ -23,13 +25,18 @@ public abstract class EntryEditorViewModel : ObservableObject
     private readonly Stack<Step> _undo = new();
     private readonly Stack<Step> _redo = new();
     private byte[]? _pending;
+    private Dictionary<string, byte[]?> _companionsPending = new();
     private object? _savedKey;
     private string? _readOnlyReason;
     private int _changeCount;
     private EditValueViewModel? _errorValue;
 
-    /// <summary>One edit: the entry's pending bytes before and after it (null: no pending edit), and what it changed.</summary>
-    private sealed record Step(byte[]? Before, byte[]? After, object? Focus);
+    /// <summary>
+    /// One edit: the entry's pending bytes before and after it (null: no pending edit), what it changed, and the
+    /// pending bytes of the companion entries before and after it.
+    /// </summary>
+    private sealed record Step(byte[]? Before, byte[]? After, object? Focus,
+        Dictionary<string, byte[]?> CompanionsBefore, Dictionary<string, byte[]?> CompanionsAfter);
 
     /// <param name="noun">What the entry is, e.g. "script", for messages.</param>
     /// <param name="changed">Called after the entry's bytes change (title, tree markers, disassembly).</param>
@@ -107,7 +114,8 @@ public abstract class EntryEditorViewModel : ObservableObject
     /// read; otherwise something else changed it and the editor is out of date.
     /// </summary>
     public bool IsCurrent =>
-        ReferenceEquals(PendingBytes(), _pending) && Archive.PendingDeletions.Contains(EntryName) == _deleted;
+        ReferenceEquals(PendingBytes(), _pending) && Archive.PendingDeletions.Contains(EntryName) == _deleted &&
+        _companionsPending.All(c => ReferenceEquals(PendingBytes(c.Key), c.Value));
 
     /// <summary>The entry's current bytes.</summary>
     public byte[] CurrentBytes() => PendingBytes() ?? OriginalBytes();
@@ -139,6 +147,16 @@ public abstract class EntryEditorViewModel : ObservableObject
     {
     }
 
+    /// <summary>
+    /// Other entries of the archive this editor writes with its own (none by default). Their pending bytes are
+    /// part of each undo step, and Revert puts them back as saved too.
+    /// </summary>
+    protected virtual IEnumerable<string> CompanionEntries => Array.Empty<string>();
+
+    /// <summary>The companion entries an edit changed, with their new bytes (after <see cref="Serialize"/>).</summary>
+    protected virtual IEnumerable<(string Entry, byte[] Bytes)> SerializeCompanions() =>
+        Array.Empty<(string, byte[])>();
+
     /// <summary>Something to bring into view after Revert (the first change), or null.</summary>
     protected virtual object? FirstChange() => null;
 
@@ -155,6 +173,7 @@ public abstract class EntryEditorViewModel : ObservableObject
     protected void Initialize()
     {
         Load(CurrentBytes());
+        _companionsPending = CompanionSnapshot();
         RefreshSaved();
     }
 
@@ -175,11 +194,18 @@ public abstract class EntryEditorViewModel : ObservableObject
     protected void Apply(object? focus, Action edit)
     {
         var before = PendingBytes();
+        var companionsBefore = CompanionSnapshot();
         edit();
         var after = Serialize();
         Archive.ReplaceEntry(EntryName, after);
+        foreach (var (entry, bytes) in SerializeCompanions().ToList())
+        {
+            Archive.ReplaceEntry(entry, bytes);
+        }
+
         _pending = after;
-        _undo.Push(new Step(before, after, focus));
+        _companionsPending = CompanionSnapshot();
+        _undo.Push(new Step(before, after, focus, companionsBefore, _companionsPending));
         _redo.Clear();
 
         OnEdited();
@@ -193,7 +219,7 @@ public abstract class EntryEditorViewModel : ObservableObject
         if (_undo.Count == 0) return;
         var step = _undo.Pop();
         _redo.Push(step);
-        Restore(step.Before, step.Focus);
+        Restore(step.Before, step.Focus, step.CompanionsBefore);
     }
 
     public void Redo()
@@ -201,10 +227,10 @@ public abstract class EntryEditorViewModel : ObservableObject
         if (_redo.Count == 0) return;
         var step = _redo.Pop();
         _undo.Push(step);
-        Restore(step.After, step.Focus);
+        Restore(step.After, step.Focus, step.CompanionsAfter);
     }
 
-    private void Restore(byte[]? bytes, object? focus)
+    private void Restore(byte[]? bytes, object? focus, Dictionary<string, byte[]?> companions)
     {
         if (bytes == null)
         {
@@ -215,7 +241,14 @@ public abstract class EntryEditorViewModel : ObservableObject
             Archive.ReplaceEntry(EntryName, bytes);
         }
 
+        foreach (var (entry, companion) in companions)
+        {
+            if (companion == null) Archive.PendingEdits.Remove(entry);
+            else Archive.ReplaceEntry(entry, companion);
+        }
+
         _pending = bytes;
+        _companionsPending = CompanionSnapshot();
         ClearError();
         Load(bytes ?? OriginalBytes());
         RefreshSaved();
@@ -227,16 +260,20 @@ public abstract class EntryEditorViewModel : ObservableObject
     /// <summary>Puts back the saved entry (an undoable step, like any other edit).</summary>
     private void RevertToSaved()
     {
-        if (IsReadOnly) return;
+        // An added entry has no saved version to go back to.
+        if (IsReadOnly || Archive.IsAdded(EntryName)) return;
         var saved = World.TryGetSavedEdit(Archive, EntryName, out var savedEdit) ? savedEdit : null;
         var before = PendingBytes();
-        if (ReferenceEquals(before, saved)) return;
+        var companionsBefore = CompanionSnapshot();
+        var companionsSaved = companionsBefore.Keys.ToDictionary(e => e,
+            e => World.TryGetSavedEdit(Archive, e, out var savedCompanion) ? savedCompanion : null);
+        if (ReferenceEquals(before, saved) && companionsSaved.All(c => ReferenceEquals(companionsBefore[c.Key], c.Value))) return;
 
         // Putting back the saved array itself (or no pending edit) leaves nothing unsaved.
         var focus = FirstChange();
-        _undo.Push(new Step(before, saved, focus));
+        _undo.Push(new Step(before, saved, focus, companionsBefore, companionsSaved));
         _redo.Clear();
-        Restore(saved, focus);
+        Restore(saved, focus, companionsSaved);
     }
 
     /// <summary>Re-reads what the saved file holds (after a save), and marks the values that differ from it.</summary>
@@ -282,7 +319,21 @@ public abstract class EntryEditorViewModel : ObservableObject
     // State
     // ─────────────────────────────────────────────────────────────────────────
 
-    private byte[]? PendingBytes() => Archive.PendingEdits.TryGetValue(EntryName, out var bytes) ? bytes : null;
+    private byte[]? PendingBytes() => PendingBytes(EntryName);
+
+    /// <summary>
+    /// The entry's pending bytes, or null when it has no pending edit. An entry added since the archive was opened
+    /// always has them: its added bytes (an editor that edits added entries keeps them in its undo steps).
+    /// </summary>
+    private byte[]? PendingBytes(string entry) => Archive.IsAdded(entry)
+        ? Archive.GetEntryBytes(entry)
+        : Archive.PendingEdits.TryGetValue(entry, out var bytes) ? bytes : null;
+
+    /// <summary>The companion entries' pending bytes now (null: no pending edit); added and deleted entries are left out.</summary>
+    private Dictionary<string, byte[]?> CompanionSnapshot() => CompanionEntries
+        .Where(e => !Archive.IsAdded(e) && !Archive.PendingDeletions.Contains(e) && Archive.FindDirectoryName(e) == e)
+        .Distinct()
+        .ToDictionary(e => e, PendingBytes);
 
     /// <summary>The entry as it is in the opened file.</summary>
     protected byte[] OriginalBytes()

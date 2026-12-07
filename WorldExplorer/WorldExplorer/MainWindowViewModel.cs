@@ -22,6 +22,7 @@ using JetBlackEngineLib.Data.DataContainers;
 using JetBlackEngineLib.Data.Equipment;
 using JetBlackEngineLib.Data.Models;
 using JetBlackEngineLib.Data.Scripting;
+using JetBlackEngineLib.Data.Text;
 using JetBlackEngineLib.Data.Textures;
 using JetBlackEngineLib.Data.World;
 using System;
@@ -73,6 +74,8 @@ public class MainWindowViewModel : ObservableObject
 
     private ScriptEditorViewModel? _scriptEditor;
     private CutsceneEditorViewModel? _cutsceneEditor;
+    private DialogueEditorViewModel? _dialogueEditor;
+    private (World World, GameText? Text)? _gameText;
     private bool _updatingViews;
 
     /// <summary>Details shows the selected entry's hex dump (shown again when its length setting changes).</summary>
@@ -207,8 +210,50 @@ public class MainWindowViewModel : ObservableObject
         private set => SetProperty(ref _cutsceneEditor, value);
     }
 
-    /// <summary>The editor of the selected script or cutscene: Undo, Redo and Save go to it.</summary>
-    public EntryEditorViewModel? ActiveEntryEditor => (EntryEditorViewModel?)_scriptEditor ?? _cutsceneEditor;
+    /// <summary>The selected dialogue tree's editor (null unless a .dbin is selected), for the Dialogue view.</summary>
+    public DialogueEditorViewModel? DialogueEditor
+    {
+        get => _dialogueEditor;
+        private set => SetProperty(ref _dialogueEditor, value);
+    }
+
+    /// <summary>The editor of the selected script, cutscene or dialogue tree: Undo, Redo and Save go to it.</summary>
+    public EntryEditorViewModel? ActiveEntryEditor =>
+        (EntryEditorViewModel?)_scriptEditor ?? (EntryEditorViewModel?)_cutsceneEditor ?? _dialogueEditor;
+
+    /// <summary>
+    /// A key's text in GTEXT.LMP (key, language), read from the open file's folder or the data folder of the
+    /// settings, once per open file; null when there is no GTEXT.LMP.
+    /// </summary>
+    private Func<string, int, string?>? GameTextOfFile()
+    {
+        var world = World;
+        if (world == null) return null;
+        if (_gameText is not { } cached || !ReferenceEquals(cached.World, world))
+        {
+            GameText? text = null;
+            foreach (var folder in new[] { world.DataPath, App.Settings.Get("Files.DataPath", "") ?? "" })
+            {
+                var path = folder.Length > 0 ? Path.Combine(folder, "GTEXT.LMP") : "";
+                if (path.Length == 0 || !File.Exists(path)) continue;
+                try
+                {
+                    text = GameText.Read(File.ReadAllBytes(path));
+                    break;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    // A missing or unreadable GTEXT only means its keys show as not found.
+                }
+            }
+
+            _gameText = (world, text);
+            cached = _gameText.Value;
+        }
+
+        if (cached.Text is not { } found) return null;
+        return (key, language) => found.Get(key, language);
+    }
 
     public object? SelectedNode
     {
@@ -225,6 +270,7 @@ public class MainWindowViewModel : ObservableObject
             _showsHexDump = false;
             ScriptEditor = null;
             CutsceneEditor = null;
+            DialogueEditor = null;
 
             try
             {
@@ -698,8 +744,10 @@ public class MainWindowViewModel : ObservableObject
         _gobFile = null;
         _entryEditors.Clear();
         _cutsceneAnimations = null;
+        _gameText = null;
         ScriptEditor = null;
         CutsceneEditor = null;
+        DialogueEditor = null;
 
         OnPropertyChanged(nameof(World));
         OnPropertyChanged(nameof(IsFileOpen));
@@ -1561,9 +1609,12 @@ public class MainWindowViewModel : ObservableObject
         try
         {
             var bytes = editor.CurrentBytes();
-            LogText = editor is CutsceneEditorViewModel
-                ? CutDecoder.Decode(bytes, 0, bytes.Length).Disassemble()
-                : ScrDecoder.Decode(bytes, 0, bytes.Length).Disassemble();
+            LogText = editor switch
+            {
+                CutsceneEditorViewModel => CutDecoder.Decode(bytes, 0, bytes.Length).Disassemble(),
+                DialogueEditorViewModel dialogue => dialogue.Describe(),
+                _ => ScrDecoder.Decode(bytes, 0, bytes.Length).Disassemble()
+            };
         }
         catch (Exception ex)
         {
@@ -1710,6 +1761,28 @@ public class MainWindowViewModel : ObservableObject
                 }
                 else
                 {
+                    ShowViews(ContentView.Details, ContentView.Details);
+                }
+
+                break;
+            }
+            case ".dbin":
+            {
+                // The dialogue tree format (and so the editor) is Dark Alliance's.
+                if (EngineVersion == EngineVersion.DarkAlliance && World != null)
+                {
+                    var editor = GetEntryEditor(lmpFile, lmpEntry.Label,
+                        changed => new DialogueEditorViewModel(World, lmpFile, lmpEntry.Label, changed, GameTextOfFile()));
+                    DialogueEditor = editor;
+                    var described = editor.Describe();
+                    LogText = described.Length > 0 ? described : HexDump(data.Data, data.Offset, Math.Min(data.Length, 4096));
+                    DetailsTitle = "Dialogue tree";
+                    ShowViews(ContentView.Dialogue, ContentView.Dialogue, ContentView.Details);
+                }
+                else
+                {
+                    LogText = HexDump(data.Data, data.Offset, Math.Min(data.Length, 4096));
+                    DetailsTitle = "Dialogue tree";
                     ShowViews(ContentView.Details, ContentView.Details);
                 }
 
