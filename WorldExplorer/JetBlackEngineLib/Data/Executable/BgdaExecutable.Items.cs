@@ -543,13 +543,32 @@ public partial class BgdaExecutable
         }
         else if (item.Model < 0 || item.Model + looks - 1 >= modelCount)
         {
-            return $"The model and its {looks} look(s) must be models 0 to {modelCount - 1}.";
+            return ModelRangeProblem(item.Model, looks, modelCount);
         }
 
         var pickupLooks = item.PickupModel == item.Model && !item.WornFromArmorYak ? looks : 1;
         if (item.PickupModel < 0 || item.PickupModel + pickupLooks - 1 >= modelCount)
-            return $"The pickup model must be model 0 to {modelCount - 1}.";
+            return $"Pickup model {item.PickupModel} isn't in the model table, which has models 0 to {modelCount - 1}.";
         return null;
+    }
+
+    /// <summary>
+    /// Why a held item's <paramref name="model"/> and the <paramref name="looks"/> models after it don't all fit in a model
+    /// table of <paramref name="modelCount"/>: which models it needs, and how to make them fit.
+    /// </summary>
+    private static string ModelRangeProblem(int model, int looks, int modelCount)
+    {
+        var last = modelCount - 1;
+        if (model < 0 || model > last)
+            return $"Model {model} isn't in the model table, which has models 0 to {last}. Add a model on the Models page " +
+                   "and point the item at it.";
+
+        var fit = modelCount - model;
+        var missing = model + looks - modelCount;
+        return $"Looks is {looks}, so the item uses models {model} to {model + looks - 1} (each copy of it gets one look at " +
+               $"random), but the model table ends at model {last}. " +
+               (fit == 1 ? "Set Looks to 1 to use model " + model + " alone" : $"Set Looks to {fit} or fewer (1 to use model {model} alone)") +
+               $", or add {missing} more model{(missing == 1 ? "" : "s")} on the Models page.";
     }
 
     /// <summary>Letters, digits and _ only: what an item's name can be made of.</summary>
