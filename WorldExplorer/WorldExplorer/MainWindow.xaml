@@ -440,6 +440,9 @@
                         <TabItem Tag="{x:Static infra:ContentView.Script}">
                             <views:ScriptView DataContext="{Binding ScriptEditor}" />
                         </TabItem>
+                        <TabItem Tag="{x:Static infra:ContentView.Code}">
+                            <views:CodeView DataContext="{Binding ScriptEditor.Code}" />
+                        </TabItem>
                         <TabItem Tag="{x:Static infra:ContentView.Cutscene}">
                             <views:CutsceneView DataContext="{Binding CutsceneEditor}" />
                         </TabItem>

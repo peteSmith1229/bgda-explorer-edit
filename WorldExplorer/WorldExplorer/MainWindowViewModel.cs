@@ -1604,6 +1604,7 @@ public class MainWindowViewModel : ObservableObject
     private void OnEntryEdited(EntryEditorViewModel editor)
     {
         NotifyIsArchiveDirty();
+        if (editor is ScriptEditorViewModel script) ShowAddedEntry(script.Archive, script.SourceEntryName);
         if (!ReferenceEquals(editor, ActiveEntryEditor) || SelectedNode is not LmpEntryTreeViewModel) return;
 
         try
@@ -1621,6 +1622,26 @@ public class MainWindowViewModel : ObservableObject
             LogText = $"Couldn't decode the edited entry: {ex.Message}";
         }
     }
+
+    /// <summary>
+    /// Lists an entry an editor added to an archive (the Code view's source), or stops listing it when undo took it
+    /// back.
+    /// </summary>
+    private void ShowAddedEntry(LmpFile lmp, string entryName)
+    {
+        if (lmp.FindDirectoryName(entryName) != null) return;
+        var node = RootNodes.OfType<LmpTreeViewModel>()
+            .Concat(RootNodes.OfType<GobTreeViewModel>().SelectMany(g => g.Children.OfType<LmpTreeViewModel>()))
+            .FirstOrDefault(n => ReferenceEquals(n.LmpFileProperty, lmp));
+
+        if (node == null) return;
+        if (lmp.IsAdded(entryName)) node.ShowAddedEntry(entryName);
+        else node.RemoveEntryNode(entryName);
+    }
+
+    /// <summary>ntsc_script.bgs → script.scr.</summary>
+    private static string ScriptOfSource(string sourceEntry) => Path.ChangeExtension(
+        ScriptSource.IsSourceEntry(sourceEntry) ? sourceEntry[ScriptSource.EntryPrefix.Length..] : sourceEntry, ".scr");
 
     private void DispatchLmpEntry(LmpFile lmpFile, EntryData data, LmpEntryTreeViewModel lmpEntry, string ext)
     {
@@ -1737,14 +1758,28 @@ public class MainWindowViewModel : ObservableObject
                 {
                     ScriptEditor = GetEntryEditor(lmpFile, lmpEntry.Label, changed => new ScriptEditorViewModel(
                         World, lmpFile, lmpEntry.Label, GameTools.IsAvailable(GameTools.ScriptRewards, _selectedGame),
-                        changed));
-                    ShowViews(ContentView.Script, ContentView.Script, ContentView.Details);
+                        changed, GameTextOfFile()));
+                    // A level without a script (most have an empty script.scr) starts in the Code view.
+                    ShowViews(data.Length == 0 ? ContentView.Code : ContentView.Script, ContentView.Script,
+                        ContentView.Code, ContentView.Details);
                 }
                 else
                 {
                     ShowViews(ContentView.Details, ContentView.Details);
                 }
 
+                break;
+            }
+            case ".bgs":
+            {
+                // The Code view's source of a level script (ntsc_script.bgs).
+                var source = ScriptSource.Read(data.Span.ToArray());
+                LogText = source != null
+                    ? $"// The source the Code view compiled into {ScriptOfSource(lmpEntry.Label)}." +
+                      " Edit it there: select the script and open the Code view.\n\n" + source.Text
+                    : HexDump(data.Data, data.Offset, Math.Min(data.Length, 4096));
+                DetailsTitle = "Script source";
+                ShowViews(ContentView.Details, ContentView.Details);
                 break;
             }
             case ".cut":

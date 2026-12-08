@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Dialogue;
 using JetBlackEngineLib.Data.Scripting;
 using System;
 using System.Collections.Generic;
@@ -16,26 +17,53 @@ namespace WorldExplorer;
 /// The Script view: every call a script makes to the engine, with its
 /// arguments. Changing a value writes the script straight into the archive's
 /// pending edits, so the next save (Ctrl+S) puts it in the GOB, and adds a
-/// step to this script's undo history.
+/// step to this script's undo history. The Code view (<see cref="Code"/>)
+/// compiles source into the same script, keeping the source in the level's
+/// archive (<see cref="SourceEntryName"/>) as a step of the same history.
 /// </summary>
 public sealed class ScriptEditorViewModel : EntryEditorViewModel
 {
     private readonly ListCollectionView _callsView;
 
+    private const string CompiledNote = "Written by the Code view: change it there and compile again.";
+
+    private readonly string? _entryReadOnlyReason;
+    private readonly Func<string, int, string?>? _gameText;
     private EditableScript? _script;
+    private bool _isEmpty;
+    private byte[]? _nextScript;
+    private byte[]? _nextSource;
     private Dictionary<(int Address, int Index), string>? _savedValues;
     private ScriptFunctionItem? _selectedFunction;
     private string _filterText = "";
 
     /// <param name="changed">Called after the entry's bytes change (title, tree markers, disassembly).</param>
-    public ScriptEditorViewModel(World world, LmpFile archive, string entryName, bool showRewardTools, Action changed)
+    /// <param name="gameText">GTEXT's text of a key (key, language), to check the keys the code uses.</param>
+    public ScriptEditorViewModel(World world, LmpFile archive, string entryName, bool showRewardTools, Action changed,
+        Func<string, int, string?>? gameText = null)
         : base(world, archive, entryName, "script", changed)
     {
         ShowRewardTools = showRewardTools;
+        _entryReadOnlyReason = ReadOnlyReason;
+        _gameText = gameText;
         _callsView = new ListCollectionView(Calls) { Filter = item => IsShown((ScriptCallViewModel)item) };
         ClearFilterCommand = new RelayCommand(() => FilterText = "");
+        Code = new ScriptCodeViewModel(this);
         Initialize();
     }
+
+    /// <summary>The Code view: the script's source, compiled into it.</summary>
+    public ScriptCodeViewModel Code { get; }
+
+    /// <summary>The archive entry the Code view keeps its source in (ntsc_script.bgs).</summary>
+    public string SourceEntryName => ScriptSource.EntryNameFor(EntryName);
+
+    /// <summary>Why the Code view can't compile into this script, or null.</summary>
+    internal string? CodeReadOnlyReason => _entryReadOnlyReason ??
+                                           (_script == null && !_isEmpty ? ReadOnlyReason : null);
+
+    /// <summary>The source kept in the archive (null when there is none).</summary>
+    internal ScriptSource? StoredSource() => ScriptSource.Read(Archive.GetEntryBytes(SourceEntryName));
 
     /// <summary>Show the Edit Script Rewards / Insert Reward buttons (they exist for the selected game).</summary>
     public bool ShowRewardTools { get; }
@@ -95,7 +123,7 @@ public sealed class ScriptEditorViewModel : EntryEditorViewModel
     /// <summary>Asks the view to bring a call into view (after undo or redo).</summary>
     public event Action<ScriptCallViewModel>? RevealRequested;
 
-    protected override bool IsLoaded => _script != null;
+    protected override bool IsLoaded => _script != null || _isEmpty;
 
     protected override IEnumerable<EditValueViewModel> Values => Calls.SelectMany(c => c.Arguments);
 
@@ -153,12 +181,111 @@ public sealed class ScriptEditorViewModel : EntryEditorViewModel
         }
     }
 
-    protected override byte[] Serialize() => _script!.ToArray();
+    protected override byte[] Serialize() => _nextScript ?? _script!.ToArray();
+
+    protected override IEnumerable<string> CompanionEntries => new[] { SourceEntryName };
+
+    protected override IEnumerable<(string Entry, byte[] Bytes)> SerializeCompanions() =>
+        _nextSource != null ? new[] { (SourceEntryName, _nextSource) } : Array.Empty<(string, byte[])>();
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Compiling (the Code view)
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>What the compiler checks against this level: its dialogue files and text keys.</summary>
+    private ScriptCompileOptions CompileOptions()
+    {
+        LevelText? text = null;
+        try
+        {
+            text = LevelText.Read(Archive, _gameText);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Without the level's text, keys aren't checked.
+        }
+
+        return new ScriptCompileOptions
+        {
+            FileExists = Archive.HasEntry,
+            TextExists = text == null ? null : key => text.Get(key, 0) != null || text.IsGameText(key)
+        };
+    }
+
+    /// <summary>Checks <paramref name="source"/> against the script without changing anything.</summary>
+    internal ScriptBuildResult CheckSource(string source) =>
+        ScriptBuild.Build(CurrentBytes(), source, StoredSource(), CompileOptions(), keepOldBuild: true);
+
+    /// <summary>
+    /// Compiles <paramref name="source"/> into the script, replacing the last build, and keeps the source in the
+    /// archive: one undoable step.
+    /// </summary>
+    internal ScriptBuildResult CompileSource(string source, bool keepOldBuild)
+    {
+        var result = ScriptBuild.Build(CurrentBytes(), source, StoredSource(), CompileOptions(), keepOldBuild);
+        if (result.Succeeded && CodeReadOnlyReason == null) Write(result.Script!, result.SourceEntry!);
+        return result;
+    }
+
+    /// <summary>
+    /// Takes the compiled code out of the script (the source stays in the archive); null when it was taken out,
+    /// else why it can't be.
+    /// </summary>
+    internal string? RemoveBuild()
+    {
+        var stored = StoredSource();
+        if (stored is not { HasBuild: true }) return "The script has no compiled code.";
+        var script = ScriptBuild.Remove(CurrentBytes(), stored, out var problem);
+        if (script == null || problem != null)
+        {
+            return (problem ?? "The script can't be read.") + " Undo that change first.";
+        }
+
+        Write(script, new ScriptSource { Text = stored.Text }.ToArray());
+        return null;
+    }
+
+    private void Write(byte[] script, byte[] source)
+    {
+        _nextScript = script;
+        _nextSource = source;
+        try
+        {
+            Apply(Code, () => { });
+        }
+        finally
+        {
+            _nextScript = null;
+            _nextSource = null;
+        }
+
+        Load(CurrentBytes());
+        RefreshSaved();
+    }
+
+    /// <summary>Code typed and not compiled is kept in the archive with the file (not compiled) when it is saved.</summary>
+    protected override void OnCommitAll()
+    {
+        if (!Code.IsModified || CodeReadOnlyReason != null) return;
+        var stored = StoredSource() ?? new ScriptSource();
+        ApplyCompanions(Code, new[] { (SourceEntryName, stored.WithUncompiledText(Code.Text.Replace("\r\n", "\n")).ToArray()) });
+        Code.OnScriptLoaded();
+    }
+
+    /// <summary>The game's own functions of the script (not those the source added), for templates.</summary>
+    internal IReadOnlyList<string> GameFunctionNames()
+    {
+        var bytes = CurrentBytes();
+        if (bytes.Length == 0 || !ScriptImage.TryRead(bytes, out var image, out _)) return Array.Empty<string>();
+        var added = StoredSource()?.AddedFunctions ?? new List<string>();
+        return image!.Functions.Select(f => f.Name).Where(n => !added.Contains(n)).ToList();
+    }
 
     protected override object? FirstChange() => Calls.SelectMany(c => c.Arguments).FirstOrDefault(a => a.IsModified);
 
     protected override void Reveal(object? focus)
     {
+        if (focus is ScriptCodeViewModel) return; // a compile: the Code view shows the source it put back
         var call = focus is ScriptArgumentViewModel argument
             ? Calls.FirstOrDefault(c => c.Arguments.Contains(argument))
             : null;
@@ -172,16 +299,28 @@ public sealed class ScriptEditorViewModel : EntryEditorViewModel
     /// <summary>Reads <paramref name="bytes"/>, keeping the rows when the calls are the same ones.</summary>
     protected override void Load(byte[] bytes)
     {
+        _isEmpty = bytes.Length == 0;
         if (!EditableScript.TryLoad(bytes, out var script, out var error))
         {
             _script = null;
             Calls.Clear();
             Functions.Clear();
-            ReadOnlyReason = $"This script can't be edited: {error} Its disassembly is in Details.";
+            ReadOnlyReason = _entryReadOnlyReason ?? (_isEmpty
+                ? "This level has no script yet. Write one in the Code view: compiling it makes the script."
+                : $"This script can't be edited: {error} Its disassembly is in Details.");
             RefreshView();
             OnPropertyChanged(nameof(Summary));
+            Code.OnScriptLoaded();
             return;
         }
+
+        // The Code view's compiled functions are changed in their source.
+        if (StoredSource() is { HasBuild: true } stored)
+        {
+            script.Protect(stored.BaseCode, stored.BaseCode + stored.BuildCode, CompiledNote);
+        }
+
+        ReadOnlyReason = _entryReadOnlyReason;
 
         var sameCalls = _script != null && _script.Calls.Count == script.Calls.Count &&
                         _script.Calls.Zip(script.Calls).All(p => p.First.Address == p.Second.Address &&
@@ -209,6 +348,7 @@ public sealed class ScriptEditorViewModel : EntryEditorViewModel
         UpdateTextRoom();
         RefreshView();
         OnPropertyChanged(nameof(Summary));
+        Code.OnScriptLoaded();
     }
 
     private void BuildFunctions(EditableScript script)

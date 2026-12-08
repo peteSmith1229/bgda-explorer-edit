@@ -169,6 +169,24 @@ public class World
         return _savedStates.TryGetValue(lmp, out var saved) && saved.Edits.TryGetValue(entryName, out data);
     }
 
+    /// <summary>
+    /// The bytes the last save wrote for <paramref name="entryName"/> when it was an entry added since opening.
+    /// Don't modify the result.
+    /// </summary>
+    public bool TryGetSavedAddition(LmpFile lmp, string entryName, [NotNullWhen(true)] out byte[]? data)
+    {
+        data = null;
+        if (!_savedStates.TryGetValue(lmp, out var saved)) return false;
+        foreach (var (name, bytes) in saved.Additions)
+        {
+            if (!string.Equals(name, entryName, StringComparison.OrdinalIgnoreCase)) continue;
+            data = bytes;
+            return true;
+        }
+
+        return false;
+    }
+
     /// <summary>True when <paramref name="entryName"/> was edited or deleted since the last save.</summary>
     public bool IsEntryUnsaved(LmpFile lmp, string entryName)
     {

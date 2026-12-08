@@ -14,6 +14,7 @@ public enum ContentView
     Skeleton,
     Texture,
     Script,
+    Code,
     Cutscene,
     Dialogue,
     Details
@@ -56,6 +57,10 @@ public sealed class ViewOption
     public static readonly ViewOption Script =
         new(ContentView.Script, "Script", "Icon.View.Script", "Engine calls in the script — edit their values");
 
+    public static readonly ViewOption Code =
+        new(ContentView.Code, "Code", "Icon.Kind.Script",
+            "The script's code in a C-like language: write functions, use quest templates, compile them into the script");
+
     public static readonly ViewOption Cutscene =
         new(ContentView.Cutscene, "Cutscene", "Icon.Kind.Cutscene", "Cast and keyframes — edit their times and values");
 
@@ -68,7 +73,7 @@ public sealed class ViewOption
 
     /// <summary>Every view, in the order the switcher shows them.</summary>
     public static IReadOnlyList<ViewOption> All { get; } =
-        new[] { Overview, Level, Model, Skeleton, Texture, Script, Cutscene, Dialogue, Details };
+        new[] { Overview, Level, Model, Skeleton, Texture, Script, Code, Cutscene, Dialogue, Details };
 
     public static ViewOption For(ContentView kind) => kind switch
     {
@@ -78,6 +83,7 @@ public sealed class ViewOption
         ContentView.Skeleton => Skeleton,
         ContentView.Texture => Texture,
         ContentView.Script => Script,
+        ContentView.Code => Code,
         ContentView.Cutscene => Cutscene,
         ContentView.Dialogue => Dialogue,
         _ => Details
