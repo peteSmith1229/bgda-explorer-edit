@@ -149,7 +149,8 @@ public abstract class EntryEditorViewModel : ObservableObject
 
     /// <summary>
     /// Other entries of the archive this editor writes with its own (none by default). Their pending bytes are
-    /// part of each undo step, and Revert puts them back as saved too.
+    /// part of each undo step, and Revert puts them back as saved too. One the archive doesn't have is added by the
+    /// first edit that writes it, and taken away again by undoing that edit.
     /// </summary>
     protected virtual IEnumerable<string> CompanionEntries => Array.Empty<string>();
 
@@ -184,6 +185,31 @@ public abstract class EntryEditorViewModel : ObservableObject
         {
             if (value.IsEditable && value.Draft != value.Value) value.Commit();
         }
+
+        OnCommitAll();
+    }
+
+    /// <summary>Keeps anything else typed but not yet applied (before saving or closing).</summary>
+    protected virtual void OnCommitAll()
+    {
+    }
+
+    /// <summary>
+    /// Writes companion entries only (the entry itself stays as it is), as one undoable step.
+    /// </summary>
+    protected void ApplyCompanions(object? focus, IReadOnlyList<(string Entry, byte[] Bytes)> companions)
+    {
+        var pending = PendingBytes();
+        var companionsBefore = CompanionSnapshot();
+        foreach (var (entry, bytes) in companions) Archive.AddEntry(entry, bytes);
+        _companionsPending = CompanionSnapshot();
+        _undo.Push(new Step(pending, pending, focus, companionsBefore, _companionsPending));
+        _redo.Clear();
+
+        OnEdited();
+        RefreshSaved();
+        NotifyHistory();
+        _changed();
     }
 
     /// <summary>
@@ -200,7 +226,8 @@ public abstract class EntryEditorViewModel : ObservableObject
         Archive.ReplaceEntry(EntryName, after);
         foreach (var (entry, bytes) in SerializeCompanions().ToList())
         {
-            Archive.ReplaceEntry(entry, bytes);
+            // A companion the archive doesn't have yet (the Code view's source) is added.
+            Archive.AddEntry(entry, bytes);
         }
 
         _pending = after;
@@ -243,8 +270,20 @@ public abstract class EntryEditorViewModel : ObservableObject
 
         foreach (var (entry, companion) in companions)
         {
-            if (companion == null) Archive.PendingEdits.Remove(entry);
-            else Archive.ReplaceEntry(entry, companion);
+            if (Archive.FindDirectoryName(entry) == null)
+            {
+                // An entry the editor added: put the addition back, or take it away.
+                if (companion != null) Archive.AddEntry(entry, companion);
+                else if (Archive.IsAdded(entry)) Archive.DeleteEntry(entry);
+            }
+            else if (companion == null)
+            {
+                Archive.PendingEdits.Remove(entry);
+            }
+            else
+            {
+                Archive.ReplaceEntry(entry, companion);
+            }
         }
 
         _pending = bytes;
@@ -266,7 +305,8 @@ public abstract class EntryEditorViewModel : ObservableObject
         var before = PendingBytes();
         var companionsBefore = CompanionSnapshot();
         var companionsSaved = companionsBefore.Keys.ToDictionary(e => e,
-            e => World.TryGetSavedEdit(Archive, e, out var savedCompanion) ? savedCompanion : null);
+            e => World.TryGetSavedEdit(Archive, e, out var savedCompanion) ? savedCompanion
+                : World.TryGetSavedAddition(Archive, e, out var savedAddition) ? savedAddition : null);
         if (ReferenceEquals(before, saved) && companionsSaved.All(c => ReferenceEquals(companionsBefore[c.Key], c.Value))) return;
 
         // Putting back the saved array itself (or no pending edit) leaves nothing unsaved.
@@ -329,9 +369,13 @@ public abstract class EntryEditorViewModel : ObservableObject
         ? Archive.GetEntryBytes(entry)
         : Archive.PendingEdits.TryGetValue(entry, out var bytes) ? bytes : null;
 
-    /// <summary>The companion entries' pending bytes now (null: no pending edit); added and deleted entries are left out.</summary>
+    /// <summary>
+    /// The companion entries' pending bytes now: for an entry of the archive, null when it has no pending edit; for
+    /// one it doesn't have, its added bytes, or null when it isn't added. Deleted entries, and entries the archive
+    /// spells differently, are left out.
+    /// </summary>
     private Dictionary<string, byte[]?> CompanionSnapshot() => CompanionEntries
-        .Where(e => !Archive.IsAdded(e) && !Archive.PendingDeletions.Contains(e) && Archive.FindDirectoryName(e) == e)
+        .Where(e => !Archive.PendingDeletions.Contains(e) && (Archive.FindDirectoryName(e) is not { } name || name == e))
         .Distinct()
         .ToDictionary(e => e, PendingBytes);
 

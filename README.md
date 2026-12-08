@@ -166,6 +166,61 @@ Alliance II files are read with the Dark Alliance formats for now.
   Change a number or a piece of text and press Enter; Ctrl+Z undoes it, and Ctrl+S saves it into the GOB with
   your other changes. Text longer than the original is added to the end of the script's data, and the code
   itself never moves, so jumps and labels stay valid. The disassembly is still in Details.
+- **Write script code** (Dark Alliance): the Code view of a level script (`script.scr`) is for writing new
+  functions, or new versions of the level's own, in a small C-like language, and compiling them into the script.
+  A level whose `script.scr` is empty (25 of the game's 53 are) opens in it. For example:
+
+  ```c
+  // A dialogue reply's action: the reward, once.
+  int giveReward() {
+      if (getv("mine2Clear")) return 0;            // given already
+      setv("mine2Clear", 1);
+      soundSequence("fx.lmp", "game_quest_complet.anm");
+      givePlayerExp(3000);
+      addHelpMessage("Reward", "ShellsReward");
+      return 1;
+  }
+  ```
+
+  - **The language.** Everything is a 32-bit `int`: variables (`int count;`, `int shown = 1000;`), constants
+    (`const int DEAD = 9;`), parameters and results. Functions are `int name(int a, int b) { … }`, or `void` when
+    they give no result. Statements are `if`/`else`, `while`, `do … while`, `for`, `switch` with `case` and
+    `default`, `break`, `continue` and `return`, assignments (`=`, `+=`, `-=`, … `<<=`), `x++` and `x--`.
+    Expressions have C's operators and precedence: `+ - * / % & | ^ << >> == != < <= > >= && || ! ~ ?:`
+    (`/` rounds down and `%` takes the divisor's sign, as the game works them out). `"text"` is text for the
+    engine functions, `'a'` a character, `true` and `false` 1 and 0; `//` and `/* */` are comments.
+  - **Calls.** The 83 engine functions are listed under Engine, by group, with what each takes and does
+    (double-click one to insert a call); the compiler checks each call's arguments. Your functions can call each
+    other (and themselves) and the level's own, listed under Functions. `replace int start() { … }` replaces one of
+    the level's functions: the game then runs yours wherever it runs that name, and `original()` inside it runs
+    the game's own.
+  - **How the game runs them.** By name: a character's `dialogScript`, a monster's `initScript` or
+    `deathScript`, a dialogue reply's condition or action, a trigger's `key`, and `start`, which the game runs
+    when the level is up. A function run as a task (`start`, `dialogScript`, `callScript(name, 1)`) runs every
+    frame: `getScriptState()` is what it returned the frame before (-1 at first), `checkNewState()` is 1 on a
+    state's first frame, and returning -1 ends it. A function runs to its end before the game goes on, so a
+    loop that never ends freezes the game: to wait for something, return and look again next frame. Your variables start again whenever the level loads; the 115
+    story flags (`getv`, `setv`, `addv`, listed under Flags, the free ones first) are saved with the game.
+  - **Compile** (Ctrl+Shift+B) puts the code after the script's own and the functions in its table; compiling
+    again replaces it there. The toolbar's Undo takes a compile back (Ctrl+Z in the code box undoes typing), and
+    Ctrl+S saves it into the GOB. Check (F7) looks for mistakes without compiling. Take out… takes the compiled
+    code out again, the level's own functions back as they were. The Script view shows the compiled calls but
+    leaves them to the Code view. If something else changed the script after a compile (a longer text in the
+    Script view, a reward), compiling asks first: it can leave the old compiled code in the script, unused.
+  - **Mistakes** are listed under the code with their line and column; double-click one to go there. Besides
+    the language's own, the compiler warns about a flag that isn't one of the game's, a text key that isn't in
+    the level's text or GTEXT (the game would show `NF:`), and refuses a dialogue file that isn't in the level's
+    archive (the game doesn't check, and would crash), a monster slot outside 0–49, and a function name longer
+    than 19 characters (the game's table keeps 19).
+  - **Templates** write code for common quest jobs from a few fields, to read and change before compiling:
+    a talking character (the camera turns to them, a dialogue tree runs, starting at another line once a flag is
+    set), a Quest Log entry, a kill counter (counts the living monsters with a `callName` every frame, shows how
+    many are left, sets a flag when they're all dead, with a safety net for the last stragglers; it works for
+    Lizardmen and Bulettes, which don't run `deathScript`, and starts from the level's `start`), a reward and a
+    level change. They are Lortimer's quest's own code, made general.
+  - **The source** is kept in the level's archive as `ntsc_script.bgs`. The game drops entries named `ntsc_…`
+    when it loads a level (they are the NTSC version's pictures), so it costs no memory in the game. Code typed
+    but not compiled is kept there too when you save, marked as not compiled.
 - **Edit cutscenes**: select a cutscene (`.cut`, e.g. `intro.cut` in `CUTTOWN.GOB`, which plays when a New
   Game starts) to open the Cutscene view. Settings has its subtitles, narration, music and position; Cast has
   each character's name, starting position and facing; the keyframes, listed for the camera, the scene and

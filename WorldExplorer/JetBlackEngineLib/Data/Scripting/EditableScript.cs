@@ -158,6 +158,19 @@ public sealed class EditableScript
     /// <summary>A copy of the script's current bytes.</summary>
     public byte[] ToArray() => (byte[])_data.Clone();
 
+    /// <summary>
+    /// Makes the calls between code addresses <paramref name="fromAddress"/> and <paramref name="toAddress"/>
+    /// read-only, saying why (the Code view's compiled functions, which are changed in their source).
+    /// </summary>
+    public void Protect(int fromAddress, int toAddress, string note)
+    {
+        foreach (var call in _calls.Where(c => c.Address >= fromAddress && c.Address < toAddress))
+        {
+            call.IsKnown = false;
+            call.Note = note;
+        }
+    }
+
     /// <summary>Why <paramref name="text"/> can't be used as an argument, or null when it can.</summary>
     public static string? CheckText(string? text)
     {

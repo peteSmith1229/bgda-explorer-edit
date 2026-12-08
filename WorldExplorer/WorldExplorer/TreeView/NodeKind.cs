@@ -54,7 +54,7 @@ public static class NodeKinds
             ".ob" => NodeKind.Objects,
             ".bin" => NodeKind.Dialog,
             ".dbin" => NodeKind.DialogueTree,
-            ".names" or ".txt" or ".sdb" => NodeKind.Text,
+            ".names" or ".txt" or ".sdb" or ".bgs" => NodeKind.Text,
             ".lmp" or ".clp" or ".yak" => NodeKind.Archive,
             ".gob" => NodeKind.Gob,
             ".ddf" => NodeKind.Database,
