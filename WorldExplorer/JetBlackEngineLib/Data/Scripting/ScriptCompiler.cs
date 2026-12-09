@@ -994,7 +994,7 @@ public sealed class ScriptCompiler
                 if (TextArgument(i) is { } key && !_options.TextExists(key))
                 {
                     Warning(call.Arguments[i], $"There's no text \"{key}\" in this level's text or GTEXT, so the game " +
-                                               $"would show NF:{key}. Add it in the Dialogue view's text.");
+                                               $"would show NF:{key}. Quest and message texts go in GTEXT.LMP: open it and add the key in its Text view.");
                 }
             }
         }

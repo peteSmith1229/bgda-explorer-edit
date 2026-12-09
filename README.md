@@ -260,6 +260,25 @@ Alliance II files are read with the Dark Alliance formats for now.
     lines nothing reaches.
   - Right-click a level's archive and choose New Dialogue Tree… for a new tree of one line, with its text in all
     five languages, editable at once.
+- **Edit the game's text: the Quest Log and messages** (Dark Alliance): open `GTEXT.LMP` (in the game's data
+  folder) and select `gtext.uni` (or any of its languages) for the Text view: every key with its text in English,
+  French, German, Italian and Spanish side by side. GTEXT holds the texts every level has: the Quest Log's
+  (`addQuest`'s title and description), the message boxes' (`addHelpMessage`), the counters' (`setInfo`, where
+  `%d` is the number), item names and the interface. A quest's texts belong here, so the Quest Log can show them
+  in every level. A level's own `.uni` files (its dialogue) open in the same view.
+  - Type in a box and press Enter (or leave it) to change a text; Esc puts it back. `\n` is a line break, as in
+    the rewards list of `GarikReward`. Texts the game's font can't draw are refused.
+  - Find (Ctrl+F) searches the keys and texts. **Missing** shows the keys a language lacks (the game shows
+    `NF:` there), and **Fill missing** gives that language the English text to translate. **Changed** shows what
+    changed since the file was saved. **Remove** takes a key out of every language.
+  - **Add a text**: a new key gets its English text in every language, to translate.
+  - **A quest's texts**: name the quest (e.g. `Shells`) and its six texts are added in every language, to write:
+    `ShellsQuestTitle` and `ShellsQuestBody` (the Quest Log), `ShellsLeftMany` (the counter), `ShellsDoneTitle`
+    and `ShellsDoneInfo` (the done message) and `ShellsReward`. These are the keys the Code view's templates use.
+  - **Preview** shows the selected text as a message box shows it, in any language: a title with its text
+    (`RatQuestTitle` with `RatQuestBody`, `ShellsDoneTitle` with `ShellsDoneInfo`), and 12 where `%d` is.
+  - Every change to the five files is one step for Undo, and Ctrl+S saves `GTEXT.LMP`. Files that didn't change
+    are written back as they were. The Code view warns about a key that neither the level's text nor GTEXT has.
 - **Edit worn armour** (Dark Alliance): open `ARMOR.YAK`. Each entry is a piece of armour (an item's model picks
   it, and the next entry is its enchanted look), named in the explorer, with one child per character (human, elf,
   dwarf, and a fourth the game fills with copies of the dwarf's). Right-click a child to export its texture as PNG
