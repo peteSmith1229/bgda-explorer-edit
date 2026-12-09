@@ -336,7 +336,7 @@ public sealed class ScriptCodeViewModel : ObservableObject
             {
                 var files = _owner.Archive.EffectiveEntryNames()
                     .Where(n => n.EndsWith(".dbin", StringComparison.OrdinalIgnoreCase)).ToList();
-                foreach (var field in value.Fields) TemplateFields.Add(new TemplateFieldViewModel(field, files));
+                foreach (var templateField in value.Fields) TemplateFields.Add(new TemplateFieldViewModel(templateField, files));
             }
 
             TemplateError = null;
