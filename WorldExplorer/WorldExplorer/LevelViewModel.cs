@@ -72,7 +72,7 @@ public sealed class ElementGeometryCache
     }
 }
 
-public class LevelViewModel : BaseViewModel
+public class LevelViewModel : BaseViewModel, ICollisionLevel
 {
     /// <summary>
     /// Editor state that belongs to one level and survives switching to
@@ -97,6 +97,15 @@ public class LevelViewModel : BaseViewModel
 
         /// <summary>Texture pictures changed in this level (Dark Alliance); null until one is looked at.</summary>
         public BgdaWorldTexEdits? TexEdits { get; set; }
+
+        /// <summary>Collision heights and block flags changed on the collision map (Dark Alliance).</summary>
+        public BgdaCollisionEdits CollisionEdits { get; set; } = new();
+
+        /// <summary>The .world as the last commit made it before the collision edits went in.</summary>
+        public byte[]? CollisionBase { get; set; }
+
+        /// <summary>What the last commit's collision edits did.</summary>
+        public BgdaCollisionEdits.Report? CollisionReport { get; set; }
     }
 
     private LmpFile? _domeLmp;
@@ -559,6 +568,7 @@ public class LevelViewModel : BaseViewModel
         return new LevelEditMemento(objects, transforms)
         {
             TextureChunks = _session.TexEdits?.Chunks ?? new Dictionary<(int X, int Y), byte[]>(),
+            CollisionEdits = _session.CollisionEdits.Clone(),
         };
     }
 
@@ -591,6 +601,9 @@ public class LevelViewModel : BaseViewModel
 
         // The elements above got the bitmaps they showed then; the chunks behind them go back too.
         if (_session.TexEdits != null) _session.TexEdits.Chunks = m.TextureChunks;
+
+        // A copy, so later collision changes can't reach the one kept for redo.
+        _session.CollisionEdits = m.CollisionEdits?.Clone() ?? new BgdaCollisionEdits();
 
         // The previous selection points at now-replaced instances — clear it so
         // the properties panel doesn't act on stale references.
@@ -745,6 +758,19 @@ public class LevelViewModel : BaseViewModel
             var newWorldBytes = WorldElementPatcher.Commit(originalBytes,
                 _worldData.WorldElements, engineVersion, _session.ElementsDirty, out _);
 
+            // Collision changes from the collision map go in on top, so they follow pieces that moved.
+            // They are kept by record and patch cell; a piece whose patch is shared gets a copy of its own.
+            if (engineVersion == EngineVersion.DarkAlliance)
+            {
+                _session.CollisionBase = newWorldBytes;
+                _session.CollisionReport = null;
+                if (_session.CollisionEdits.Any)
+                {
+                    newWorldBytes = _session.CollisionEdits.Apply((byte[])newWorldBytes.Clone(), out var collisionReport);
+                    _session.CollisionReport = collisionReport;
+                }
+            }
+
             // Changed texture pictures: the .TEX is written again whole and the level's table must
             // point into that file, so the two are queued as a pair (MainWindow.SaveGob writes both).
             if (_session.TexEdits != null && MainViewModel.World is { } openWorld)
@@ -772,6 +798,41 @@ public class LevelViewModel : BaseViewModel
         }
 
         return queued;
+    }
+
+    // ── The collision map (CollisionWindow) ──────────────────────────────────────────────────────
+
+    private bool IsDarkAlliance =>
+        (MainViewModel.World?.EngineVersion ?? App.Settings.Get<EngineVersion>("Core.EngineVersion")) == EngineVersion.DarkAlliance;
+
+    string? ICollisionLevel.LevelName => WorldNode?.Label;
+
+    byte[]? ICollisionLevel.CollisionWorld =>
+        WorldNode == null || _worldData == null || !IsDarkAlliance ? null : WorldNode.LmpFileProperty.GetEntryBytes(WorldNode.Label);
+
+    byte[]? ICollisionLevel.CollisionBaseWorld => _session.CollisionBase;
+
+    BgdaCollisionEdits? ICollisionLevel.CollisionEdits => IsEditable && IsDarkAlliance ? _session.CollisionEdits : null;
+
+    BgdaCollisionEdits.Report? ICollisionLevel.CollisionReport => _session.CollisionReport;
+
+    IReadOnlyList<ObjectData> ICollisionLevel.LevelObjects => ObjectManager.Objects;
+
+    void ICollisionLevel.BeginCollisionEdit() => PushUndoSnapshot();
+
+    void ICollisionLevel.EndCollisionEdit()
+    {
+        if (CommitChangesToArchive())
+            MainViewModel.MainWindow.UpdateTitle();
+    }
+
+    void ICollisionLevel.ReplaceCollisionEdits(BgdaCollisionEdits edits)
+    {
+        if (!IsEditable) return;
+        PushUndoSnapshot();
+        _session.CollisionEdits = edits;
+        if (CommitChangesToArchive())
+            MainViewModel.MainWindow.UpdateTitle();
     }
 
     /// <summary>

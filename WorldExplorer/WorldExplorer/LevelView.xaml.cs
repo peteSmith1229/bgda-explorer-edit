@@ -372,6 +372,43 @@ public partial class LevelView
 
     private void AddObject_Click(object sender, RoutedEventArgs e) => AddObject();
 
+    private CollisionWindow? _collisionWindow;
+
+    private void CollisionMap_Click(object sender, RoutedEventArgs e) => OpenCollisionMap();
+
+    /// <summary>
+    /// Opens the collision map of the level shown here (Dark Alliance), or brings it to the front: where the heroes
+    /// can walk, the pits they can't get out of, and the collision heights and block flags to change.
+    /// </summary>
+    public void OpenCollisionMap()
+    {
+        if (_lvm == null) return;
+        if (_lvm.MainViewModel.EngineVersion != EngineVersion.DarkAlliance)
+        {
+            Notifications?.Info("Not for this game yet", "The collision map reads the collision of Baldur's Gate: Dark Alliance levels.");
+            return;
+        }
+
+        if (_collisionWindow != null)
+        {
+            if (_collisionWindow.WindowState == WindowState.Minimized) _collisionWindow.WindowState = WindowState.Normal;
+            _collisionWindow.Activate();
+            return;
+        }
+
+        _collisionWindow = new CollisionWindow(_lvm, ShowWorldPoint) { Owner = Window.GetWindow(this) };
+        _collisionWindow.Closed += (_, _) => _collisionWindow = null;
+        _collisionWindow.Show();
+    }
+
+    /// <summary>Points the camera at a world position (the scene is in units of 4 of the game's).</summary>
+    private void ShowWorldPoint(double x, double y, double z)
+    {
+        const double half = 24;
+        var centre = new Point3D(x / 4, y / 4, z / 4);
+        viewport.ZoomExtents(new Rect3D(centre.X - half, centre.Y - half, centre.Z - 4, half * 2, half * 2, 16), 400);
+    }
+
     /// <summary>
     /// Adds a new object (one of the game's classes, or a model from an
     /// archive) to the level and selects it. <paramref name="archive"/> starts
