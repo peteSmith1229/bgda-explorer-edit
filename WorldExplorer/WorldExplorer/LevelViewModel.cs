@@ -16,6 +16,7 @@
 
 using JetBlackEngineLib;
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Dialogue;
 using JetBlackEngineLib.Data.Models;
 using JetBlackEngineLib.Data.Textures;
 using JetBlackEngineLib.Data.World;
@@ -839,6 +840,57 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         MainViewModel.World?.WorldGob?.Directory.Keys.ToList() ?? (IReadOnlyCollection<string>)Array.Empty<string>();
 
     void ICollisionLevel.AddObjects(IReadOnlyList<ObjectData> objects) => AddObjectsToLevel(objects);
+
+    BgdaLevelCheckInput? ICollisionLevel.MakeCheckInput(BgdaCollisionReach? reach)
+    {
+        if (WorldNode == null || !IsDarkAlliance) return null;
+        var lmp = WorldNode.LmpFileProperty;
+        var world = MainViewModel.World;
+        var gob = world?.WorldGob;
+
+        LevelText? text = null;
+        try
+        {
+            text = LevelText.Read(lmp, MainViewModel.GameTextOfFile());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            // Without the level's text, keys aren't checked.
+        }
+
+        // The levels there are: the GOBs in the game's data folder.
+        List<string>? levels = null;
+        try
+        {
+            if (world != null && Directory.Exists(world.DataPath))
+                levels = Directory.GetFiles(world.DataPath, "*.gob", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive })
+                    .Select(f => Path.GetFileNameWithoutExtension(f).ToLowerInvariant()).ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Then levels aren't checked.
+        }
+
+        var gobEntries = new List<string>();
+        foreach (var archive in gob?.Directory.Values ?? new[] { lmp })
+        {
+            archive.EnsureDirectory();
+            gobEntries.AddRange(archive.EffectiveEntryNames());
+        }
+
+        return new BgdaLevelCheckInput
+        {
+            LevelName = Path.GetFileNameWithoutExtension(lmp.Name),
+            Objects = ObjectManager.Objects.ToList(),
+            EntryNames = lmp.EffectiveEntryNames(),
+            Entry = lmp.GetEntryBytes,
+            TextExists = text == null ? null : key => text.Get(key, 0) != null,
+            GobArchives = gob?.Directory.Keys.ToList() ?? new List<string> { lmp.Name },
+            GobEntryNames = gobEntries,
+            Levels = levels,
+            Reach = reach,
+        };
+    }
 
     /// <summary>Adds several objects as one undo step (the collision map's Add monsters).</summary>
     public void AddObjectsToLevel(IReadOnlyList<ObjectData> objects)

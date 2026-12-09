@@ -234,7 +234,7 @@ public class MainWindowViewModel : ObservableObject
     /// A key's text in GTEXT.LMP (key, language), read from the open file's folder or the data folder of the
     /// settings, once per open file; null when there is no GTEXT.LMP.
     /// </summary>
-    private Func<string, int, string?>? GameTextOfFile()
+    internal Func<string, int, string?>? GameTextOfFile()
     {
         var world = World;
         if (world == null) return null;

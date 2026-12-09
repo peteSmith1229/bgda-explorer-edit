@@ -47,6 +47,9 @@ public interface ICollisionLevel
 
     /// <summary>Adds objects to the level: one undo step, saved with the GOB.</summary>
     void AddObjects(IReadOnlyList<ObjectData> objects);
+
+    /// <summary>What the level check looks at (the level's archive, text, GOB and levels), with <paramref name="reach"/>.</summary>
+    BgdaLevelCheckInput? MakeCheckInput(BgdaCollisionReach? reach);
 }
 
 /// <summary>
@@ -84,6 +87,7 @@ public sealed class CollisionMapModel : ObservableObject
     private bool _inPickedCells;
     private bool _keepFromStarts = true;
     private string _monsterStatus = "";
+    private string _checkSummary = "";
 
     public CollisionMapModel(ICollisionLevel level)
     {
@@ -97,6 +101,7 @@ public sealed class CollisionMapModel : ObservableObject
         ClearSelectionCommand = new RelayCommand(ClearSelection, () => _selectedCount > 0);
         RemoveAllCommand = new RelayCommand(RemoveAll, () => CanEdit && _level.CollisionEdits is { Any: true });
         RefreshCommand = new RelayCommand(Refresh);
+        CheckCommand = new RelayCommand(Check, () => _level.LevelName != null);
         AddMonstersCommand = new RelayCommand(AddMonsters, () => CanEdit && _monster != null && _reach is { StartsUsed: > 0 });
         Monsters = BgdaObjectClasses.All.Where(c => c.Kind == BgdaObjectKind.Monster && c.Archive != null)
             .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Select(c => new MonsterChoice(c)).ToList();
@@ -638,6 +643,48 @@ public sealed class CollisionMapModel : ObservableObject
     /// <summary>The objects with a callName the game keeps a table of (ScriptTemplates' kill counter says so too).</summary>
     public const int MaxCallNames = 64;
 
+    // ── Checking the level ───────────────────────────────────────────────────────────────────────
+
+    public ICommand CheckCommand { get; }
+
+    /// <summary>What the last check found, problems first.</summary>
+    public ObservableCollection<LevelIssueItem> Issues { get; } = new();
+
+    /// <summary>One line on the last check ("" before the first).</summary>
+    public string CheckSummary
+    {
+        get => _checkSummary;
+        private set => SetProperty(ref _checkSummary, value);
+    }
+
+    /// <summary>
+    /// Checks the level (BgdaLevelCheck): what objects, dialogue and the level script name that the level doesn't
+    /// have, archives, callNames, and where the heroes can't go.
+    /// </summary>
+    public void Check()
+    {
+        Issues.Clear();
+        var input = _level.MakeCheckInput(_reach is { StartsUsed: > 0 } ? _reach : null);
+        if (input == null)
+        {
+            CheckSummary = "Open a level of Baldur's Gate: Dark Alliance to check it.";
+            return;
+        }
+
+        var found = BgdaLevelCheck.Run(input);
+        foreach (var issue in found) Issues.Add(new LevelIssueItem(issue));
+        int problems = found.Count(i => i.Kind == BgdaLevelIssueKind.Problem),
+            warnings = found.Count(i => i.Kind == BgdaLevelIssueKind.Warning),
+            notes = found.Count(i => i.Kind == BgdaLevelIssueKind.Note);
+        var skipped = new List<string>();
+        if (input.TextExists == null) skipped.Add("text keys (the level's text couldn't be read)");
+        if (input.Levels == null) skipped.Add("level names (the game's data folder wasn't found)");
+        CheckSummary = (found.Count == 0
+                           ? "Nothing found."
+                           : $"{Plural.Of(problems, "problem")}, {Plural.Of(warnings, "warning")}, {Plural.Of(notes, "note")}.") +
+                       (skipped.Count > 0 ? $" Not checked: {string.Join("; ", skipped)}." : "");
+    }
+
     // ── Building ─────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>Makes the map again from the level as it is now (after an edit, an undo, another level).</summary>
@@ -645,7 +692,7 @@ public sealed class CollisionMapModel : ObservableObject
     {
         var world = _level.CollisionWorld;
         var oldMap = _map;
-        _map = world == null ? null : BgdaCollisionMap.Build(world, _level.CollisionBaseWorld, _doorsOpen);
+        _map = world == null ? null : BgdaCollisionMap.Build(world, _level.CollisionBaseWorld, _doorsOpen, DoorsOf(_level.LevelObjects));
         NoMapText = world == null ? "Open a level (.world) of Baldur's Gate: Dark Alliance to see its collision."
             : _map == null ? "This level has no collision map." : null;
 
@@ -705,6 +752,11 @@ public sealed class CollisionMapModel : ObservableObject
     /// <summary>The heroes' start points: Player1 objects.</summary>
     public static IEnumerable<(double X, double Y)> StartsOf(IEnumerable<ObjectData> objects) =>
         objects.Where(o => o.Name == "Player1" && o.Floats.Length >= 2).Select(o => ((double)o.Floats[0], (double)o.Floats[1]));
+
+    /// <summary>Where the level's doors are: the door objects (DoorSwing, RollDoor, DoorSecret, VineDoor).</summary>
+    public static IEnumerable<(double X, double Y)> DoorsOf(IEnumerable<ObjectData> objects) =>
+        objects.Where(o => o.Name.Contains("Door", StringComparison.OrdinalIgnoreCase) && o.Floats.Length >= 2)
+            .Select(o => ((double)o.Floats[0], (double)o.Floats[1])).ToList();
 
     /// <summary>The ways out of a level: PushTriggers (to another level, or whatever their script does).</summary>
     public static IEnumerable<(double X, double Y)> ExitsOf(IEnumerable<ObjectData> objects) =>
@@ -1012,4 +1064,30 @@ public sealed class MonsterChoice
     public BgdaObjectClass Class { get; }
     public string Name { get; }
     public override string ToString() => Name;
+}
+
+/// <summary>One finding of the level check, in the collision map's list.</summary>
+public sealed class LevelIssueItem
+{
+    public LevelIssueItem(BgdaLevelIssue issue) => Issue = issue;
+
+    public BgdaLevelIssue Issue { get; }
+    public string Text => Issue.Text;
+    public string KindText => Issue.Kind switch
+    {
+        BgdaLevelIssueKind.Problem => "Problem",
+        BgdaLevelIssueKind.Warning => "Warning",
+        _ => "Note",
+    };
+
+    /// <summary>The kind's colour, as #RRGGBB.</summary>
+    public string KindColour => Issue.Kind switch
+    {
+        BgdaLevelIssueKind.Problem => "#E5484D",
+        BgdaLevelIssueKind.Warning => "#F5A524",
+        _ => "#8B8D98",
+    };
+
+    public string Topic => Issue.Topic;
+    public bool HasPlace => Issue.HasPlace;
 }
