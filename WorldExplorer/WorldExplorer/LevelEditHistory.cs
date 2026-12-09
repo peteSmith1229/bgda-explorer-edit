@@ -76,6 +76,9 @@ public sealed class LevelEditMemento
     public IReadOnlyDictionary<(int X, int Y), byte[]> TextureChunks { get; init; } =
         new Dictionary<(int X, int Y), byte[]>();
 
+    /// <summary>The level's collision changes then (a copy of its own).</summary>
+    public BgdaCollisionEdits? CollisionEdits { get; init; }
+
     public LevelEditMemento(IReadOnlyList<ObjectData> objects,
                             IReadOnlyDictionary<int, ElementTransform> elementTransforms)
     {

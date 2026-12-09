@@ -1,0 +1,220 @@
+<Window x:Class="WorldExplorer.CollisionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:WorldExplorer"
+        xmlns:controls="clr-namespace:WorldExplorer.Controls"
+        mc:Ignorable="d"
+        d:DataContext="{d:DesignInstance Type=local:CollisionMapModel}"
+        Style="{StaticResource Window.Dialog}" WindowStartupLocation="CenterOwner"
+        Title="{Binding Title}" Width="1180" Height="780" MinWidth="760" MinHeight="480"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Window.Resources>
+        <Style x:Key="Swatch" TargetType="Border">
+            <Setter Property="Width" Value="12" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="SwatchText" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style x:Key="ToolButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="MinWidth" Value="74" />
+        </Style>
+        <Style x:Key="Amount" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Width" Value="56" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Right" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="330" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ── The map ── -->
+        <Grid x:Name="mapHost" Background="{DynamicResource Brush.Viewport}" ClipToBounds="True" Focusable="True"
+              MouseWheel="Map_MouseWheel" MouseDown="Map_MouseDown" MouseMove="Map_MouseMove" MouseUp="Map_MouseUp"
+              MouseLeave="Map_MouseLeave" SizeChanged="Map_SizeChanged">
+            <Canvas x:Name="mapCanvas" HorizontalAlignment="Left" VerticalAlignment="Top">
+                <Image x:Name="mapImage" RenderOptions.BitmapScalingMode="NearestNeighbor" Stretch="Fill" />
+            </Canvas>
+            <!-- Screen-space overlays: markers and the box being dragged. -->
+            <Canvas x:Name="markerCanvas" IsHitTestVisible="True" />
+            <Rectangle x:Name="dragBox" HorizontalAlignment="Left" VerticalAlignment="Top" Visibility="Collapsed"
+                       Stroke="#38BDF8" StrokeThickness="1" StrokeDashArray="3,2" Fill="#2238BDF8" IsHitTestVisible="False" />
+
+            <TextBlock Text="{Binding NoMapText}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Foreground="{DynamicResource Brush.ViewportText}" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center"
+                       Visibility="{Binding NoMapText, Converter={StaticResource NullToVisibility}}" />
+
+            <!-- Zoom -->
+            <Border Style="{StaticResource OverlayPanel}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="12">
+                <StackPanel Orientation="Horizontal">
+                    <Button Style="{StaticResource Button.Subtle}" Click="ZoomIn_Click"
+                            controls:ControlAssist.Icon="{StaticResource Icon.ZoomIn}" ToolTip="Zoom in (wheel)" />
+                    <Button Style="{StaticResource Button.Subtle}" Click="ZoomOut_Click"
+                            controls:ControlAssist.Icon="{StaticResource Icon.ZoomOut}" ToolTip="Zoom out (wheel)" />
+                    <Button Style="{StaticResource Button.Subtle}" Click="Frame_Click"
+                            controls:ControlAssist.Icon="{StaticResource Icon.Frame}" ToolTip="Show the whole level (Home)" />
+                </StackPanel>
+            </Border>
+
+            <!-- Height legend (when coloured by height) -->
+            <Border Style="{StaticResource OverlayPanel}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12"
+                    Padding="10,6" Visibility="{Binding ShowHeights, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="Floor height" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" />
+                    <Border Height="8" Width="150" Margin="0,4,0,2" CornerRadius="2">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                <GradientStop Color="#2B4C7E" Offset="0" />
+                                <GradientStop Color="#3E8E7E" Offset="0.35" />
+                                <GradientStop Color="#A3B86C" Offset="0.65" />
+                                <GradientStop Color="#E8D8A8" Offset="1" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                    </Border>
+                    <TextBlock Text="{Binding LegendText}" FontSize="11" Foreground="{DynamicResource Brush.TextSecondary}" />
+                </StackPanel>
+            </Border>
+
+            <!-- What's under the mouse -->
+            <Border Style="{StaticResource OverlayPanel}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12"
+                    Padding="10,6" Visibility="{Binding HasMap, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding HoverText}" FontSize="12" />
+                    <TextBlock Text="{Binding HoverDetail}" FontSize="12" Foreground="{DynamicResource Brush.TextSecondary}"
+                               TextWrapping="Wrap" MaxWidth="640"
+                               Visibility="{Binding HoverDetail, Converter={StaticResource NullToVisibility}}" />
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- ── The panel ── -->
+        <Border Grid.Column="1" Background="{DynamicResource Brush.Surface}" BorderBrush="{DynamicResource Brush.Divider}"
+                BorderThickness="1,0,0,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Margin="16,8,16,16">
+                    <TextBlock Text="WHERE THE HEROES CAN GO" Style="{StaticResource Text.PanelHeader}" Margin="0,8,0,6" />
+                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontSize="12" />
+                    <TextBlock Text="Colour by" Style="{StaticResource SwatchText}" Margin="0,10,0,2" />
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton Content="Where they can go" IsChecked="{Binding ShowReach}" Margin="0,0,14,0" />
+                        <RadioButton Content="Floor height" IsChecked="{Binding ShowHeights}" />
+                    </StackPanel>
+                    <CheckBox Content="Every door open" IsChecked="{Binding DoorsOpen}" Margin="0,8,0,0"
+                              ToolTip="Doors are left out of the map, as when they are open. Untick to see them shut." />
+                    <CheckBox Content="Show objects" IsChecked="{Binding ShowObjects}" Margin="0,4,0,0"
+                              ToolTip="Start points (yellow circles) and PushTriggers (orange squares) are always shown." />
+
+                    <Grid Margin="0,10,0,0" Visibility="{Binding ShowReach, Converter={StaticResource BoolToVisibility}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="20" />
+                            <RowDefinition Height="20" />
+                            <RowDefinition Height="20" />
+                        </Grid.RowDefinitions>
+                        <Border Style="{StaticResource Swatch}" Background="#4E9A6B" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource SwatchText}" Text="Can go" />
+                        <Border Grid.Column="2" Style="{StaticResource Swatch}" Background="#D946EF" />
+                        <TextBlock Grid.Column="3" Style="{StaticResource SwatchText}" Text="Can't get out" />
+                        <Border Grid.Row="1" Style="{StaticResource Swatch}" Background="#77777D" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Style="{StaticResource SwatchText}" Text="Out of reach" />
+                        <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource Swatch}" Background="#2E2E33"
+                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" />
+                        <TextBlock Grid.Row="1" Grid.Column="3" Style="{StaticResource SwatchText}" Text="Wall, too steep" />
+                        <Border Grid.Row="2" Style="{StaticResource Swatch}" Background="#E5484D" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource SwatchText}" Text="Blocked (stripes)" />
+                        <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource Swatch}" Background="#101828"
+                                BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" />
+                        <TextBlock Grid.Row="2" Grid.Column="3" Style="{StaticResource SwatchText}" Text="No floor" />
+                    </Grid>
+
+                    <TextBlock Text="PLACES THEY CAN'T GET OUT OF" Style="{StaticResource Text.PanelHeader}" Margin="0,18,0,6" />
+                    <TextBlock Text="None: from everywhere they can get to, they can get back to a start point or a PushTrigger."
+                               TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Brush.TextSecondary}"
+                               Visibility="{Binding HasNoAreas, Converter={StaticResource BoolToVisibility}}" />
+                    <ItemsControl ItemsSource="{Binding Areas}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="{x:Type local:CollisionAreaItem}">
+                                <Border Style="{StaticResource Card}" Padding="10,8" Margin="0,0,0,6">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Detail}" FontSize="12" TextWrapping="Wrap"
+                                                   Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,2,0,6" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Content="Show" Style="{StaticResource Button.Link}" Margin="0,0,14,0"
+                                                    Click="ShowArea_Click" Tag="{Binding}"
+                                                    ToolTip="Pick it and zoom the map onto it" />
+                                            <Button Content="Show in 3D" Style="{StaticResource Button.Link}" Margin="0,0,14,0"
+                                                    Click="ShowArea3D_Click" Tag="{Binding}"
+                                                    ToolTip="Point the Level view's camera at it" />
+                                            <Button Content="Fill it in" Style="{StaticResource Button.Link}"
+                                                    Command="{Binding FillCommand}"
+                                                    ToolTip="Raise its floor to the floor round it, so the heroes can walk out" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <TextBlock Text="CHANGE THE PICKED CELLS" Style="{StaticResource Text.PanelHeader}" Margin="0,18,0,6" />
+                    <TextBlock Text="{Binding SelectionSummary}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,8" />
+                    <WrapPanel>
+                        <Button Content="Raise" Style="{StaticResource ToolButton}" Command="{Binding RaiseCommand}"
+                                ToolTip="Raise the floor by the amount beside it" />
+                        <Button Content="Lower" Style="{StaticResource ToolButton}" Command="{Binding LowerCommand}"
+                                ToolTip="Lower the floor by the amount beside it" />
+                        <TextBox Style="{StaticResource Amount}" Text="{Binding Step, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Units to raise or lower by (a step a hero can climb is under 12)" />
+                        <TextBlock Text="units" VerticalAlignment="Center" Margin="0,0,0,6" Style="{StaticResource SwatchText}" />
+                    </WrapPanel>
+                    <WrapPanel>
+                        <Button Content="Set to" Style="{StaticResource ToolButton}" Command="{Binding SetCommand}"
+                                ToolTip="Give every picked cell this floor height (Alt+click the map to take one)" />
+                        <TextBox Style="{StaticResource Amount}" Text="{Binding Height, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="A world height: Alt+click the map to take the one under the mouse" />
+                        <Button Content="Flatten" Style="{StaticResource ToolButton}" Command="{Binding FlattenCommand}"
+                                ToolTip="Give every picked cell the floor height most of them have" />
+                    </WrapPanel>
+                    <WrapPanel>
+                        <Button Content="Block" Style="{StaticResource ToolButton}" Command="{Binding BlockCommand}"
+                                ToolTip="Heroes and monsters can't walk through these cells, whatever their height" />
+                        <Button Content="Unblock" Style="{StaticResource ToolButton}" Command="{Binding UnblockCommand}"
+                                ToolTip="The cells stop blocking by their flags (a high floor still stops them)" />
+                        <Button Content="Clear pick" Style="{StaticResource ToolButton}" Command="{Binding ClearSelectionCommand}"
+                                ToolTip="Pick nothing (Esc)" />
+                    </WrapPanel>
+                    <TextBlock Text="{Binding Status}" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,0"
+                               Foreground="{DynamicResource Brush.Accent}"
+                               Visibility="{Binding Status, Converter={StaticResource NullToVisibility}}" />
+
+                    <TextBlock Text="SAVED WITH THE LEVEL" Style="{StaticResource Text.PanelHeader}" Margin="0,18,0,6" />
+                    <TextBlock Text="{Binding EditsSummary}" TextWrapping="Wrap" FontSize="12" />
+                    <Button Content="Remove every collision change" Style="{StaticResource Button.Link}" HorizontalAlignment="Left"
+                            Margin="0,6,0,0" Command="{Binding RemoveAllCommand}" />
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,12,0,0" Foreground="{DynamicResource Brush.TextMuted}"
+                               Text="Only what the heroes and monsters walk on changes: the floor the game draws stays where it is, and monsters still find their way by the level's own path grid. A piece whose collision shape other pieces share gets a copy of its own, so only it changes." />
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" Foreground="{DynamicResource Brush.TextMuted}"
+                               Text="Drag to pick cells (Shift adds), wheel to zoom, right-drag to pan, right-click for more. Ctrl+Z and Ctrl+Y undo and redo." />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</Window>

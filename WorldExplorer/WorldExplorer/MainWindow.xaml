@@ -215,6 +215,9 @@
                             </MenuItem>
                             <MenuItem Header="Level L_ighting" InputGestureText="L" IsCheckable="True"
                                       IsChecked="{Binding TheLevelViewModel.EnableLevelSpecifiedLights, Mode=TwoWay}" />
+                            <MenuItem Header="Level _Collision Map…" Click="Menu_CollisionMap_Click">
+                                <MenuItem.Icon><controls:GeometryIcon Data="{StaticResource Icon.Collision}" /></MenuItem.Icon>
+                            </MenuItem>
                             <Separator />
                             <MenuItem Command="{x:Static infra:AppCommands.ToggleExplorer}" Header="_Explorer Panel"
                                       IsChecked="{Binding IsExplorerVisible, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" />

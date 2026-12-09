@@ -1600,6 +1600,8 @@ public partial class MainWindow : Window
 
     private void Menu_Delete_Click(object sender, RoutedEventArgs e) => LevelView.DeleteSelection();
 
+    private void Menu_CollisionMap_Click(object sender, RoutedEventArgs e) => LevelView.OpenCollisionMap();
+
     // ─────────────────────────────────────────────────────────────────────────
     // Game tools (Tools menu, toolbar drop-down, start page)
     // ─────────────────────────────────────────────────────────────────────────

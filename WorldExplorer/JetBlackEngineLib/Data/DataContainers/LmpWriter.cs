@@ -99,14 +99,18 @@ public static class LmpWriter
         // Files the archive stores once under two names (EQUIPMNT.LMP's pickup_padded_body.vif is pickup_leather_body.vif's
         // bytes, 16 such) stay stored once while neither name is edited: the game takes an entry that starts where an earlier
         // one does for a second name of that file, and keeps the archive in memory, so a second copy would only cost memory.
+        // Names of one such file that are all given the same new bytes stay one file too (scimitar_sword2.vif and
+        // scimitar_sword3.vif replaced by one new model); files that weren't shared never become shared.
         var original = new Dictionary<string, int>(StringComparer.Ordinal);
+        var startOf = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (name, info) in lmpFile.Directory)
         {
-            if (!lmpFile.PendingEdits.ContainsKey(name) && !lmpFile.PendingDeletions.Contains(name) && !lmpFile.IsAdded(name))
-                original[name] = info.StartOffset;
+            if (lmpFile.PendingDeletions.Contains(name) || lmpFile.IsAdded(name)) continue;
+            startOf[name] = info.StartOffset;
+            if (!lmpFile.PendingEdits.ContainsKey(name)) original[name] = info.StartOffset;
         }
 
-        return PackBgda(entries, original);
+        return PackBgda(entries, original, startOf);
     }
 
     /// <summary>
@@ -152,7 +156,12 @@ public static class LmpWriter
     /// Unedited entries' starts in the archive they come from: an entry that started where an earlier one did starts where
     /// that one now does (one copy of the bytes, as the game's own archives share files).
     /// </param>
-    private static byte[] PackBgda(IList<(string Name, byte[] Data)> entries, IReadOnlyDictionary<string, int>? original = null)
+    /// <param name="startOf">
+    /// Every kept entry's start in the archive it comes from, edited ones too: an edited entry whose bytes are an earlier
+    /// edited entry's of the same original file shares that entry's copy.
+    /// </param>
+    private static byte[] PackBgda(IList<(string Name, byte[] Data)> entries, IReadOnlyDictionary<string, int>? original = null,
+                                   IReadOnlyDictionary<string, int>? startOf = null)
     {
         var n = entries.Count;
         var dirSize = 4 + n * BgdaHeaderEntryBytes;
@@ -160,6 +169,7 @@ public static class LmpWriter
         var dataOffsets = new int[n];
         var shared = new bool[n];
         var placed = new Dictionary<int, (int Offset, int Length)>();   // original start -> new start
+        var editedOf = new Dictionary<int, (int Offset, byte[] Data)>(); // original start -> its first edited name's copy
         var cursor    = Align(dirSize, BgdaEntryAlignment);   // first entry 128-aligned
         var totalSize = cursor;
         for (var i = 0; i < n; i++)
@@ -174,6 +184,18 @@ public static class LmpWriter
                 }
 
                 placed[from] = (cursor, entries[i].Data.Length);
+            }
+            else if (startOf != null && startOf.TryGetValue(entries[i].Name, out var was))
+            {
+                if (editedOf.TryGetValue(was, out var same) && entries[i].Data.Length > 0
+                    && same.Data.AsSpan().SequenceEqual(entries[i].Data))
+                {
+                    dataOffsets[i] = same.Offset;
+                    shared[i] = true;
+                    continue;
+                }
+
+                editedOf.TryAdd(was, (cursor, entries[i].Data));
             }
 
             dataOffsets[i] = cursor;

@@ -27,6 +27,29 @@ Alliance II files are read with the Dark Alliance formats for now.
   game wherever you put it. Where one map holds the whole level's collision (the Tavern) element edits are still
   visual only, and monsters still find their way by the level's original path grid. Right-click a `.world` and choose
   Log World Structure to list its collision records, which elements own them, and its kd-tree.
+- **Collision map** (Dark Alliance): click the collision button on the Level view's toolbar (or View › Level
+  Collision Map…) to see the level's collision from above, in a window beside the Level view.
+  - **Where the heroes can go**: green is where they can walk from their start points (the Player1 objects, yellow
+    circles), with every door open. Magenta is a place they can fall or drop into but not get out of: from there
+    they can't reach a start point or a PushTrigger (orange squares) again. Each one is listed on the right with
+    its size and depth: Show picks it and zooms onto it, Show in 3D points the Level view's camera at it, and Fill
+    it in raises its floor to the floor round it. Grey is floor they can't get to, dark is walls and floor too
+    steep or too near a wall to stand on, and red stripes are floor that blocks them by its flags (an invisible
+    wall). It follows the game's own rule: a hero stands on the highest floor under its body and can step up less
+    than 12 units, so a gap narrower than a hero or a slope near that steepness can come out a little differently.
+  - **Floor height**: the other colouring, from blue (low) to sand (high), with the heights at the top left.
+  - **Change the collision**: drag on the map to pick cells (Shift+drag adds to the pick), then Raise or Lower
+    them by the amount beside the buttons, Set them to a height (Alt+click the map to take the height under the
+    mouse), Flatten them to the height most of them have, or Block or Unblock them. The box at the bottom left
+    of the map says what is under the mouse: its floor, whether the heroes can get there, and which collision
+    record it belongs to. Wheel zooms, right-drag pans, and right-click has Show this spot in the 3D view.
+  - **What changes**: only what heroes and monsters walk on and bump into. The floor the game draws stays where
+    it is, and monsters still find their way by the level's path grid. Most dungeon pieces share their collision
+    shape with every other copy of the same piece (one is used 1,779 times), so a piece you change gets a copy of
+    its own, added to the end of the `.world` (about 2 KB for a room piece), and only it changes; the panel says
+    how many pieces got one. The changes follow their piece when it is moved, and go with it when it is deleted.
+  - Each change is one undo step of the level (Ctrl+Z and Ctrl+Y work in the collision window too), and is saved
+    with the GOB (Ctrl+S). Remove every collision change, at the bottom of the panel, takes them all out again.
 - **Stale shadows** (Dark Alliance): a level's light and shade are painted into each element's own texture, so
   when you move or delete something the shadow it cast stays on the floor and walls behind it. Select that floor
   or wall piece and pick another copy's texture in the properties panel's TEXTURE box: it is shown straight away,

@@ -142,7 +142,7 @@ public class BgdaModelTableTests
         robe.Name = "testrobe";
         robe.PickupModel = 108;
         Assert.That(BgdaExecutable.CheckItem(robe, new GameItem { Index = 81, Name = "testrobe", IsAdded = true, NameCapacity = 31 }, items),
-                    Does.Contain("model 0 to 107"), "the game's own count by default");
+                    Does.Contain("models 0 to 107"), "the game's own count by default");
         var edits = new ItemEdits { AddedItems = new List<GameItem> { robe } };
         back.ApplyItemEdits(edits);
         var (withItem, _) = SaveAndReopen(back, "added-item.elf");
@@ -260,5 +260,27 @@ public class BgdaModelTableTests
         e2.ReadDirectory();
         Assert.That(e2.GetEntryBytes("pickup_studded_body.vif"), Is.EqualTo(studded));
         Assert.That(e2.GetEntryBytes("pickup_leather_body.vif")!.ToArray(), Is.EqualTo(edit.GetEntryBytes("pickup_leather_body.vif")!.ToArray()));
+
+        // both names of a shared file given the same new bytes stay one file; a copy of a file that wasn't shared doesn't
+        var both = new LmpFile(EngineVersion.DarkAlliance, "EQUIPMNT.LMP", bytes, 0, bytes.Length);
+        both.ReadDirectory();
+        var scimitar = both.GetEntryBytes("scimitar_sword2.vif")!.ToArray();
+        scimitar[0x100] ^= 0xFF;
+        both.ReplaceEntry("scimitar_sword2.vif", scimitar);
+        both.ReplaceEntry("scimitar_sword3.vif", scimitar);
+        both.ReplaceEntry("scimitar_sword1.vif", scimitar);
+        var twice = LmpWriter.Pack(both);
+        var twiceDir = Directory(twice);
+        Assert.That(Shared(twiceDir), Is.EqualTo(16));
+        Assert.That(twiceDir.First(e => e.Name == "scimitar_sword3.vif").Offset,
+            Is.EqualTo(twiceDir.First(e => e.Name == "scimitar_sword2.vif").Offset));
+        Assert.That(twiceDir.First(e => e.Name == "scimitar_sword1.vif").Offset,
+            Is.Not.EqualTo(twiceDir.First(e => e.Name == "scimitar_sword2.vif").Offset), "scimitar_sword1.vif was its own file");
+        var b2 = new LmpFile(EngineVersion.DarkAlliance, "EQUIPMNT.LMP", twice, 0, twice.Length);
+        b2.ReadDirectory();
+        Assert.That(new[] { "scimitar_sword1.vif", "scimitar_sword2.vif", "scimitar_sword3.vif" }
+            .All(n => b2.GetEntryBytes(n)!.AsSpan().SequenceEqual(scimitar)), Is.True);
+        Assert.That(stockDir.Where(e => !e.Name.StartsWith("scimitar_sword"))
+            .All(e => b2.GetEntryBytes(e.Name)!.AsSpan().SequenceEqual(both.GetEntryBytes(e.Name))), Is.True);
     }
 }
