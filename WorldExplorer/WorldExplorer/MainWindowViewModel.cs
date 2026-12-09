@@ -75,6 +75,7 @@ public class MainWindowViewModel : ObservableObject
     private ScriptEditorViewModel? _scriptEditor;
     private CutsceneEditorViewModel? _cutsceneEditor;
     private DialogueEditorViewModel? _dialogueEditor;
+    private TextEditorViewModel? _textEditor;
     private (World World, GameText? Text)? _gameText;
     private bool _updatingViews;
 
@@ -217,9 +218,17 @@ public class MainWindowViewModel : ObservableObject
         private set => SetProperty(ref _dialogueEditor, value);
     }
 
-    /// <summary>The editor of the selected script, cutscene or dialogue tree: Undo, Redo and Save go to it.</summary>
+    /// <summary>The selected text table's editor (null unless a .uni is selected), for the Text view.</summary>
+    public TextEditorViewModel? TextEditor
+    {
+        get => _textEditor;
+        private set => SetProperty(ref _textEditor, value);
+    }
+
+    /// <summary>The editor of the selected script, cutscene, dialogue tree or text: Undo, Redo and Save go to it.</summary>
     public EntryEditorViewModel? ActiveEntryEditor =>
-        (EntryEditorViewModel?)_scriptEditor ?? (EntryEditorViewModel?)_cutsceneEditor ?? _dialogueEditor;
+        (EntryEditorViewModel?)_scriptEditor ?? (EntryEditorViewModel?)_cutsceneEditor ??
+        (EntryEditorViewModel?)_dialogueEditor ?? _textEditor;
 
     /// <summary>
     /// A key's text in GTEXT.LMP (key, language), read from the open file's folder or the data folder of the
@@ -271,6 +280,7 @@ public class MainWindowViewModel : ObservableObject
             ScriptEditor = null;
             CutsceneEditor = null;
             DialogueEditor = null;
+            TextEditor = null;
 
             try
             {
@@ -748,6 +758,7 @@ public class MainWindowViewModel : ObservableObject
         ScriptEditor = null;
         CutsceneEditor = null;
         DialogueEditor = null;
+        TextEditor = null;
 
         OnPropertyChanged(nameof(World));
         OnPropertyChanged(nameof(IsFileOpen));
@@ -1614,6 +1625,7 @@ public class MainWindowViewModel : ObservableObject
             {
                 CutsceneEditorViewModel => CutDecoder.Decode(bytes, 0, bytes.Length).Disassemble(),
                 DialogueEditorViewModel dialogue => dialogue.Describe(),
+                TextEditorViewModel text => text.Describe(),
                 _ => ScrDecoder.Decode(bytes, 0, bytes.Length).Disassemble()
             };
         }
@@ -1818,6 +1830,28 @@ public class MainWindowViewModel : ObservableObject
                 {
                     LogText = HexDump(data.Data, data.Offset, Math.Min(data.Length, 4096));
                     DetailsTitle = "Dialogue tree";
+                    ShowViews(ContentView.Details, ContentView.Details);
+                }
+
+                break;
+            }
+            case ".uni":
+            {
+                // A text table: every language's file of it opens the same editor (keyed by its English file).
+                if (EngineVersion == EngineVersion.DarkAlliance && World != null)
+                {
+                    var english = TextEditorViewModel.EnglishEntryOf(lmpFile, lmpEntry.Label);
+                    var editor = GetEntryEditor(lmpFile, english,
+                        changed => new TextEditorViewModel(World, lmpFile, lmpEntry.Label, changed));
+                    TextEditor = editor;
+                    LogText = editor.Describe();
+                    DetailsTitle = editor.IsGameText ? "Game text" : "Text table";
+                    ShowViews(ContentView.Text, ContentView.Text, ContentView.Details);
+                }
+                else
+                {
+                    LogText = HexDump(data.Data, data.Offset, Math.Min(data.Length, 4096));
+                    DetailsTitle = "Text";
                     ShowViews(ContentView.Details, ContentView.Details);
                 }
 

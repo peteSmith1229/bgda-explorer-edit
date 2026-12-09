@@ -449,6 +449,9 @@
                         <TabItem Tag="{x:Static infra:ContentView.Dialogue}">
                             <views:DialogueView DataContext="{Binding DialogueEditor}" />
                         </TabItem>
+                        <TabItem Tag="{x:Static infra:ContentView.Text}">
+                            <views:TextView DataContext="{Binding TextEditor}" />
+                        </TabItem>
                         <TabItem Tag="{x:Static infra:ContentView.Details}">
                             <views:DetailsView />
                         </TabItem>
