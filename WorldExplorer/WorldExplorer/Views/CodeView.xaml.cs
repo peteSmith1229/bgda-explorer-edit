@@ -56,7 +56,8 @@ public partial class CodeView : UserControl
         if (lineEnd < 0) lineEnd = text.Length;
         Editor.Focus();
         Editor.CaretIndex = Math.Min(index + Math.Max(0, column - 1), lineEnd);
-        Editor.ScrollToLine(Math.Max(0, line - 1));
+        // Before the box is laid out it has no lines to scroll to; focusing it scrolls the caret into view anyway.
+        if (line - 1 < Editor.LineCount) Editor.ScrollToLine(Math.Max(0, line - 1));
     }
 
     private void Insert(string text)
@@ -75,12 +76,19 @@ public partial class CodeView : UserControl
         Editor.ScrollToEnd();
     }
 
+    /// <summary>
+    /// Works the caret's line and column out from the text: the box's own line methods need it laid out, and the
+    /// text arrives (raising this) while the Code tab isn't showing, when the box has no lines yet.
+    /// </summary>
     private void Editor_SelectionChanged(object sender, RoutedEventArgs e)
     {
         if (_code == null) return;
-        var line = Math.Max(0, Editor.GetLineIndexFromCharacterIndex(Editor.CaretIndex));
-        var start = Editor.GetCharacterIndexFromLineIndex(line);
-        _code.SetCaret(line + 1, Editor.CaretIndex - Math.Max(0, start) + 1);
+        var text = Editor.Text;
+        var caret = Math.Clamp(Editor.CaretIndex, 0, text.Length);
+        var line = 1;
+        for (var i = text.IndexOf('\n'); i >= 0 && i < caret; i = text.IndexOf('\n', i + 1)) line++;
+        var lineStart = caret == 0 ? 0 : text.LastIndexOf('\n', caret - 1) + 1;
+        _code.SetCaret(line, caret - lineStart + 1);
     }
 
     private void Editor_PreviewKeyDown(object sender, KeyEventArgs e)
