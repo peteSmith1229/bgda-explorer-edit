@@ -50,6 +50,14 @@ Alliance II files are read with the Dark Alliance formats for now.
     how many pieces got one. The changes follow their piece when it is moved, and go with it when it is deleted.
   - Each change is one undo step of the level (Ctrl+Z and Ctrl+Y work in the collision window too), and is saved
     with the GOB (Ctrl+S). Remove every collision change, at the bottom of the panel, takes them all out again.
+  - **Add monsters** (a horde): pick a monster, how many, any properties for all of them (`type=1`) and, for a
+    kill counter, a callName, then Add monsters. They go on floor the heroes can walk to, away from walls and (unless
+    you untick it) 280 units from the start points, each a little above the floor the game finds there and facing
+    the nearest start point: spread over the level in groups of about four at its most open places, or anywhere in
+    the cells you picked. It is one undo step. The panel says how many of the level's 384 monster slots are used,
+    whether the monster's archive is in the GOB or loaded from the disc (see the GOB's Overview for the memory), and
+    warns when more than 64 objects have a callName (the game keeps no more). Count them with the Kill counter
+    template in the level script's Code view.
 - **Stale shadows** (Dark Alliance): a level's light and shade are painted into each element's own texture, so
   when you move or delete something the shadow it cast stays on the floor and walls behind it. Select that floor
   or wall piece and pick another copy's texture in the properties panel's TEXTURE box: it is shown straight away,

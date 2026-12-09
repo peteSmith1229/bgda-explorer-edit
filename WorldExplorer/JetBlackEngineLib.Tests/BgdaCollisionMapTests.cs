@@ -246,6 +246,49 @@ public class BgdaCollisionMapTests
     }
 
     [Test]
+    public void Horde_IsPlacedOnReachableFloor_AwayFromTheStarts_AndOnTheGamesFloor()
+    {
+        var world = World("CELLAR1.GOB");
+        var objects = Objects("CELLAR1.GOB");
+        var map = BgdaCollisionMap.Build(world, openDoors: true)!;
+        var reach = BgdaCollisionReach.Compute(map, Starts(objects), Exits(objects));
+        var starts = Starts(objects).ToList();
+        var result = BgdaHorde.Place(reach, new BgdaHorde.Request { Count = 30, Avoid = starts });
+
+        Assert.That((result.Spots.Count, result.Groups, result.Shortfall), Is.EqualTo((30, 8, (string?)null)));
+        var collision = BgdaWorldCollision.Read(world)!;
+        foreach (var spot in result.Spots)
+        {
+            var (gx, gy) = map.CellAt(spot.X, spot.Y);
+            Assert.That(reach.State[map.IndexOf(gx, gy)], Is.EqualTo(BgdaCollisionReach.Reachable));
+            Assert.That(starts.All(a => Math.Sqrt((a.X - spot.X) * (a.X - spot.X) + (a.Y - spot.Y) * (a.Y - spot.Y)) >= 280), Is.True);
+            Assert.That((double)spot.Z, Is.EqualTo(collision.Floor(spot.X, spot.Y, spot.Z) + 2.0).Within(0.01));
+        }
+
+        var closest = result.Spots.SelectMany((a, i) => result.Spots.Skip(i + 1)
+            .Select(b => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y)))).Min();
+        Assert.That(closest, Is.GreaterThanOrEqualTo(32));
+    }
+
+    [Test]
+    public void Horde_InPickedCells_StaysInThem_AndSaysWhenThereIsNoRoom()
+    {
+        var world = World("CELLAR1.GOB");
+        var objects = Objects("CELLAR1.GOB");
+        var map = BgdaCollisionMap.Build(world, openDoors: true)!;
+        var reach = BgdaCollisionReach.Compute(map, Starts(objects), Exits(objects));
+        var cells = Cells(map, 2300, 1000, 2600, 1300);
+
+        var five = BgdaHorde.Place(reach, new BgdaHorde.Request { Count = 5, Cells = cells });
+        Assert.That(five.Spots, Has.Count.EqualTo(5));
+        Assert.That(five.Spots.All(s => s.X >= 2300 && s.X <= 2604 && s.Y >= 1000 && s.Y <= 1304), Is.True);
+
+        var many = BgdaHorde.Place(reach, new BgdaHorde.Request { Count = 500, Cells = cells });
+        Assert.That(many.Spots.Count, Is.LessThan(500));
+        Assert.That(many.Shortfall, Is.Not.Null);
+    }
+
+    [Test]
     public void PatchRange_LeavesOutNoFloor()
     {
         short Cell(int h) => BgdaCollisionEdits.MakeCell(h, 0);

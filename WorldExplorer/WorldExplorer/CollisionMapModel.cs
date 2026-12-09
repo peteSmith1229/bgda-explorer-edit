@@ -41,6 +41,12 @@ public interface ICollisionLevel
 
     /// <summary>Replaces all the level's collision edits (an undo step of its own).</summary>
     void ReplaceCollisionEdits(BgdaCollisionEdits edits);
+
+    /// <summary>The archives in the level's GOB (an object whose archive isn't among them loads it from the disc).</summary>
+    IReadOnlyCollection<string> LevelArchives { get; }
+
+    /// <summary>Adds objects to the level: one undo step, saved with the GOB.</summary>
+    void AddObjects(IReadOnlyList<ObjectData> objects);
 }
 
 /// <summary>
@@ -71,6 +77,13 @@ public sealed class CollisionMapModel : ObservableObject
     private int _hoverX = -1, _hoverY = -1;
     private (int Low, int High) _typical = (0, 1);
     private short[] _nearFloor = Array.Empty<short>();
+    private MonsterChoice? _monster;
+    private int _monsterCount = 6;
+    private string _monsterProperties = "";
+    private string _monsterCallName = "";
+    private bool _inPickedCells;
+    private bool _keepFromStarts = true;
+    private string _monsterStatus = "";
 
     public CollisionMapModel(ICollisionLevel level)
     {
@@ -84,6 +97,10 @@ public sealed class CollisionMapModel : ObservableObject
         ClearSelectionCommand = new RelayCommand(ClearSelection, () => _selectedCount > 0);
         RemoveAllCommand = new RelayCommand(RemoveAll, () => CanEdit && _level.CollisionEdits is { Any: true });
         RefreshCommand = new RelayCommand(Refresh);
+        AddMonstersCommand = new RelayCommand(AddMonsters, () => CanEdit && _monster != null && _reach is { StartsUsed: > 0 });
+        Monsters = BgdaObjectClasses.All.Where(c => c.Kind == BgdaObjectKind.Monster && c.Archive != null)
+            .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).Select(c => new MonsterChoice(c)).ToList();
+        _monster = Monsters.FirstOrDefault(m => m.Class.Name == "Lizardman") ?? Monsters.FirstOrDefault();
         Refresh();
     }
 
@@ -425,6 +442,202 @@ public sealed class CollisionMapModel : ObservableObject
             : BgdaCollisionReach.Dilate(_map, _reach.CellsOf(item.Area), BgdaCollisionReach.BodyCells)
                 .Where(i => _map.Heights[i] > BgdaCollisionMap.Outside);
 
+    // ── Adding monsters ──────────────────────────────────────────────────────────────────────────
+
+    /// <summary>The game's monster classes (with a model of their own), by name.</summary>
+    public IReadOnlyList<MonsterChoice> Monsters { get; }
+
+    public MonsterChoice? SelectedMonster
+    {
+        get => _monster;
+        set
+        {
+            if (!SetProperty(ref _monster, value)) return;
+            OnPropertyChanged(nameof(MonsterInfo));
+            CommandManager.InvalidateRequerySuggested();
+        }
+    }
+
+    public int MonsterCount
+    {
+        get => _monsterCount;
+        set => SetProperty(ref _monsterCount, Math.Clamp(value, 1, 200));
+    }
+
+    /// <summary>Properties every one of them gets, as name=value separated by spaces or commas (type=1).</summary>
+    public string MonsterProperties
+    {
+        get => _monsterProperties;
+        set => SetProperty(ref _monsterProperties, value ?? "");
+    }
+
+    /// <summary>A callName for all of them (for a kill counter), or empty.</summary>
+    public string MonsterCallName
+    {
+        get => _monsterCallName;
+        set => SetProperty(ref _monsterCallName, (value ?? "").Trim());
+    }
+
+    /// <summary>Put them in the picked cells; otherwise spread them over the level in groups.</summary>
+    public bool InPickedCells
+    {
+        get => _inPickedCells;
+        set
+        {
+            if (!SetProperty(ref _inPickedCells, value)) return;
+            OnPropertyChanged(nameof(SpreadOverLevel));
+        }
+    }
+
+    public bool SpreadOverLevel
+    {
+        get => !_inPickedCells;
+        set => InPickedCells = !value;
+    }
+
+    /// <summary>Keep them 280 units from the heroes' start points.</summary>
+    public bool KeepFromStarts
+    {
+        get => _keepFromStarts;
+        set => SetProperty(ref _keepFromStarts, value);
+    }
+
+    /// <summary>Where the chosen monster's model comes from, and the slot it takes.</summary>
+    public string MonsterInfo
+    {
+        get
+        {
+            if (_monster == null) return "";
+            var c = _monster.Class;
+            var where = ArchiveWhere(c.Archive!) switch
+            {
+                ArchivePlace.InGob => $"{c.Archive}, which this GOB holds",
+                ArchivePlace.Disc => $"{c.Archive}, loaded from the disc when the level starts " +
+                                     $"({BgdaObjectClasses.DiscArchives[c.Archive!] / 1024:N0} KB of the level's memory)",
+                _ => $"{c.Archive}, which isn't in this GOB or on the game disc: add it to the GOB first",
+            };
+            return $"Its model comes from {where}. Each takes a {c.Size}-byte object slot.";
+        }
+    }
+
+    public ICommand AddMonstersCommand { get; }
+
+    /// <summary>What the last Add monsters did.</summary>
+    public string MonsterStatus
+    {
+        get => _monsterStatus;
+        private set => SetProperty(ref _monsterStatus, value);
+    }
+
+    private enum ArchivePlace
+    {
+        InGob,
+        Disc,
+        Missing,
+    }
+
+    private ArchivePlace ArchiveWhere(string archive) =>
+        _level.LevelArchives.Any(a => a.Equals(archive, StringComparison.OrdinalIgnoreCase)) ? ArchivePlace.InGob
+        : BgdaObjectClasses.DiscArchives.ContainsKey(archive) ? ArchivePlace.Disc
+        : ArchivePlace.Missing;
+
+    /// <summary>The properties typed for the monsters, each checked; null and a reason when one can't be written.</summary>
+    private List<string>? MonsterPropertyList(out string? problem)
+    {
+        problem = null;
+        var list = MonsterProperties.Split(new[] { ' ', ',', ';' }, StringSplitOptions.RemoveEmptyEntries).ToList();
+        if (MonsterCallName.Length > 0)
+        {
+            if (MonsterCallName.Any(ch => ch <= ' ' || ch > '~'))
+            {
+                problem = "A callName is plain letters and digits, without spaces.";
+                return null;
+            }
+
+            list.RemoveAll(p => p.StartsWith("callName=", StringComparison.Ordinal));
+            list.Add("callName=" + MonsterCallName);
+        }
+
+        foreach (var property in list)
+        {
+            if (LevelObjects.CheckProperty(property) is { } why)
+            {
+                problem = why;
+                return null;
+            }
+        }
+
+        return list;
+    }
+
+    /// <summary>Adds the monsters: placed on floor the heroes can reach, one undo step.</summary>
+    public void AddMonsters()
+    {
+        if (!CanEdit || _map == null || _reach == null || _monster == null) return;
+        var c = _monster.Class;
+        if (ArchiveWhere(c.Archive!) == ArchivePlace.Missing)
+        {
+            MonsterStatus = $"{c.Name}'s model comes from {c.Archive}, which isn't in this GOB or on the game disc: add it to the GOB " +
+                     "first (right-click the GOB, Add Archive…).";
+            return;
+        }
+
+        var properties = MonsterPropertyList(out var problem);
+        if (properties == null)
+        {
+            MonsterStatus = problem!;
+            return;
+        }
+
+        if (_inPickedCells && _selectedCount == 0)
+        {
+            MonsterStatus = "Pick the cells to put them in first (drag on the map), or spread them over the level.";
+            return;
+        }
+
+        var starts = StartsOf(_level.LevelObjects).ToList();
+        var result = BgdaHorde.Place(_reach, new BgdaHorde.Request
+        {
+            Count = MonsterCount,
+            Cells = _inPickedCells ? Enumerable.Range(0, _selected.Length).Where(i => _selected[i]).ToList() : null,
+            Avoid = _keepFromStarts ? starts : Array.Empty<(double, double)>(),
+            Seed = Environment.TickCount,
+        });
+        if (result.Spots.Count == 0)
+        {
+            MonsterStatus = $"No room for them: {result.Shortfall}.";
+            return;
+        }
+
+        var objects = result.Spots
+            .Select(s => LevelObjects.Create(c.Name, s.X, s.Y, s.Z, s.Facing, properties)).ToList();
+        _level.AddObjects(objects);
+        MakeMarkers();
+
+        var names = _level.LevelObjects.Select(o => o.Name).ToList();
+        var slots = BgdaLevelBudget.CountSlots(names);
+        var callNames = _level.LevelObjects.Count(o => o.GetProperty("callName") != null);
+        var text = $"Added {objects.Count} × {c.Name}" +
+                   (_inPickedCells ? " in the picked cells" : $" in {Plural.Of(result.Groups, "group")}") +
+                   (result.Shortfall != null ? $" (not {MonsterCount}: {result.Shortfall})" : "") + ". " +
+                   $"The level now uses {slots.Medium:N0} of its {BgdaLevelBudget.PoolSlots[1]:N0} monster slots" +
+                   (slots.NotCreated > 0 ? $", and {Plural.Of(slots.NotCreated, "object")} won't be made: remove some" : "") + ".";
+        if (MonsterCallName.Length > 0)
+        {
+            text += $" Count them with the Kill counter template in the level script's Code view (callName {MonsterCallName}).";
+            if (callNames > MaxCallNames)
+                text += $" The level now has {callNames} objects with a callName, more than the {MaxCallNames} the game keeps: " +
+                        "the ones after that can't be found by name.";
+        }
+
+        if (ArchiveWhere(c.Archive!) == ArchivePlace.Disc)
+            text += $" {c.Archive} is loaded from the disc; the GOB's Overview shows whether the level has memory for it.";
+        MonsterStatus = text + " Undo with Ctrl+Z.";
+    }
+
+    /// <summary>The objects with a callName the game keeps a table of (ScriptTemplates' kill counter says so too).</summary>
+    public const int MaxCallNames = 64;
+
     // ── Building ─────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>Makes the map again from the level as it is now (after an edit, an undo, another level).</summary>
@@ -477,6 +690,7 @@ public sealed class CollisionMapModel : ObservableObject
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(EditsSummary));
         OnPropertyChanged(nameof(HasNoAreas));
+        OnPropertyChanged(nameof(MonsterInfo));
         OnPropertyChanged(nameof(LegendText));
         OnPropertyChanged(nameof(CanEdit));
         OnPropertyChanged(nameof(SelectedCount));
@@ -784,4 +998,18 @@ public sealed class CollisionAreaItem
     public string Detail { get; }
     public ICommand SelectCommand { get; }
     public ICommand FillCommand { get; }
+}
+
+/// <summary>A monster class in the Add monsters list.</summary>
+public sealed class MonsterChoice
+{
+    public MonsterChoice(BgdaObjectClass c)
+    {
+        Class = c;
+        Name = c.Name;
+    }
+
+    public BgdaObjectClass Class { get; }
+    public string Name { get; }
+    public override string ToString() => Name;
 }

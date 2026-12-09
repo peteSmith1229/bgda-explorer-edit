@@ -205,6 +205,41 @@
                                Foreground="{DynamicResource Brush.Accent}"
                                Visibility="{Binding Status, Converter={StaticResource NullToVisibility}}" />
 
+                    <TextBlock Text="ADD MONSTERS" Style="{StaticResource Text.PanelHeader}" Margin="0,18,0,6" />
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,8"
+                               Text="Placed on floor the heroes can walk to, away from walls, each facing the nearest start point." />
+                    <ComboBox ItemsSource="{Binding Monsters}" SelectedItem="{Binding SelectedMonster}" DisplayMemberPath="Name" />
+                    <TextBlock Text="{Binding MonsterInfo}" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,8"
+                               Foreground="{DynamicResource Brush.TextSecondary}" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="How many" Style="{StaticResource SwatchText}" Margin="0,0,10,6" />
+                        <TextBox Grid.Column="1" Style="{StaticResource Amount}" HorizontalAlignment="Left"
+                                 Text="{Binding MonsterCount, UpdateSourceTrigger=PropertyChanged}" />
+                        <TextBlock Grid.Row="1" Text="Properties" Style="{StaticResource SwatchText}" Margin="0,0,10,6" />
+                        <TextBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,6" Text="{Binding MonsterProperties, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Given to every one, as name=value (e.g. type=1 for a Lizardman shaman); leave empty for none" />
+                        <TextBlock Grid.Row="2" Text="callName" Style="{StaticResource SwatchText}" Margin="0,0,10,6" />
+                        <TextBox Grid.Row="2" Grid.Column="1" Margin="0,0,0,6" Text="{Binding MonsterCallName, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="One name for all of them, for the Kill counter template in the Code view (a level keeps 64 callNames)" />
+                    </Grid>
+                    <RadioButton Content="Spread over the level, in groups" IsChecked="{Binding SpreadOverLevel}" Margin="0,2,0,0" />
+                    <RadioButton Content="In the picked cells" IsChecked="{Binding InPickedCells}" Margin="0,4,0,0" />
+                    <CheckBox Content="Keep them away from the start points" IsChecked="{Binding KeepFromStarts}" Margin="0,6,0,8" />
+                    <Button Content="Add monsters" Style="{StaticResource Button.Accent}" HorizontalAlignment="Left"
+                            Command="{Binding AddMonstersCommand}" />
+                    <TextBlock Text="{Binding MonsterStatus}" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,0"
+                               Foreground="{DynamicResource Brush.Accent}"
+                               Visibility="{Binding MonsterStatus, Converter={StaticResource NullToVisibility}}" />
+
                     <TextBlock Text="SAVED WITH THE LEVEL" Style="{StaticResource Text.PanelHeader}" Margin="0,18,0,6" />
                     <TextBlock Text="{Binding EditsSummary}" TextWrapping="Wrap" FontSize="12" />
                     <Button Content="Remove every collision change" Style="{StaticResource Button.Link}" HorizontalAlignment="Left"

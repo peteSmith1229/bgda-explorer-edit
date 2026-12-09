@@ -835,6 +835,22 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
             MainViewModel.MainWindow.UpdateTitle();
     }
 
+    IReadOnlyCollection<string> ICollisionLevel.LevelArchives =>
+        MainViewModel.World?.WorldGob?.Directory.Keys.ToList() ?? (IReadOnlyCollection<string>)Array.Empty<string>();
+
+    void ICollisionLevel.AddObjects(IReadOnlyList<ObjectData> objects) => AddObjectsToLevel(objects);
+
+    /// <summary>Adds several objects as one undo step (the collision map's Add monsters).</summary>
+    public void AddObjectsToLevel(IReadOnlyList<ObjectData> objects)
+    {
+        if (!IsEditable || objects.Count == 0) return;
+        PushUndoSnapshot();
+        foreach (var o in objects) ObjectManager.AddObject(o);
+        RebuildScene();
+        if (CommitChangesToArchive())
+            MainViewModel.MainWindow.UpdateTitle();
+    }
+
     /// <summary>
     /// The elements whose texture <paramref name="element"/> could show instead of its
     /// own: other copies of the same piece whose texture is in the same texture cell
