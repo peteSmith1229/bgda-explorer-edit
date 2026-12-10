@@ -57,7 +57,8 @@ Alliance II files are read with the Dark Alliance formats for now.
     the cells you picked. It is one undo step. The panel says how many of the level's 384 monster slots are used,
     whether the monster's archive is in the GOB or loaded from the disc (see the GOB's Overview for the memory), and
     warns when more than 64 objects have a callName (the game keeps no more). Count them with the Kill counter
-    template in the level script's Code view.
+    template in the level script's Code view. For Shadows, pick `GhostMale` and type `shadow=1` in the properties
+    (an ordinary ghost ignores its callName).
   - **Check the level**: lists what would go wrong in the game, problems first, each with Show (on the map) and
     Show in 3D where it has a place. Problems: a script function an object (dialogScript=, deathScript=, action=,
     key=, exclamationSc=), a conversation or the level script (callScript) runs that the level script doesn't have;
@@ -179,6 +180,16 @@ Alliance II files are read with the Dark Alliance formats for now.
     wants `champion=` exactly), `champion=` on a slime or gelatinous cube (the game gives them no properties, so they
     are Champions by chance only) or on something that is never one (a boss, a townsperson, a ghost, a gas spore, a
     wisp or an object). A spider's note says both what its spider properties and its `champion=` make it.
+    **Shadow** is a `GhostMale` (the crypt ghost) with `shadow=1`: with Shadows in the executable (Executable Tuning's
+    Enhancements tab, see below) it is a dark, see-through ghost that fights, drains health by touch to heal itself
+    and blinks behind the hero it chases. Any number above 0 makes one; `0` or less, or no `shadow=`, leaves the
+    game's harmless ghost. Unlike an ordinary ghost (the game never gives one its properties), a Shadow gets its
+    properties, so a callName lets the Kill counter template count it and a deathScript runs when it dies. Its model
+    is the ghost's `gtman1.lmp`, which CRYPT1, CRYPT2 and TOWERH have; elsewhere the game loads it from the disc
+    (444 KB more of the level's memory). The note under the properties (here and in the properties panel, for any
+    ghost) says whether it is a Shadow and what it does, and what is wrong: the Shadows not in the executable,
+    `Shadow=1` (the game wants `shadow=` exactly), properties on a ghost that isn't a Shadow (the game ignores them)
+    or `shadow=` on anything but a `GhostMale`.
     A **Cat** wanders: it stands, walks, gallops and sits down by itself. **Sitting Cat** is a `Cat` with `type=1`:
     it sits for good, now and then playing another sitting idle (a cat by the fire). `color=1` to `9` picks a
     cat's coat (`cata` to `cati` in `CAT.LMP`); without it the coat is random. The game's Cat stops the heroes
@@ -416,7 +427,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   ranks). The tab
   groups them by hero (Adrianna's, Kromlech's, Vahn's, each in alphabetical order); each card shows its tick box and
   opens to its settings. The Enable all toggle at the top of the tab ticks every card at once, the Enemy AI cards,
-  Mini Beholders, Sword, Phase & Broodmother Spiders and Champion Monsters below included (each keeps its settings); once every card is ticked it reads
+  Mini Beholders, Sword, Phase & Broodmother Spiders, Champion Monsters and Shadows below included (each keeps its settings); once every card is ticked it reads
   Disable all and
   unticks them all:
   - Xantam's Fire for Adrianna: the beholder Xantam's fire trails, which burn the monsters in their path;
@@ -597,6 +608,20 @@ Alliance II files are read with the Dark Alliance formats for now.
   both in), in and out by itself, with or without the spiders, the other cards and three players. It was played in
   the game as Champion test 1.
 
+  **Shadows**, another tick box of its own, makes the crypt ghost a monster. In a level, a `GhostMale` with `shadow=1`
+  is a Shadow; ghosts without it stay the game's harmless ones, byte for byte. A Shadow is drawn dark and
+  see-through. Within 400 of a hero, with a clear line, it walks to him (round walls, not through them) and touches
+  him every 0.8 to 1.6 seconds, with no swing (the ghost has no attack animation); what the touch takes from him heals
+  it, up to its full health, with a violet flash and a crackle. From 150 to 450 away it blinks behind him, as the
+  Phase Spiders do (every 4 to 6 seconds at most). It doesn't bleed, it is undead (a disruption weapon slays it at a
+  blow), and when it dies it sparkles and fades away. Against a skeleton of the same level it has 1.25 times the
+  health, the same damage and 1.9 times the XP. The game never gives a ghost its properties (its constructor looks
+  for them where the game doesn't put them); a Shadow gets them, so its callName and deathScript work. It goes into
+  the fourth pool (17 of its stretches, 3,220 bytes), in and out by itself, with or without three players and the
+  other cards. More shop items' item names go round it; names already where it goes are moved round it when it goes
+  in, if there is room for them there (the card says so; if there isn't, it says to take some extra items out first).
+  It was played in the game as Shadows test 1, in CRYPT1.
+
   They go into game code nothing ever runs (about 40 KB of it in 99 stretches, the same in the stock executable and
   every three-player build, so three players can still be turned on or off), the borrowed spells' names and
   descriptions (in all five languages) into `GTEXT.LMP` and their HUD icons into `ICONS.LMP`, each saved after
@@ -608,7 +633,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   A fourth pool of unused game code and data (33 stretches, 5,652 bytes, the largest 792; the leftovers of three
   classes the game never builds, among them a cut shop restocker, and functions nothing calls) is kept for the next new
   enemies and features. It was played through in the game with a tripwire in every stretch (room test 3). The
-  Shops page's More items uses it; the tab's room text counts what it takes.
+  Shadows and the Shops page's More items use it; the tab's room text counts what they take.
 - **Any player in a free panel** with three players (the three-player patch's ADRIANNA28 build), as in Champions of
   Norrath: any player can take a free panel of the inventory or a shop. A player's panel is drawn on his own side
   (at first player 1 left, players 2 and 3 right); when a side is free, whichever player is out presses the button and

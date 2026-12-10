@@ -414,6 +414,64 @@ public static class LevelObjects
         return problems;
     }
 
+    /// <summary>
+    /// The crypt ghost's class (CRYPT1, CRYPT2 and TOWERH have them). The game gives a GhostMale none of its properties (its
+    /// constructor looks for them at +0x2C, where the object factory never puts them), so callName and the rest do nothing on
+    /// one. With Shadows in the executable (BgdaExecutable.Shadows.cs), shadow= above 0 makes one a Shadow, which gets them.
+    /// </summary>
+    public const string GhostClass = "GhostMale";
+
+    /// <summary>The property Shadows reads (the game compares the six letters, then wants '='): above 0 a Shadow.</summary>
+    public const string ShadowKey = "shadow";
+
+    /// <summary>What Add Object puts in a new Shadow's properties.</summary>
+    public const string ShadowPreset = "shadow=1";
+
+    /// <summary>True for the crypt ghost's class, the one Shadows reads shadow= on.</summary>
+    public static bool IsGhostClass(string className) => className == GhostClass;
+
+    /// <summary>The value of the first shadow= as the patch reads it (FUN_0012CB48: C's atoi); null when there is none.</summary>
+    public static int? ShadowValue(IEnumerable<string> properties) => FirstIntValue(properties, ShadowKey);
+
+    /// <summary>True when <paramref name="properties"/> make a GhostMale a Shadow with the patch in: shadow= above 0.</summary>
+    public static bool IsShadow(IEnumerable<string> properties) => ShadowValue(properties) > 0;
+
+    /// <summary>True when a property looks meant for shadow=: its name is "shadow" in any case, with or without spaces.</summary>
+    public static bool MentionsShadow(IEnumerable<string> properties) => properties.Any(property =>
+    {
+        var equals = property.IndexOf('=');
+        return (equals < 0 ? property : property[..equals]).Trim().Equals(ShadowKey, StringComparison.OrdinalIgnoreCase);
+    });
+
+    /// <summary>
+    /// What in <paramref name="properties"/> looks meant for shadow= but isn't read as meant: a second one (only the first
+    /// counts), "Shadow=", "shadow =", " shadow=" (the game wants the name exactly), or a value with no number in front.
+    /// </summary>
+    public static IReadOnlyList<string> ShadowUnread(IEnumerable<string> properties)
+    {
+        var problems = new List<string>();
+        var found = false;
+        foreach (var property in properties)
+        {
+            if (IsKeyProperty(property, ShadowKey))
+            {
+                var value = property[(ShadowKey.Length + 1)..];
+                if (found) problems.Add($"Only the first {ShadowKey}= counts: the game doesn't read \"{property}\".");
+                else if (!StartsWithNumber(value))
+                    problems.Add($"\"{property}\" has no number, so the game reads 0: it isn't a Shadow.");
+                found = true;
+                continue;
+            }
+
+            var equals = property.IndexOf('=');
+            var name = equals < 0 ? property : property[..equals];
+            if (name.Trim().Equals(ShadowKey, StringComparison.OrdinalIgnoreCase))
+                problems.Add($"The game doesn't read \"{property}\": it wants {ShadowKey}= exactly (lower case, no spaces).");
+        }
+
+        return problems;
+    }
+
     /// <summary>True when <paramref name="property"/> starts with exactly <paramref name="key"/> and '=', as FUN_0012CB48 matches.</summary>
     private static bool IsKeyProperty(string property, string key) =>
         property.Length > key.Length && property.StartsWith(key, StringComparison.Ordinal) && property[key.Length] == '=';

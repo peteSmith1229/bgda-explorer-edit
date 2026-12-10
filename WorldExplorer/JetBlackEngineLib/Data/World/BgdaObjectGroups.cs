@@ -168,7 +168,7 @@ public static class BgdaObjectGroups
             ("GasSpore", "A gas spore (THIEVES1-2)."),
             ("GelCube", "A gelatinous cube (SEWER2, THIEVES2)."),
             ("GiantRat", "A giant rat that fights (the cellar, the sewers, the mines)."),
-            ("GhostMale", "A ghost (the crypt, TOWERH)."),
+            ("GhostMale", "A harmless ghost (the crypt, TOWERH)."),
             ("Gnoll", "A gnoll (BURNEYE1-4 and others)."),
             ("Kobold", "A kobold."),
             ("KoboldShaman", "A kobold shaman, who casts poison gas."),

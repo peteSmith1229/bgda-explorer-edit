@@ -23,7 +23,8 @@
 // the Enemy AI cards (three parts of the feats patch) and the New Enemies part: the Mini Beholders card, a patch of its
 // own (BgdaExecutable.MiniBeholders.cs) in stretches of the feats pool the feats leave free, and the Sword, Phase &
 // Broodmother Spiders card (BgdaExecutable.Spiders.cs) and the Champion Monsters card (BgdaExecutable.Champions.cs), both in the
-// third pool, each put in and taken out by itself. No WPF types, so it runs in tests.
+// third pool, and the Shadows card (BgdaExecutable.Shadows.cs), in the fourth, each put in and taken out by itself. No WPF types,
+// so it runs in tests.
 //
 // Saving (ExecutableEditorWindow.SaveAs_Click): ReadSpells checks the boxes before the file name is
 // asked for; ApplySpells writes the executable's part once it is chosen, before the Three Players tab's
@@ -1141,6 +1142,101 @@ public sealed class ChampionsCard : ObservableObject
     }
 }
 
+/// <summary>
+/// The Shadows card (the New Enemies part of the tab): on or off, with no settings. With it in, a GhostMale with shadow= above
+/// 0 is a Shadow, the crypt ghost dark, see-through and fighting (BgdaExecutable.Shadows.cs). It is a patch of its own, in the
+/// fourth pool of unused game code (More shop items' item names go round it): it goes in and out by itself, with or without
+/// the other cards and three players.
+/// </summary>
+public sealed class ShadowsCard : ObservableObject
+{
+    private readonly EnhancementsModel _owner;
+    private ShadowsState _state;
+    private string _detail = "";
+    private string? _problem;
+    private bool _on;
+    private bool _movesNames;
+
+    internal ShadowsCard(EnhancementsModel owner) => _owner = owner;
+
+    public string Title => BgdaExecutable.ShadowsCardName;
+
+    /// <summary>What it does in the game.</summary>
+    public string Description =>
+        "The crypt ghost made a monster. In a level, a GhostMale with shadow=1 is a Shadow; ghosts without it stay the game's " +
+        "harmless ones. " + BgdaExecutable.ShadowEveryText + " It works best where the level has the ghost's model " +
+        "(gtman1.lmp: CRYPT1, CRYPT2 and TOWERH have it); elsewhere the game loads it from the disc as the level starts, which takes 444 KB more of the level's memory. The game " +
+        "gives an ordinary ghost none of its properties; a Shadow gets them, so callName (for the Kill counter template) and " +
+        "deathScript work on it. In the level editor, Add Object has a Shadow. It works with or without the new feats, the " +
+        "other cards and three players.";
+
+    public bool On
+    {
+        get => _on;
+        set
+        {
+            if (SetProperty(ref _on, value)) _owner.Edited();
+        }
+    }
+
+    /// <summary>The Shadows in the executable as it was loaded or last saved.</summary>
+    public ShadowsState State => _state;
+
+    /// <summary>The tick box can be used: the file is one the patch knows, and it can go in when it isn't in.</summary>
+    public bool Usable => _state != ShadowsState.Unrecognized && (InFile || _problem == null);
+
+    /// <summary>The executable has it now.</summary>
+    public bool InFile => _state == ShadowsState.On;
+
+    /// <summary>True when saving changes it in the executable.</summary>
+    public bool Changed => Usable && _on != InFile;
+
+    /// <summary>What is in the file and what saving does with it, in a sentence or two.</summary>
+    public string Status
+    {
+        get
+        {
+            if (_state == ShadowsState.Unrecognized)
+                return _detail + " The Shadows can't be put in or taken out here.";
+            if (!Usable) return "Can't be put in: " + _problem;
+            if (InFile)
+            {
+                return _on
+                    ? _detail + " Saving keeps it."
+                    : "Taken out when you save: shadow= does nothing again and every ghost is the game's, and the game's own " +
+                      "code goes back where it was.";
+            }
+
+            return _on
+                ? "Goes in when you save" +
+                  (_movesNames
+                      ? $"; {BgdaExecutable.ShopExtrasName}' item names that are where it goes move round it (Items tab, Shops page). "
+                      : ". ") +
+                  "It works with or without the new feats, the other cards and three players."
+                : "Not in this executable: shadow= does nothing and every ghost is the game's. Tick the box to put it in.";
+        }
+    }
+
+    /// <summary>Reads the patch's state from <paramref name="exe"/> (on opening, and after saving).</summary>
+    internal void Load(BgdaExecutable exe)
+    {
+        _state = exe.GetShadowsState(out _detail);
+        _problem = _state == ShadowsState.Off ? exe.ShadowsCantGoIn() : null;
+        _movesNames = _problem == null && exe.ShadowsMoveShopNames;
+        _on = InFile;
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(State));
+    }
+
+    internal void Refresh()
+    {
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(Usable));
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(Changed));
+    }
+}
+
 public sealed class EnhancementsModel : ObservableObject
 {
     private readonly BgdaExecutable _exe;
@@ -1211,6 +1307,7 @@ public sealed class EnhancementsModel : ObservableObject
         MiniBeholders = new MiniBeholdersCard(this);
         Spiders = new SpidersCard(this);
         Champions = new ChampionsCard(this);
+        Shadows = new ShadowsCard(this);
         Groups = HeroOrder.Select(h => new SpellGroup(h, Spells.Where(c => c.Info.Hero == h)
                                                            .OrderBy(c => c.Info.Title, StringComparer.CurrentCultureIgnoreCase).ToList()))
                           .Where(g => g.Cards.Count > 0).ToList();
@@ -1225,14 +1322,15 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>
     /// The Enable all / Disable all toggle at the top of the tab: true when every card is ticked, the fifteen spells', the
-    /// three Enemy AI cards', Mini Beholders, the spiders' and the Champions' (each when it can be used). Setting it ticks or
+    /// three Enemy AI cards', Mini Beholders, the spiders', the Champions' and the Shadows' (each when it can be used). Setting it ticks or
     /// unticks them all; each card keeps the settings in its boxes.
     /// </summary>
     public bool AllOn
     {
         get => Spells.All(c => c.On) && EnemyAiCards is { } ai && ai.All(c => c.On) &&
                MiniBeholders is { } mini && (mini.On || !mini.Usable) && Spiders is { } spiders && (spiders.On || !spiders.Usable) &&
-               Champions is { } champions && (champions.On || !champions.Usable);
+               Champions is { } champions && (champions.On || !champions.Usable) &&
+               Shadows is { } shadows && (shadows.On || !shadows.Usable);
         set
         {
             if (Usable)
@@ -1244,11 +1342,13 @@ public sealed class EnhancementsModel : ObservableObject
             if (MiniBeholders.Usable) MiniBeholders.On = value;
             if (Spiders.Usable) Spiders.On = value;
             if (Champions.Usable) Champions.On = value;
+            if (Shadows.Usable) Shadows.On = value;
         }
     }
 
-    /// <summary>The toggle can be used: the feats, Mini Beholders, the spiders or the Champions can be.</summary>
-    public bool AllUsable => Usable || MiniBeholders is { Usable: true } || Spiders is { Usable: true } || Champions is { Usable: true };
+    /// <summary>The toggle can be used: the feats, Mini Beholders, the spiders, the Champions or the Shadows can be.</summary>
+    public bool AllUsable => Usable || MiniBeholders is { Usable: true } || Spiders is { Usable: true } || Champions is { Usable: true } ||
+                             Shadows is { Usable: true };
 
     /// <summary>The toggle's text: "Disable all" once every card is ticked, else "Enable all".</summary>
     public string AllText => AllOn ? "Disable all" : "Enable all";
@@ -1281,6 +1381,9 @@ public sealed class EnhancementsModel : ObservableObject
     /// by its champion=.</summary>
     public ChampionsCard Champions { get; }
 
+    /// <summary>The Shadows card (the New Enemies part of the tab): a GhostMale with shadow=1 is a Shadow.</summary>
+    public ShadowsCard Shadows { get; }
+
     /// <summary>Improved Enemy AI's parts in the executable as it was loaded or last saved (0: not in).</summary>
     internal int LoadedEnemyAi { get; private set; }
 
@@ -1301,6 +1404,7 @@ public sealed class EnhancementsModel : ObservableObject
         MiniBeholders.Load(_exe);
         Spiders.Load(_exe);
         Champions.Load(_exe);
+        Shadows.Load(_exe);
         PowerAttackMana = _exe.GetFeatSpells().FirstOrDefault(f => f.Name == "powerattack")?.EnergyCost;
         _namesApplied = false;
         foreach (var card in Spells)
@@ -1326,8 +1430,9 @@ public sealed class EnhancementsModel : ObservableObject
              "with or without three players."
     };
 
-    /// <summary>True when saving changes the executable's spells, Improved Enemy AI, Mini Beholders, the spiders or the Champions.</summary>
-    public bool Changed => FeatsChanged || MiniBeholders.Changed || Spiders.Changed || Champions.Changed;
+    /// <summary>True when saving changes the executable's spells, Improved Enemy AI, Mini Beholders, the spiders, the Champions or
+    /// the Shadows.</summary>
+    public bool Changed => FeatsChanged || MiniBeholders.Changed || Spiders.Changed || Champions.Changed || Shadows.Changed;
 
     /// <summary>True when saving changes the executable's spells or Improved Enemy AI (the feats patch).</summary>
     private bool FeatsChanged => Usable && (Spells.Any(c => c.Changed) || EnemyAiCards.Any(c => c.Changed) ||
@@ -1356,10 +1461,11 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>
     /// Writes the spells (<paramref name="spells"/> from <see cref="ReadSpells"/>), Improved Enemy AI (the three Enemy AI cards'
-    /// parts), Mini Beholders, the spiders and the Champions into the executable as the tab says: put in, updated, their settings
-    /// changed, or taken out. Each patch is written only when its cards changed (the feats leave the mini beholders' stretches
-    /// alone, and the mini beholders the feats'; the spiders and the Champions are in a pool of their own, in stretches of their
-    /// own). Throws InvalidOperationException when the file can't take them.
+    /// parts), Mini Beholders, the spiders, the Champions and the Shadows into the executable as the tab says: put in, updated,
+    /// their settings changed, or taken out. Each patch is written only when its cards changed (the feats leave the mini
+    /// beholders' stretches alone, and the mini beholders the feats'; the spiders and the Champions are in a pool of their own, in
+    /// stretches of their own; the Shadows in the fourth pool, in stretches More shop items' names go round). Throws
+    /// InvalidOperationException when the file can't take them.
     /// </summary>
     public void ApplySpells(IReadOnlyDictionary<BorrowedSpell, BorrowedSpellSettings> spells)
     {
@@ -1373,6 +1479,7 @@ public sealed class EnhancementsModel : ObservableObject
         if (MiniBeholders.Changed) _exe.SetMiniBeholders(MiniBeholders.On);
         if (Spiders.Changed) _exe.SetSpiders(Spiders.On);
         if (Champions.Changed) _exe.SetChampions(Champions.On);
+        if (Shadows.Changed) _exe.SetShadows(Shadows.On);
     }
 
     // ═══════════════════════════════ GTEXT.LMP: the names ═══════════════════════════════
@@ -1513,6 +1620,7 @@ public sealed class EnhancementsModel : ObservableObject
         {
             var used = WillBeIn.Count > 0 || EnemyAiCards.Any(c => c.On) ? BgdaExecutable.BorrowedSpellsBytes : 0;
             var mini = BgdaExecutable.MiniBeholdersBytes;
+            var shops = _exe.ShopExtrasBytes;
             return $"New feats, the Enemy AI cards and Mini Beholders go into game code that nothing ever runs: " +
                    $"{BgdaExecutable.FeatPoolStretches} stretches, {BgdaExecutable.FeatPoolBytes:N0} bytes, the same in the stock " +
                    "executable and every three-player build. " +
@@ -1526,10 +1634,11 @@ public sealed class EnhancementsModel : ObservableObject
                    $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0) - (Champions.On ? BgdaExecutable.ChampionsBytes : 0):N0} free. " +
                    $"A fourth pool of unused game code and data, {BgdaExecutable.Pool4Stretches} stretches and " +
                    $"{BgdaExecutable.Pool4Bytes:N0} bytes (the largest {BgdaExecutable.Pool4Largest:N0}), is kept for the next new " +
-                   $"enemies and features. {BgdaExecutable.ShopExtrasName} (Items tab, Shops page) uses it: " +
-                   (_exe.ShopExtrasBytes is var shops and > 0
-                       ? $"{shops:N0} bytes in this executable, leaving {BgdaExecutable.Pool4Bytes - shops:N0} free."
-                       : "none in this executable, as it has no extra or random shop items.");
+                   $"enemies and features. {BgdaExecutable.ShadowsCardName} take {BgdaExecutable.ShadowsBytes:N0} bytes of it when in " +
+                   $"({BgdaExecutable.ShadowsStretches} stretches), and {BgdaExecutable.ShopExtrasName} (Items tab, Shops page) uses " +
+                   "it for its code and item names, which go round the Shadows: " +
+                   (shops > 0 ? $"{shops:N0} bytes in this executable" : "none in this executable, as it has no extra or random shop items") +
+                   $"; {BgdaExecutable.Pool4Bytes - (Shadows.On ? BgdaExecutable.ShadowsBytes : 0) - shops:N0} bytes are left.";
         }
     }
 
@@ -1547,6 +1656,7 @@ public sealed class EnhancementsModel : ObservableObject
         MiniBeholders?.Refresh();
         Spiders?.Refresh();
         Champions?.Refresh();
+        Shadows?.Refresh();
         OnPropertyChanged(nameof(AllOn));
         OnPropertyChanged(nameof(AllText));
         OnPropertyChanged(nameof(StateText));
