@@ -872,7 +872,8 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         }
 
         var gobEntries = new List<string>();
-        foreach (var archive in gob?.Directory.Values ?? new[] { lmp })
+        IEnumerable<LmpFile> archives = gob != null ? gob.Directory.Values : new[] { lmp };
+        foreach (var archive in archives)
         {
             archive.EnsureDirectory();
             gobEntries.AddRange(archive.EffectiveEntryNames());
