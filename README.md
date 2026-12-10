@@ -50,6 +50,28 @@ Alliance II files are read with the Dark Alliance formats for now.
     how many pieces got one. The changes follow their piece when it is moved, and go with it when it is deleted.
   - Each change is one undo step of the level (Ctrl+Z and Ctrl+Y work in the collision window too), and is saved
     with the GOB (Ctrl+S). Remove every collision change, at the bottom of the panel, takes them all out again.
+  - **Add monsters** (a horde): pick a monster, how many, any properties for all of them (`type=1`) and, for a
+    kill counter, a callName, then Add monsters. They go on floor the heroes can walk to, away from walls and (unless
+    you untick it) 280 units from the start points, each a little above the floor the game finds there and facing
+    the nearest start point: spread over the level in groups of about four at its most open places, or anywhere in
+    the cells you picked. It is one undo step. The panel says how many of the level's 384 monster slots are used,
+    whether the monster's archive is in the GOB or loaded from the disc (see the GOB's Overview for the memory), and
+    warns when more than 64 objects have a callName (the game keeps no more). Count them with the Kill counter
+    template in the level script's Code view.
+  - **Check the level**: lists what would go wrong in the game, problems first, each with Show (on the map) and
+    Show in 3D where it has a place. Problems: a script function an object (dialogScript=, deathScript=, action=,
+    key=, exclamationSc=), a conversation or the level script (callScript) runs that the level script doesn't have;
+    a cutscene (=name) the GOB has no `.cut` for; a level (+level, newWorld) that isn't in the game's data folder;
+    a dialogue file startDialog starts that isn't in the archive; an archive an object needs that is neither in the
+    GOB nor on the disc; no Player1; more than 64 callNames. Warnings: flags that aren't among the game's 115 story
+    flags, text keys the level's text and GTEXT don't have, callNames nobody has, class names the game makes
+    nothing of, and places the heroes can fall into and not get out of. Notes: dialogue files nothing starts, and
+    chests, save crystals, PushTriggers and characters out of the heroes' reach. Only the lines of a conversation
+    reachable from where the script starts it are checked, as a shared tree (Ethon's) has lines for other levels.
+    The shipped levels have a few of these themselves: the Tavern starts Keaira's talk as "Kaeira", and some
+    shipped conversations set flags the game has no room for.
+  - "Every door open" leaves out the world parts that have a door object (DoorSwing, RollDoor, DoorSecret, VineDoor)
+    on them. Other world parts (Thieves 2 has 89, its bridges and trap floors) stay as the level has them.
 - **Stale shadows** (Dark Alliance): a level's light and shade are painted into each element's own texture, so
   when you move or delete something the shadow it cast stays on the floor and walls behind it. Select that floor
   or wall piece and pick another copy's texture in the properties panel's TEXTURE box: it is shown straight away,

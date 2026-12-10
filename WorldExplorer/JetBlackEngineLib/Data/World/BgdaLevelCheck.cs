@@ -1,0 +1,374 @@
+using JetBlackEngineLib.Data.Dialogue;
+using JetBlackEngineLib.Data.Scripting;
+
+namespace JetBlackEngineLib.Data.World;
+
+/// <summary>How much a <see cref="BgdaLevelIssue"/> matters.</summary>
+public enum BgdaLevelIssueKind
+{
+    /// <summary>Something the game can't do (a missing function, file or archive).</summary>
+    Problem,
+
+    /// <summary>Something that is probably a mistake.</summary>
+    Warning,
+
+    /// <summary>Worth knowing.</summary>
+    Note,
+}
+
+/// <summary>One finding of <see cref="BgdaLevelCheck"/>, with where in the level it is when it has a place.</summary>
+public sealed record BgdaLevelIssue(BgdaLevelIssueKind Kind, string Topic, string Text, double? X = null, double? Y = null,
+    double? Z = null)
+{
+    public bool HasPlace => X != null && Y != null;
+}
+
+/// <summary>What <see cref="BgdaLevelCheck.Run"/> looks at.</summary>
+public sealed class BgdaLevelCheckInput
+{
+    /// <summary>The level's name (its archive's, e.g. "tavern").</summary>
+    public string LevelName { get; init; } = "";
+
+    public IReadOnlyList<ObjectData> Objects { get; init; } = Array.Empty<ObjectData>();
+
+    /// <summary>The level archive's entries as they will be saved.</summary>
+    public IReadOnlyList<string> EntryNames { get; init; } = Array.Empty<string>();
+
+    /// <summary>An entry's bytes, or null.</summary>
+    public Func<string, byte[]?> Entry { get; init; } = _ => null;
+
+    /// <summary>True when the level's text or GTEXT has a key; null when the text isn't at hand (keys aren't checked).</summary>
+    public Func<string, bool>? TextExists { get; init; }
+
+    /// <summary>The archives in the level's GOB.</summary>
+    public IReadOnlyCollection<string> GobArchives { get; init; } = Array.Empty<string>();
+
+    /// <summary>The level names there are (the GOBs in the game's data folder); null: levels aren't checked.</summary>
+    public IReadOnlyCollection<string>? Levels { get; init; }
+
+    /// <summary>Every entry of every archive in the GOB (cutscenes are found in any of them); null: <see cref="EntryNames"/>.</summary>
+    public IReadOnlyCollection<string>? GobEntryNames { get; init; }
+
+    /// <summary>Where the heroes can go, for out-of-reach objects and pits; null to skip those.</summary>
+    public BgdaCollisionReach? Reach { get; init; }
+}
+
+/// <summary>
+/// Checks a Dark Alliance level for what would go wrong in the game: script functions, dialogue files, cutscenes,
+/// levels, text keys, story flags and callNames that objects, dialogue trees and the level script name but the level
+/// doesn't have; archives the game can't load; more callNames than the game keeps; and, from the collision, objects
+/// the heroes can't get to and pits they can't get out of.
+/// </summary>
+public static class BgdaLevelCheck
+{
+    /// <summary>The objects with a callName the game keeps in its table.</summary>
+    public const int MaxCallNames = 64;
+
+    /// <summary>Object properties whose value is a function of the level script (a:b names two).</summary>
+    private static readonly string[] FunctionProperties = { "dialogScript", "deathScript" };
+
+    /// <summary>Object properties whose value is a command (DialogueAction syntax).</summary>
+    private static readonly string[] CommandProperties = { "action", "key", "exclamationSc" };
+
+    /// <summary>Script natives whose first argument (two for these) is a text key.</summary>
+    private static readonly Dictionary<string, int> TextKeyNatives = new(StringComparer.Ordinal)
+        { ["addQuest"] = 2, ["removeQuest"] = 1, ["addHelpMessage"] = 2, ["setInfo"] = 1 };
+
+    private static readonly HashSet<string> FlagNatives = new(StringComparer.Ordinal) { "getv", "setv", "addv" };
+
+    /// <summary>Script natives and the argument that names an object by its callName.</summary>
+    private static readonly Dictionary<string, int> CallNameNatives = new(StringComparer.Ordinal)
+        { ["startDialog"] = 0, ["setTalkTarget"] = 0, ["loadMonsterSlot"] = 1, ["loadSlotMulti"] = 1 };
+
+    /// <summary>Classes whose place matters to the heroes: they talk to them, pick them up or use them.</summary>
+    private static readonly HashSet<string> ReachClasses = new(StringComparer.Ordinal)
+    {
+        "ItemProp", "Gold", "SaveCrystal", "PushTrigger", "Chest", "Chest2", "Chest3", "IceChest", "OxChest",
+    };
+
+    public static List<BgdaLevelIssue> Run(BgdaLevelCheckInput input)
+    {
+        var issues = new List<BgdaLevelIssue>();
+        var levels = input.Levels == null ? null : new HashSet<string>(input.Levels, StringComparer.OrdinalIgnoreCase);
+        var entries = new HashSet<string>(input.EntryNames, StringComparer.OrdinalIgnoreCase);
+        var gobEntries = new HashSet<string>(input.GobEntryNames ?? input.EntryNames, StringComparer.OrdinalIgnoreCase);
+        var callNames = new HashSet<string>(input.Objects.Select(o => o.GetProperty("callName")).OfType<string>(),
+            StringComparer.OrdinalIgnoreCase);
+        // A conversation's speaker is found by callName or by the name it shows.
+        var speakers = new HashSet<string>(callNames.Concat(input.Objects
+            .SelectMany(o => new[] { o.GetProperty("dialogName"), o.GetProperty("dialogNameu") }).OfType<string>()),
+            StringComparer.OrdinalIgnoreCase);
+
+        // The level script's functions (none when it is empty).
+        var functions = new HashSet<string>(StringComparer.Ordinal);
+        EditableScript? script = null;
+        var scr = input.EntryNames.FirstOrDefault(n => n.EndsWith(".scr", StringComparison.OrdinalIgnoreCase));
+        if (scr != null && input.Entry(scr) is { Length: > 0 } scrBytes)
+        {
+            if (EditableScript.TryLoad(scrBytes, out var loaded, out var error))
+            {
+                script = loaded;
+                foreach (var f in loaded.Functions) functions.Add(f);
+            }
+            else
+            {
+                issues.Add(new BgdaLevelIssue(BgdaLevelIssueKind.Problem, "Script", $"{scr} can't be read: {error}"));
+            }
+        }
+
+        string ScriptName() => scr ?? "the level script";
+
+        // A command, as the game's evaluator reads it (objects' action=, key=, exclamationSc=; replies; callScript).
+        void Command(string text, string where, (double X, double Y, double Z)? at, bool condition, bool inDialogue = false)
+        {
+            foreach (var part in text.Split(':'))
+            {
+                var action = DialogueAction.Parse(part);
+                switch (action.Kind)
+                {
+                    case DialogueActionKind.Function when !functions.Contains(action.Name):
+                        // In a conversation the line may only be reached in another level that shares the tree.
+                        Add(inDialogue ? BgdaLevelIssueKind.Warning : BgdaLevelIssueKind.Problem, "Script",
+                            $"{where} runs \"{action.Name}\", but {ScriptName()} has no function of that name" +
+                            (condition ? ", so the condition is never true" : ", so it does nothing") +
+                            (inDialogue ? " if the conversation gets there in this level." : "."), at);
+                        break;
+                    case DialogueActionKind.SetFlag or DialogueActionKind.ClearFlag or DialogueActionKind.FlagIsSet
+                        or DialogueActionKind.FlagIsClear when !StoryFlags.IsFlag(action.Name):
+                        Add(BgdaLevelIssueKind.Warning, "Flags",
+                            $"{where} uses the flag \"{action.Name}\", which isn't one of the game's {StoryFlags.All.Count} " +
+                            "story flags, so the game has nowhere to keep it.", at);
+                        break;
+                    case DialogueActionKind.ChangeLevel when levels != null && !levels.Contains(action.Name):
+                        Add(BgdaLevelIssueKind.Problem, "Levels", $"{where} goes to the level \"{action.Name}\", which the game doesn't have.", at);
+                        break;
+                    case DialogueActionKind.Cutscene when !gobEntries.Contains(action.Name + ".cut"):
+                        Add(BgdaLevelIssueKind.Problem, "Cutscenes",
+                            $"{where} plays the cutscene \"{action.Name}\", but the GOB has no {action.Name}.cut.", at);
+                        break;
+                    case DialogueActionKind.SwitchOn or DialogueActionKind.SwitchOff when !callNames.Contains(action.Name):
+                        Add(BgdaLevelIssueKind.Warning, "Objects",
+                            $"{where} switches the objects called \"{action.Name}\" {(action.Kind == DialogueActionKind.SwitchOn ? "on" : "off")}, but no object has callName={action.Name}.", at);
+                        break;
+                    case DialogueActionKind.Message:
+                        Key(action.Name, $"{where}'s message title", at);
+                        Key(action.Message, $"{where}'s message", at);
+                        break;
+                }
+            }
+        }
+
+        void Key(string key, string where, (double X, double Y, double Z)? at)
+        {
+            if (input.TextExists == null || key.Length == 0 || key == "autolink" || input.TextExists(key)) return;
+            Add(BgdaLevelIssueKind.Warning, "Text",
+                $"{where} is the text \"{key}\", which isn't in the level's text or GTEXT, so the game shows NF:{key}.", at);
+        }
+
+        void Add(BgdaLevelIssueKind kind, string topic, string text, (double X, double Y, double Z)? at) =>
+            issues.Add(new BgdaLevelIssue(kind, topic, text, at?.X, at?.Y, at?.Z));
+
+        // ── Objects ─────────────────────────────────────────────────────────────────────────────────
+        var starts = 0;
+        foreach (var o in input.Objects)
+        {
+            if (o.Floats.Length < 3) continue;
+            (double, double, double) at = (o.Floats[0], o.Floats[1], o.Floats[2]);
+            var name = Describe(o);
+            if (o.Name == "Player1")
+            {
+                starts++;
+                if (o.GetProperty("from") is { Length: > 0 } from && levels != null && !levels.Contains(from))
+                    Add(BgdaLevelIssueKind.Warning, "Levels", $"{name} is for coming from \"{from}\", which the game doesn't have.", at);
+            }
+
+            var cls = BgdaObjectClasses.Find(o.Name);
+            if (cls == null && !IsLevelLight(o.Name) && !StockNames.Contains(o.Name))
+            {
+                Add(BgdaLevelIssueKind.Warning, "Objects",
+                    $"{name}: the game makes nothing of the class \"{o.Name}\" (class names are exact, capitals too).", at);
+            }
+
+            // dialogScript=a:b (and deathScript) run commands: functions, and =cutscene and the like.
+            foreach (var property in FunctionProperties.Concat(CommandProperties))
+            {
+                if (o.GetProperty(property) is { Length: > 0 } value)
+                    Command(value, $"{name}'s {property}=", at, property is "key" or "exclamationSc");
+            }
+
+            if (o.GetProperty("exclamation") is { Length: > 0 } exclamation && !StoryFlags.IsFlag(exclamation))
+                Add(BgdaLevelIssueKind.Warning, "Flags",
+                    $"{name} has exclamation={exclamation}, which isn't one of the game's story flags.", at);
+
+            if (o.GetProperty("target") is { Length: > 0 } target && !speakers.Contains(target))
+                Add(BgdaLevelIssueKind.Warning, "Objects", $"{name} points at \"{target}\", but no object has callName={target}.", at);
+
+            // Archives the object's model (or a lump= property) comes from.
+            var archives = new List<string>();
+            if (cls?.Archive != null) archives.Add(cls.Archive);
+            if (cls?.ExtraArchive != null) archives.Add(cls.ExtraArchive);
+            if (cls?.ArchiveProperty != null && o.GetProperty(cls.ArchiveProperty) is { Length: > 0 } lump) archives.Add(lump);
+            foreach (var archive in archives)
+            {
+                if (input.GobArchives.Any(a => a.Equals(archive, StringComparison.OrdinalIgnoreCase)) ||
+                    BgdaObjectClasses.DiscArchives.ContainsKey(archive))
+                    continue;
+                Add(BgdaLevelIssueKind.Problem, "Archives",
+                    $"{name} needs {archive}, which isn't in the GOB or on the game disc, so the game can't load it.", at);
+            }
+        }
+
+        if (starts == 0)
+            issues.Add(new BgdaLevelIssue(BgdaLevelIssueKind.Problem, "Objects",
+                "The level has no Player1 object, so the heroes have nowhere to start."));
+
+        var named = input.Objects.Count(o => o.GetProperty("callName") != null);
+        if (named > MaxCallNames)
+            issues.Add(new BgdaLevelIssue(BgdaLevelIssueKind.Problem, "Objects",
+                $"{named} objects have a callName, more than the {MaxCallNames} the game keeps: the ones after the " +
+                $"{MaxCallNames}th can't be found by name (by scripts, dialogue or a kill counter)."));
+
+        // ── Dialogue trees: the ones the level script starts, from the lines it starts them at ─────────
+        var started = script == null
+            ? new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            : new HashSet<string>(DialogueStarts.TreesStarted(script), StringComparer.OrdinalIgnoreCase);
+        foreach (var file in input.EntryNames.Where(n => n.EndsWith(".dbin", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (!started.Contains(file))
+            {
+                issues.Add(new BgdaLevelIssue(BgdaLevelIssueKind.Note, "Dialogue",
+                    $"{file} isn't started by {ScriptName()} (no startDialog names it), so this level never shows it."));
+                continue;
+            }
+
+            DialogueTree tree;
+            try
+            {
+                tree = DialogueTree.Read(input.Entry(file) ?? Array.Empty<byte>());
+            }
+            catch (Exception ex) when (ex is System.IO.InvalidDataException or ArgumentException or IndexOutOfRangeException)
+            {
+                issues.Add(new BgdaLevelIssue(BgdaLevelIssueKind.Problem, "Dialogue", $"{file} can't be read: {ex.Message}"));
+                continue;
+            }
+
+            var startNodes = DialogueStarts.Find(script!, file);
+            var nodes = startNodes.Any(st => st.Node == null)
+                ? Enumerable.Range(0, tree.Nodes.Count).ToHashSet()
+                : tree.Reachable(startNodes.Select(st => st.Node!.Value));
+            foreach (var n in nodes.OrderBy(n => n))
+            {
+                var node = tree.Nodes[n];
+                Key(node.TextKey, $"{file} line {n}", null);
+                for (var r = 0; r < node.Replies.Count; r++)
+                {
+                    var reply = node.Replies[r];
+                    var where = $"{file} line {n}, reply {r + 1}";
+                    Key(reply.TextKey, where, null);
+                    if (reply.Condition.Length > 0) Command(reply.Condition, $"{where}'s condition", null, true, true);
+                    if (reply.Action.Length > 0) Command(reply.Action, $"{where}'s action", null, false, true);
+                }
+            }
+        }
+
+        // ── The level script's calls ────────────────────────────────────────────────────────────────
+        if (script != null)
+        {
+            foreach (var call in script.Calls)
+            {
+                string? Text(int i) => i < call.Arguments.Count && call.Arguments[i].Kind == ScriptValueKind.Text
+                    ? call.Arguments[i].Text : null;
+                var where = $"{call.Function}'s {call.Name}";
+                if (TextKeyNatives.TryGetValue(call.Name, out var keys))
+                {
+                    for (var i = 0; i < keys; i++)
+                    {
+                        if (Text(i) is { } key) Key(key, where, null);
+                    }
+                }
+
+                if (FlagNatives.Contains(call.Name) && Text(0) is { } flag && !StoryFlags.IsFlag(flag))
+                    Add(BgdaLevelIssueKind.Warning, "Flags",
+                        $"{where} uses the flag \"{flag}\", which isn't one of the game's story flags.", null);
+                if (call.Name == "startDialog" && Text(1) is { } dbin && !entries.Contains(dbin))
+                    Add(BgdaLevelIssueKind.Problem, "Dialogue",
+                        $"{where} starts {dbin}, which isn't in the level's archive (the game doesn't check: it would crash).", null);
+                if (call.Name == "newWorld" && Text(0) is { } level && levels != null && !levels.Contains(level))
+                    Add(BgdaLevelIssueKind.Problem, "Levels", $"{where} goes to the level \"{level}\", which the game doesn't have.", null);
+                if (call.Name == "callScript" && Text(0) is { } command) Command(command, where, null, false);
+                if (CallNameNatives.TryGetValue(call.Name, out var arg) && Text(arg) is { } who && !speakers.Contains(who))
+                    Add(BgdaLevelIssueKind.Warning, "Objects", $"{where} looks for \"{who}\", but no object has callName={who}.", null);
+            }
+        }
+
+        // ── Where the heroes can go ─────────────────────────────────────────────────────────────────
+        if (input.Reach is { StartsUsed: > 0 } reach)
+        {
+            var map = reach.Map;
+            foreach (var area in reach.StuckAreas)
+            {
+                var (x, y) = map.CentreOf(area.SampleX, area.SampleY);
+                var w = (area.MaxX - area.MinX + 1) * PatchUnitsOf;
+                var h = (area.MaxY - area.MinY + 1) * PatchUnitsOf;
+                issues.Add(new BgdaLevelIssue(BgdaLevelIssueKind.Warning, "Collision",
+                    $"The heroes can fall into a place {w} × {h} units at {x:0}, {y:0} (floor {area.Floor}, {area.Rim} round it) " +
+                    "and not get out: no start point or PushTrigger can be reached from there.", x, y, area.Floor));
+            }
+
+            foreach (var o in input.Objects)
+            {
+                if (o.Floats.Length < 3) continue;
+                var cls = BgdaObjectClasses.Find(o.Name);
+                var matters = ReachClasses.Contains(o.Name) || cls?.Kind == BgdaObjectKind.Npc ||
+                              o.GetProperty("dialogScript") != null;
+                if (!matters) continue;
+                var where = Nearby(reach, o.Floats[0], o.Floats[1], 6);
+                if (where == BgdaCollisionReach.Reachable) continue;
+                issues.Add(new BgdaLevelIssue(
+                    where == BgdaCollisionReach.Stuck ? BgdaLevelIssueKind.Warning : BgdaLevelIssueKind.Note, "Collision",
+                    where == BgdaCollisionReach.Stuck
+                        ? $"{Describe(o)} is in a place the heroes can't get out of."
+                        : $"{Describe(o)} is out of the heroes' reach (with every door open).",
+                    o.Floats[0], o.Floats[1], o.Floats[2]));
+            }
+        }
+
+        return issues.OrderBy(i => i.Kind).ThenBy(i => i.Topic, StringComparer.Ordinal).ToList();
+    }
+
+    private const int PatchUnitsOf = BgdaWorldCollision.PatchUnits;
+
+    /// <summary>The best state the heroes have within <paramref name="cells"/> cells of a point: Reachable, else Stuck, else Unreached.</summary>
+    private static byte Nearby(BgdaCollisionReach reach, double x, double y, int cells)
+    {
+        var map = reach.Map;
+        var (cx, cy) = map.CellAt(x, y);
+        var best = BgdaCollisionReach.Unreached;
+        for (var gy = cy - cells; gy <= cy + cells; gy++)
+        for (var gx = cx - cells; gx <= cx + cells; gx++)
+        {
+            if (!map.Contains(gx, gy)) continue;
+            var s = reach.State[map.IndexOf(gx, gy)];
+            if (s == BgdaCollisionReach.Reachable) return s;
+            if (s == BgdaCollisionReach.Stuck) best = s;
+        }
+
+        return best;
+    }
+
+    /// <summary>"Drunk (Lortimer) at 15, 316".</summary>
+    public static string Describe(ObjectData o)
+    {
+        var call = o.GetProperty("callName");
+        var at = o.Floats.Length >= 2 ? $" at {o.Floats[0]:0}, {o.Floats[1]:0}" : "";
+        return call != null ? $"{o.Name} ({call}){at}" : $"{o.Name}{at}";
+    }
+
+    /// <summary>Names stock levels have that the object factory makes nothing of (not typing mistakes).</summary>
+    private static readonly HashSet<string> StockNames = new(StringComparer.Ordinal) { "Zap", "spittingFish" };
+
+    /// <summary>The level-lighting entries objects.ob holds beside the real objects.</summary>
+    private static bool IsLevelLight(string name) =>
+        name.EndsWith("_Light", StringComparison.Ordinal) || name.EndsWith("_LightD", StringComparison.Ordinal) ||
+        name.EndsWith("_Light2", StringComparison.Ordinal) || name.EndsWith("_LightD2", StringComparison.Ordinal);
+}

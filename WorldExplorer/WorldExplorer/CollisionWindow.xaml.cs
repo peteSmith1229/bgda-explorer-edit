@@ -342,6 +342,23 @@ public partial class CollisionWindow : Window
         if ((sender as FrameworkElement)?.Tag is CollisionAreaItem item) _show3D?.Invoke(item.X, item.Y, item.Area.Floor);
     }
 
+    private void ShowIssue_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not LevelIssueItem { Issue: { X: { } x, Y: { } y } } || _model.Map is not { } map)
+            return;
+        double px = (x - map.OriginX) / BgdaWorldCollision.PatchUnits, py = map.Height - (y - map.OriginY) / BgdaWorldCollision.PatchUnits;
+        const double around = 60;      // cells: 240 units either way
+        ZoomTo(px - around, py - around, px + around, py + around);
+        var (gx, gy) = map.CellAt(x, y);
+        _model.SelectRectangle(gx - 1, map.Height - 2 - gy, gx + 1, map.Height - gy, false);
+    }
+
+    private void ShowIssue3D_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is LevelIssueItem { Issue: { X: { } x, Y: { } y } issue })
+            _show3D?.Invoke(x, y, issue.Z ?? 0);
+    }
+
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         var inText = Keyboard.FocusedElement is TextBox;

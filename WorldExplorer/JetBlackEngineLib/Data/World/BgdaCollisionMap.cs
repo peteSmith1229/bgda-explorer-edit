@@ -72,12 +72,16 @@ public sealed class BgdaCollisionMap
     /// <summary>True when the doors' records were left out (every door open).</summary>
     public bool DoorsOpen { get; }
 
-    private BgdaCollisionMap(BgdaWorldCollision collision, int[] basePatches, IReadOnlySet<int> doors, bool doorsOpen,
-        int x0, int y0, int width, int height)
+    /// <summary>The records left out as open doors.</summary>
+    public IReadOnlySet<int> OpenRecords { get; }
+
+    private BgdaCollisionMap(BgdaWorldCollision collision, int[] basePatches, IReadOnlySet<int> doors,
+        IReadOnlySet<int> open, int x0, int y0, int width, int height)
     {
         Collision = collision;
         DoorRecords = doors;
-        DoorsOpen = doorsOpen;
+        OpenRecords = open;
+        DoorsOpen = open.Count > 0;
         _basePatches = basePatches;
         OriginX = x0;
         OriginY = y0;
@@ -96,14 +100,30 @@ public sealed class BgdaCollisionMap
     /// <summary>
     /// Lays out a world's collision, or returns null when the lump has none. <paramref name="baseWorld"/> is the same
     /// level before its collision edits (where an edited record still has its own patch), when there are any. With
-    /// <paramref name="openDoors"/> the doors' records are left out, as when every door is open.
+    /// <paramref name="openDoors"/> the doors' records are left out, as when every door is open: the world parts with
+    /// one of <paramref name="doorObjects"/> (the door objects' positions) on them, or every world part when that is
+    /// null. (A world part isn't always a door: Thieves 2 has 89 others.)
     /// </summary>
-    public static BgdaCollisionMap? Build(byte[] world, byte[]? baseWorld = null, bool openDoors = false)
+    public static BgdaCollisionMap? Build(byte[] world, byte[]? baseWorld = null, bool openDoors = false,
+        IEnumerable<(double X, double Y)>? doorObjects = null)
     {
         var collision = Read(world);
         if (collision == null) return null;
         var doors = DoorRecordsOf(world);
-        var live = collision.Records.Where(r => !r.IsOff && !(openDoors && doors.Contains(r.Index))).ToList();
+        var open = new HashSet<int>();
+        if (openDoors)
+        {
+            var at = doorObjects?.ToList();
+            foreach (var d in doors)
+            {
+                if (d < 0 || d >= collision.Records.Count) continue;
+                var r = collision.Records[d];
+                if (at == null || at.Any(p => p.X >= r.MinX - 24 && p.X <= r.MaxX + 24 && p.Y >= r.MinY - 24 && p.Y <= r.MaxY + 24))
+                    open.Add(d);
+            }
+        }
+
+        var live = collision.Records.Where(r => !r.IsOff && !open.Contains(r.Index)).ToList();
         if (live.Count == 0) return null;
 
         var basePatches = collision.Records.Select(r => r.PatchOffset).ToArray();
@@ -118,7 +138,7 @@ public sealed class BgdaCollisionMap
         var height = (live.Max(r => r.MaxY) - y0) / PatchUnits + 1;
         if ((long)width * height > 16_000_000) return null;
 
-        var map = new BgdaCollisionMap(collision, basePatches, doors, openDoors, x0, y0, width, height);
+        var map = new BgdaCollisionMap(collision, basePatches, doors, open, x0, y0, width, height);
         foreach (var r in live) map.Lay(r);
         return map;
     }
@@ -217,7 +237,7 @@ public sealed class BgdaCollisionMap
         var top = Top[IndexOf(gx, gy)];
         foreach (var r in Collision.Gather(cx - 1, cy - 1, cx + 1, cy + 1))
         {
-            if (DoorsOpen && DoorRecords.Contains(r.Index)) continue;
+            if (OpenRecords.Contains(r.Index)) continue;
             var p = Collision.Patches[r.PatchOffset];
             if (!PatchCell(r, p, gx, gy, out var col, out var row)) continue;
             var basePatch = r.Index < _basePatches.Length ? _basePatches[r.Index] : r.PatchOffset;
