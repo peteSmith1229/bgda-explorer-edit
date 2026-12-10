@@ -21,11 +21,11 @@ namespace WorldExplorer;
 /// object. Then where it goes, which way it faces and its properties. An
 /// ItemProp's item= property is checked as it is typed (LevelItemPropCheck),
 /// a Beholder's scale= (LevelBeholderCheck) and a Cat's type= and color=
-/// (LevelCatCheck), a spider's sword=, phase= and brood= (LevelSpiderCheck), a monster's champion= (LevelChampionCheck). Mini Beholder is a Beholder that starts with scale=50
+/// (LevelCatCheck), a spider's sword=, phase= and brood= (LevelSpiderCheck), a monster's champion= (LevelChampionCheck) and a ghost's shadow= (LevelShadowCheck). Mini Beholder is a Beholder that starts with scale=50
 /// (the Mini Beholders patch, Executable Tuning: Enhancements); Sitting Cat is a Cat that starts with type=1; Sword Spider and
 /// Phase Spider are a SmallSpider with sword=1 or phase=1, and their giant kinds a Spider; Broodmother is a Spider with
 /// brood=1 and Sword Broodmother one with brood=1 and sword=1 (the spiders patch: Sword, Phase &amp; Broodmother Spiders); Champion Kobold
-/// and the like are each of the ordinary kinds that read their properties with champion=1, always a Champion (Champion Monsters). Adding a cat puts Friendly Cats into the executable
+/// and the like are each of the ordinary kinds that read their properties with champion=1, always a Champion (Champion Monsters); Shadow is a GhostMale with shadow=1 (Shadows). Adding a cat puts Friendly Cats into the executable
 /// (LevelView.PutFriendlyCatsIn). A model from an archive whose model has parts to pick (a bar patron's tankard, hats and
 /// hair: VifMeshOptions) offers them as choices; the ones ticked go into its animMask= property.
 /// The classes are listed by group (BgdaObjectGroups: characters, monsters,
@@ -118,6 +118,14 @@ public partial class AddObjectWindow : Window
                 BgdaObjectGroups.Description(name), ChampionTitle + name, LevelObjects.ChampionPreset));
         }
 
+        // a GhostMale with shadow=1: a Shadow, with the Shadows in the executable
+        if (BgdaObjectClasses.Find(LevelObjects.GhostClass) is { } ghost)
+        {
+            choices.Add(new ClassChoice(ghost, KindName(ghost.Kind), Where(ghost.Archive), BgdaObjectGroups.Of(ghost.Name),
+                "A crypt ghost drawn dark and see-through that fights: its touch drains a hero's health to heal it, and it " +
+                $"blinks behind the hero it chases ({ShadowsPatch}).", ShadowTitle, LevelObjects.ShadowPreset));
+        }
+
         if (BgdaObjectClasses.Find(LevelObjects.CatClass) is { } cat)
         {
             // a Cat with type=1: it sits for good (a cat by the fire)
@@ -172,6 +180,7 @@ public partial class AddObjectWindow : Window
     private const string SwordSpiderTitle = "Sword Spider", GiantSwordSpiderTitle = "Giant Sword Spider";
     private const string PhaseSpiderTitle = "Phase Spider", GiantPhaseSpiderTitle = "Giant Phase Spider";
     private const string BroodmotherTitle = "Broodmother", SwordBroodmotherTitle = "Sword Broodmother";
+    private const string ShadowTitle = "Shadow";
 
     /// <summary>What a Champion choice's title starts with: "Champion Kobold".</summary>
     private const string ChampionTitle = "Champion ";
@@ -183,6 +192,10 @@ public partial class AddObjectWindow : Window
     /// <summary>Where the Champion choices' patch is turned on.</summary>
     private const string ChampionsPatch =
         JetBlackEngineLib.Data.Executable.BgdaExecutable.ChampionsCardName + ", Executable Tuning: Enhancements";
+
+    /// <summary>Where the Shadow choice's patch is turned on.</summary>
+    private const string ShadowsPatch =
+        JetBlackEngineLib.Data.Executable.BgdaExecutable.ShadowsCardName + ", Executable Tuning: Enhancements";
 
     /// <summary>What a Champion choice says about champion= and the patch, for a <paramref name="className"/>.</summary>
     private static string ChampionIntro(string className) =>
@@ -406,6 +419,22 @@ public partial class AddObjectWindow : Window
             intro = (c.Name == LevelObjects.SpiderClass
                         ? $"The giant spider. See {SwordSpiderTitle}, {PhaseSpiderTitle} and {BroodmotherTitle}: "
                         : $"The small spider, poisonous. See {SwordSpiderTitle} and {PhaseSpiderTitle}: ") + SpiderIntro;
+        }
+        else if (choice.Title == ShadowTitle)
+        {
+            intro = $"A {c.Name} with {LevelObjects.ShadowPreset}: a Shadow (any number above 0 will do; 0 or less leaves it a " +
+                    "ghost). The game reads shadow= only with " +
+                    $"{JetBlackEngineLib.Data.Executable.BgdaExecutable.ShadowsCardName} in the executable (Executable Tuning: " +
+                    "Enhancements); without it, it is an ordinary ghost. Unlike a ghost, a Shadow gets its properties, so a " +
+                    "callName lets a script count it (the Kill counter template) and a deathScript runs when it dies. Its " +
+                    "model is the ghost's, gtman1.lmp: CRYPT1, CRYPT2 and TOWERH have it; elsewhere the game loads it from the " +
+                    "disc, 444 KB more of the level's memory. ";
+        }
+        else if (LevelObjects.IsGhostClass(c.Name))
+        {
+            intro = "The crypt ghost: it drifts about, harmless, and the heroes can't target or hit it. The game gives it none " +
+                    $"of its properties, so callName and the rest do nothing on it. {LevelObjects.ShadowPreset} makes it a " +
+                    $"fighting Shadow: see {ShadowTitle}. ";
         }
         else if (choice.Title == SittingCatTitle)
         {

@@ -11,7 +11,7 @@ namespace JetBlackEngineLib.Tests;
 /// The fourth pool (BgdaPool4.cs, BgdaExecutable.Pool4.cs) on the stock PAL executable in Test_files (skipped when it is not
 /// present): its stretches hold the game's bytes, overlap nothing else WorldExplorer uses, its tripwires are pool4.py's (room
 /// test 3's, played through in PCSX2 on 5 December 2026 with no stop), and every patch the library has but More
-/// shop items (BgdaShopExtrasTests.cs), which uses it, leaves it alone.
+/// shop items (BgdaShopExtrasTests.cs) and the Shadows (BgdaShadowsTests.cs), which use it, leaves it alone.
 /// </summary>
 [TestFixture]
 public class BgdaPool4Tests
