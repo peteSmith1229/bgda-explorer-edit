@@ -154,7 +154,47 @@ public static class LevelObjects
     /// What in <paramref name="properties"/> looks meant for a Beholder's scale but isn't read: a second scale= (only the first
     /// counts), "Scale=", "scale =", " scale=" (the game wants exactly "scale="), or a value with no number in front.
     /// </summary>
-    public static IReadOnlyList<string> BeholderScaleUnread(IEnumerable<string> properties)
+    public static IReadOnlyList<string> BeholderScaleUnread(IEnumerable<string> properties) =>
+        ScaleUnread(properties, "this Beholder is Xantam himself");
+
+    /// <summary>
+    /// The white dragon's class: Ciraxis, the boss (ICECAVE3; SNOWPEAK's cutscene), or with a scale= property and White Dragon
+    /// Wyrmlings in the executable (BgdaExecutable.Wyrmlings.cs) a wyrmling at that percentage of his size. The patch reads
+    /// scale= as Mini Beholders does a Beholder's.
+    /// </summary>
+    public const string DragonClass = "Dragon";
+
+    /// <summary>What Add Object puts in a new wyrmling's properties: a third of Ciraxis's size.</summary>
+    public const string WyrmlingPreset = "scale=33";
+
+    /// <summary>The scales a wyrmling can have (a smaller one is this, a larger one the most), and Ciraxis's own.</summary>
+    public const int WyrmlingScaleMin = 10, WyrmlingScaleMax = 300, CiraxisScale = 100;
+
+    /// <summary>True for the white dragon's class, the one White Dragon Wyrmlings reads scale= on.</summary>
+    public static bool IsDragonClass(string className) => className == DragonClass;
+
+    /// <summary>
+    /// The number a Dragon's <paramref name="properties"/> give the patch, as it reads them (FUN_0012CB48): the first property
+    /// that starts with exactly "scale=", its value as C's atoi reads it; null when no property is a scale=.
+    /// </summary>
+    public static int? DragonScaleValue(IEnumerable<string> properties) => BeholderScaleValue(properties);
+
+    /// <summary>
+    /// The scale the patch makes a Dragon with <paramref name="value"/> (<see cref="DragonScaleValue"/>): null (Ciraxis
+    /// himself) without one, at 0 or less, or at 100; else 10-300 (below 10 counts as 10, above 300 as 300).
+    /// </summary>
+    public static int? WyrmlingScale(int? value) =>
+        value is not { } v || v <= 0 || v == CiraxisScale ? null : Math.Clamp(v, WyrmlingScaleMin, WyrmlingScaleMax);
+
+    /// <summary>
+    /// What in <paramref name="properties"/> looks meant for a Dragon's scale but isn't read: a second scale= (only the first
+    /// counts), "Scale=", "scale =", " scale=" (the game wants exactly "scale="), or a value with no number in front.
+    /// </summary>
+    public static IReadOnlyList<string> DragonScaleUnread(IEnumerable<string> properties) =>
+        ScaleUnread(properties, "this Dragon is Ciraxis himself");
+
+    /// <summary>A scale='s problems (BeholderScaleUnread, DragonScaleUnread); <paramref name="boss"/> says what 0 makes it.</summary>
+    private static IReadOnlyList<string> ScaleUnread(IEnumerable<string> properties, string boss)
     {
         var problems = new List<string>();
         var found = false;
@@ -165,7 +205,7 @@ public static class LevelObjects
                 var value = property[(BeholderScaleKey.Length + 1)..];
                 if (found) problems.Add($"Only the first scale= counts: the game doesn't read \"{property}\".");
                 else if (!StartsWithNumber(value))
-                    problems.Add($"\"{property}\" has no number, so the game reads 0: this Beholder is Xantam himself.");
+                    problems.Add($"\"{property}\" has no number, so the game reads 0: {boss}.");
                 found = true;
                 continue;
             }

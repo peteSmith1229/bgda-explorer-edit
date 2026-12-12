@@ -21,11 +21,11 @@ namespace WorldExplorer;
 /// object. Then where it goes, which way it faces and its properties. An
 /// ItemProp's item= property is checked as it is typed (LevelItemPropCheck),
 /// a Beholder's scale= (LevelBeholderCheck) and a Cat's type= and color=
-/// (LevelCatCheck), a spider's sword=, phase= and brood= (LevelSpiderCheck), a monster's champion= (LevelChampionCheck) and a ghost's shadow= (LevelShadowCheck). Mini Beholder is a Beholder that starts with scale=50
+/// (LevelCatCheck), a spider's sword=, phase= and brood= (LevelSpiderCheck), a monster's champion= (LevelChampionCheck), a ghost's shadow= (LevelShadowCheck) and a Dragon's scale= (LevelWyrmlingCheck). Mini Beholder is a Beholder that starts with scale=50
 /// (the Mini Beholders patch, Executable Tuning: Enhancements); Sitting Cat is a Cat that starts with type=1; Sword Spider and
 /// Phase Spider are a SmallSpider with sword=1 or phase=1, and their giant kinds a Spider; Broodmother is a Spider with
 /// brood=1 and Sword Broodmother one with brood=1 and sword=1 (the spiders patch: Sword, Phase &amp; Broodmother Spiders); Champion Kobold
-/// and the like are each of the ordinary kinds that read their properties with champion=1, always a Champion (Champion Monsters); Shadow is a GhostMale with shadow=1 (Shadows). Adding a cat puts Friendly Cats into the executable
+/// and the like are each of the ordinary kinds that read their properties with champion=1, always a Champion (Champion Monsters); Shadow is a GhostMale with shadow=1 (Shadows); White Dragon Wyrmling is a Dragon with scale=33 (White Dragon Wyrmlings). Adding a cat puts Friendly Cats into the executable
 /// (LevelView.PutFriendlyCatsIn). A model from an archive whose model has parts to pick (a bar patron's tankard, hats and
 /// hair: VifMeshOptions) offers them as choices; the ones ticked go into its animMask= property.
 /// The classes are listed by group (BgdaObjectGroups: characters, monsters,
@@ -126,6 +126,14 @@ public partial class AddObjectWindow : Window
                 $"blinks behind the hero it chases ({ShadowsPatch}).", ShadowTitle, LevelObjects.ShadowPreset));
         }
 
+        // a Dragon with scale=33: a white dragon wyrmling, with White Dragon Wyrmlings in the executable
+        if (BgdaObjectClasses.Find(LevelObjects.DragonClass) is { } dragon)
+        {
+            choices.Add(new ClassChoice(dragon, KindName(dragon.Kind), Where(dragon.Archive), BgdaObjectGroup.Monsters,
+                "Ciraxis at a third of his size, fighting as an ordinary monster: his claw, ice breath, stomp and flights, " +
+                $"scaled to its size, and none of his boss ways ({WyrmlingsPatch}).", WyrmlingTitle, LevelObjects.WyrmlingPreset));
+        }
+
         if (BgdaObjectClasses.Find(LevelObjects.CatClass) is { } cat)
         {
             // a Cat with type=1: it sits for good (a cat by the fire)
@@ -181,6 +189,7 @@ public partial class AddObjectWindow : Window
     private const string PhaseSpiderTitle = "Phase Spider", GiantPhaseSpiderTitle = "Giant Phase Spider";
     private const string BroodmotherTitle = "Broodmother", SwordBroodmotherTitle = "Sword Broodmother";
     private const string ShadowTitle = "Shadow";
+    private const string WyrmlingTitle = "White Dragon Wyrmling";
 
     /// <summary>What a Champion choice's title starts with: "Champion Kobold".</summary>
     private const string ChampionTitle = "Champion ";
@@ -196,6 +205,10 @@ public partial class AddObjectWindow : Window
     /// <summary>Where the Shadow choice's patch is turned on.</summary>
     private const string ShadowsPatch =
         JetBlackEngineLib.Data.Executable.BgdaExecutable.ShadowsCardName + ", Executable Tuning: Enhancements";
+
+    /// <summary>Where the White Dragon Wyrmling choice's patch is turned on.</summary>
+    private const string WyrmlingsPatch =
+        JetBlackEngineLib.Data.Executable.BgdaExecutable.WyrmlingsCardName + ", Executable Tuning: Enhancements";
 
     /// <summary>What a Champion choice says about champion= and the patch, for a <paramref name="className"/>.</summary>
     private static string ChampionIntro(string className) =>
@@ -436,6 +449,24 @@ public partial class AddObjectWindow : Window
                     $"of its properties, so callName and the rest do nothing on it. {LevelObjects.ShadowPreset} makes it a " +
                     $"fighting Shadow: see {ShadowTitle}. ";
         }
+        else if (choice.Title == WyrmlingTitle)
+        {
+            intro = $"A Dragon with {LevelObjects.WyrmlingPreset}: a white dragon wyrmling, Ciraxis at a third of his size (scale= " +
+                    $"is a percentage of his size, {LevelObjects.WyrmlingScaleMin} to {LevelObjects.WyrmlingScaleMax}). It stays " +
+                    "where it is and fights with his claw, ice breath, stomp and flights, all scaled to its size, with none of his " +
+                    "boss ways: no boss bar or music, and killing it never opens ICECAVE3's exit. The game makes it one only with " +
+                    $"{JetBlackEngineLib.Data.Executable.BgdaExecutable.WyrmlingsCardName} in the executable (Executable Tuning: " +
+                    "Enhancements); without it, it is Ciraxis himself. A callName lets a script count it (the Kill counter " +
+                    "template); don't wake one by name, or it shows the boss bar and starts his music. When it flies it lands near a " +
+                    "hero where there is room, or back where it was, so it suits open spaces. ";
+        }
+        else if (c.Name == LevelObjects.DragonClass)
+        {
+            intro = "Ciraxis, the white dragon: his boss bar and music, and his death sets ciraxisDead, which opens ICECAVE3's " +
+                    "exit. In ICECAVE3 he waits (wait=2) until the trigger that plays his intro wakes him by his callName. With a " +
+                    $"scale= property, and {JetBlackEngineLib.Data.Executable.BgdaExecutable.WyrmlingsCardName} in the executable " +
+                    $"(Executable Tuning: Enhancements), it is a wyrmling instead: see {WyrmlingTitle}. ";
+        }
         else if (choice.Title == SittingCatTitle)
         {
             intro = "A Cat with type=1: it sits for good, now and then playing another sitting idle, like a cat by the fire. " +
@@ -486,9 +517,14 @@ public partial class AddObjectWindow : Window
         }
 
         if (c.ExtraArchive != null) text += $" It also loads {c.ExtraArchive}.";
-        text += $" It takes one of the level's {SlotName(c.Size)}.";
+        text += c.Parts > 0
+            ? $" It takes {1 + c.Parts} of the level's {SlotName(c.Size)}: its own and one for each of the {c.Parts} hit zones it makes."
+            : $" It takes one of the level's {SlotName(c.Size)}.";
         if (c.Name == LevelObjects.BeholderClass && !InGob(c.Archive ?? ""))
             text += " Where the level hasn't Xantam already, his archive takes about 2.1 MB of its memory: the level budget shows " +
+                    "whether it has room.";
+        if (c.Name == LevelObjects.DragonClass && !InGob(c.Archive ?? ""))
+            text += " Where the level hasn't Ciraxis already, his archive takes about 2.1 MB of its memory: the level budget shows " +
                     "whether it has room.";
         ClassInfo.Text = intro + text + " " + BgdaObjectGroups.UsageText(c.Name);
         UpdateItemPropNote();

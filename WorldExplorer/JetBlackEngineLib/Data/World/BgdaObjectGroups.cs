@@ -144,7 +144,7 @@ public static class BgdaObjectGroups
 
         Add(BgdaObjectGroup.Bosses,
             ("Beholder", "Xantam, the beholder (BTHRONE). With scale= and Mini Beholders, a mini beholder instead."),
-            ("Dragon", "Ciraxis, the white dragon (ICECAVE3; SNOWPEAK)."),
+            ("Dragon", "Ciraxis, the white dragon (ICECAVE3; SNOWPEAK). With scale= and White Dragon Wyrmlings, a wyrmling instead."),
             ("Eldrith", "Eldrith the Betrayer, the last boss (TOWERT)."),
             ("Karne", "Karne, boss of THIEVES2."),
             ("Lilivarra", "Ilivarra, boss of MINE3."),

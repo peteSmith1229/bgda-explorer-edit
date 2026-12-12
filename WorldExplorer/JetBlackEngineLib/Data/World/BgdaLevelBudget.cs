@@ -7,7 +7,8 @@
 // Crypt1, Mine2, towert, burnfrst and cellar1.
 //
 // OBJECT POOLS. Every object in objects.ob that the object factory knows
-// (BgdaObjectClasses) takes one slot of a fixed pool when the level starts:
+// (BgdaObjectClasses) takes one slot of a fixed pool when the level starts (a Dragon
+// five: itself and the four hit zones its constructor makes):
 //   256-byte pool, 512 slots - props, doors, triggers, lights, treasure
 //   768-byte pool, 384 slots - monsters, townsfolk, story characters, a few large props
 //   1 KB pool,      32 slots - Beholder, Eldrith, Wisp, and the three player characters
@@ -93,7 +94,8 @@ public sealed class BgdaPoolUse
     /// <summary>Slots the player characters take (1 KB pool only).</summary>
     public int Players { get; }
 
-    /// <summary>Level objects in this pool when the level starts (spilled ones included).</summary>
+    /// <summary>Level objects in this pool when the level starts (spilled ones included), with the parts their constructors make
+    /// (a Dragon's four hit zones).</summary>
     public int Objects { get; internal set; }
 
     /// <summary>Of <see cref="Objects"/>, how many came from the smaller pool because it was full.</summary>
@@ -436,6 +438,15 @@ public sealed class BgdaLevelBudget
                 b.Pools[p].Objects++;
                 if (p != (int)PoolFor(cu.Class.Size)) b.Pools[p].SpilledIn++;
 
+                // the parts its constructor makes with it (the Dragon's four hit zones): slots of their own
+                for (var part = 0; part < cu.Class.Parts; part++)
+                {
+                    var pp = Place(used, cu.Class.PartSize);
+                    if (pp < 0) continue;
+                    b.Pools[pp].Objects++;
+                    if (pp != (int)PoolFor(cu.Class.PartSize)) b.Pools[pp].SpilledIn++;
+                }
+
                 // UserParamProp: its constructor loads the archive a lump= property names ("lump=wine.lmp")
                 if (cu.Class.ArchiveProperty is { } key)
                 {
@@ -662,7 +673,14 @@ public sealed class BgdaLevelBudget
         foreach (var name in classNames)
         {
             var cls = BgdaObjectClasses.Find(name);
-            if (cls != null && Place(used, cls.Size) < 0) notCreated++;
+            if (cls == null) continue;
+            if (Place(used, cls.Size) < 0)
+            {
+                notCreated++;
+                continue;
+            }
+
+            for (var part = 0; part < cls.Parts; part++) Place(used, cls.PartSize);
         }
 
         return (used[0], used[1], used[2], notCreated);

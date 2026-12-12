@@ -51,6 +51,7 @@ public static class GameTools
     public const string Da2ExecutableTuning = "Da2ExecutableTuning";
     public const string Da2BuildIso = "Da2BuildIso";
     public const string MenuVideos = "MenuVideos";
+    public const string MapRandomizer = "MapRandomizer";
 
     // Reverse-engineered against Baldur's Gate: Dark Alliance (PAL SLES-506.72) and
     // Dark Alliance II (USA SLUS-206.75 v1.03, with its three-player mod). The order is the menu's.
@@ -74,6 +75,11 @@ public static class GameTools
             "New moving pictures behind the main menu and character select: bring in your own video or pictures for " +
             "each, fitted and encoded the way the game plays them (PMAINMNU.LMP and its .SMG stream files; uses ffmpeg).",
             "Icon.Play", needsScript: false, GameOption.DarkAlliance),
+        new GameTool(MapRandomizer, "Map Randomizer",
+            "New places for each level's quest items, chests and containers, urns and monster groups, from a seed, " +
+            "with every story step still in its original order: writes randomized copies of the level GOBs " +
+            "(and of the disc image) and a spoiler log.",
+            "Icon.Refresh", needsScript: false, GameOption.DarkAlliance),
         new GameTool(Da2BuildIso, "Build Three-Player ISO",
             "Make or update the [3P] copy of the disc image the three-player mod plays from: the multitap driver " +
             "and the Dark Alliance 1 files of the DA1 heroes and bosses added.",

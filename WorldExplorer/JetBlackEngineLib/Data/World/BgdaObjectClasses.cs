@@ -40,8 +40,10 @@ public enum BgdaObjectKind
 /// (Eldrith: mtlcrate.lmp; Lilivarra: skeleton.lmp).</param>
 /// <param name="ArchiveProperty">A property whose value names an archive the constructor loads
 /// ("lump" for UserParamProp: lump=wine.lmp).</param>
+/// <param name="Parts">Further objects the constructor makes from the pools with it (the Dragon's four DragonBody hit zones).</param>
+/// <param name="PartSize">Bytes each of those asks for.</param>
 public sealed record BgdaObjectClass(string Name, int Size, string? Archive, BgdaObjectKind Kind,
-    string? ExtraArchive = null, string? ArchiveProperty = null);
+    string? ExtraArchive = null, string? ArchiveProperty = null, int Parts = 0, int PartSize = 0);
 
 public static class BgdaObjectClasses
 {
@@ -85,7 +87,7 @@ public static class BgdaObjectClasses
         new("Bulette", 680, "bulette.lmp", BgdaObjectKind.Monster),
         new("Cat", 688, "cat.lmp", BgdaObjectKind.Ambient),
         new("DisplacerBeast", 672, "dbeast.lmp", BgdaObjectKind.Monster),
-        new("Dragon", 744, "dragon.lmp", BgdaObjectKind.Monster),
+        new("Dragon", 744, "dragon.lmp", BgdaObjectKind.Monster, Parts: 4, PartSize: 672),
         new("DrowFemale", 680, "drow_f.lmp", BgdaObjectKind.Monster),
         new("DrowMale", 664, "drow_m.lmp", BgdaObjectKind.Monster),
         new("DrowRider", 672, "drow_r.lmp", BgdaObjectKind.Monster),
