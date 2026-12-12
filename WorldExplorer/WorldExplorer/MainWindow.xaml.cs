@@ -1704,6 +1704,9 @@ public partial class MainWindow : Window
             case GameTools.MenuVideos:
                 OpenMenuVideos();
                 break;
+            case GameTools.MapRandomizer:
+                new RandomizerWindow { Owner = this }.ShowDialog();
+                break;
         }
     }
 
