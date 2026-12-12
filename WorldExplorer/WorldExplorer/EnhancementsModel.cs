@@ -22,9 +22,9 @@
 // Every box is text so a half-typed value never throws; SettingsProblem says what is wrong. Below the heroes' feats,
 // the Enemy AI cards (three parts of the feats patch) and the New Enemies part: the Mini Beholders card, a patch of its
 // own (BgdaExecutable.MiniBeholders.cs) in stretches of the feats pool the feats leave free, and the Sword, Phase &
-// Broodmother Spiders card (BgdaExecutable.Spiders.cs) and the Champion Monsters card (BgdaExecutable.Champions.cs), both in the
-// third pool, and the Shadows card (BgdaExecutable.Shadows.cs), in the fourth, each put in and taken out by itself. No WPF types,
-// so it runs in tests.
+// Broodmother Spiders card (BgdaExecutable.Spiders.cs), the Champion Monsters card (BgdaExecutable.Champions.cs) and the White
+// Dragon Wyrmlings card (BgdaExecutable.Wyrmlings.cs), all three in the third pool, and the Shadows card
+// (BgdaExecutable.Shadows.cs), in the fourth, each put in and taken out by itself. No WPF types, so it runs in tests.
 //
 // Saving (ExecutableEditorWindow.SaveAs_Click): ReadSpells checks the boxes before the file name is
 // asked for; ApplySpells writes the executable's part once it is chosen, before the Three Players tab's
@@ -36,6 +36,7 @@ using System.Collections.Generic;
 using System.Linq;
 using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.Text;
+using JetBlackEngineLib.Data.World;
 using WorldExplorer.Infrastructure;
 
 namespace WorldExplorer;
@@ -1237,6 +1238,97 @@ public sealed class ShadowsCard : ObservableObject
     }
 }
 
+/// <summary>
+/// The White Dragon Wyrmlings card (the New Enemies part of the tab): on or off, with no settings. With it in, a Dragon with
+/// scale= is a wyrmling, Ciraxis at that percentage of his size fighting as an ordinary monster (BgdaExecutable.Wyrmlings.cs).
+/// It is a patch of its own, in the third pool of unused game code (stretches the spiders and the Champions don't use): it goes
+/// in and out by itself, with or without the other cards and three players.
+/// </summary>
+public sealed class WyrmlingsCard : ObservableObject
+{
+    private readonly EnhancementsModel _owner;
+    private WyrmlingsState _state;
+    private string _detail = "";
+    private string? _problem;
+    private bool _on;
+
+    internal WyrmlingsCard(EnhancementsModel owner) => _owner = owner;
+
+    public string Title => BgdaExecutable.WyrmlingsCardName;
+
+    /// <summary>What it does in the game.</summary>
+    public string Description =>
+        "Ciraxis made a monster. In a level, a Dragon with scale= is a wyrmling at that percentage of his size (" +
+        $"{LevelObjects.WyrmlingScaleMin} to {LevelObjects.WyrmlingScaleMax}; {LevelObjects.WyrmlingPreset} is a third); Dragons " +
+        "without it stay Ciraxis, the boss. " + BgdaExecutable.WyrmlingEveryText + " " + BgdaExecutable.WyrmlingAtThirdText + " It " +
+        "needs the dragon's archive (dragon.lmp): ICECAVE3 and SNOWPEAK have it; elsewhere the game loads it from the disc as " +
+        "the level starts, which takes about 2.1 MB more of the level's memory. Each wyrmling takes five of the level's monster " +
+        "slots, its own and its four hit zones'. A wyrmling gets its properties, so callName (for the Kill counter template) and " +
+        "deathScript work on it; waking one by name shows the boss bar and starts his music. In the level editor, Add Object " +
+        "has a White Dragon Wyrmling. It works with or without the new feats, the other cards and three players.";
+
+    public bool On
+    {
+        get => _on;
+        set
+        {
+            if (SetProperty(ref _on, value)) _owner.Edited();
+        }
+    }
+
+    /// <summary>The wyrmlings in the executable as it was loaded or last saved.</summary>
+    public WyrmlingsState State => _state;
+
+    /// <summary>The tick box can be used: the file is one the patch knows, and it can go in when it isn't in.</summary>
+    public bool Usable => _state != WyrmlingsState.Unrecognized && (InFile || _problem == null);
+
+    /// <summary>The executable has it now.</summary>
+    public bool InFile => _state == WyrmlingsState.On;
+
+    /// <summary>True when saving changes it in the executable.</summary>
+    public bool Changed => Usable && _on != InFile;
+
+    /// <summary>What is in the file and what saving does with it, in a sentence or two.</summary>
+    public string Status
+    {
+        get
+        {
+            if (_state == WyrmlingsState.Unrecognized)
+                return _detail + " The wyrmlings can't be put in or taken out here.";
+            if (!Usable) return "Can't be put in: " + _problem;
+            if (InFile)
+            {
+                return _on
+                    ? _detail + " Saving keeps it."
+                    : "Taken out when you save: scale= does nothing again and every Dragon is Ciraxis, and the game's own code " +
+                      "goes back where it was.";
+            }
+
+            return _on
+                ? "Goes in when you save. It works with or without the new feats, the other cards and three players."
+                : "Not in this executable: scale= does nothing and every Dragon is Ciraxis. Tick the box to put it in.";
+        }
+    }
+
+    /// <summary>Reads the patch's state from <paramref name="exe"/> (on opening, and after saving).</summary>
+    internal void Load(BgdaExecutable exe)
+    {
+        _state = exe.GetWyrmlingsState(out _detail);
+        _problem = _state == WyrmlingsState.Off ? exe.WyrmlingsCantGoIn() : null;
+        _on = InFile;
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(State));
+    }
+
+    internal void Refresh()
+    {
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(Usable));
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(Changed));
+    }
+}
+
 public sealed class EnhancementsModel : ObservableObject
 {
     private readonly BgdaExecutable _exe;
@@ -1296,7 +1388,8 @@ public sealed class EnhancementsModel : ObservableObject
             "Magic Missiles), and every 5 to 10 seconds of the fight puts the monsters' poison gas on his target (it spares " +
             "him and his lizardmen). The dragon's buffets that knock you back, and the falling ice after them, come twice " +
             "as often, and every 6 to 12 seconds, with a hero near its head, a ring of frost bursts from it: a little cold " +
-            "damage, and every hero in it chilled, blue and slower for about 3 seconds. Eldrith gets her weapon back 5 " +
+            "damage, and every hero in it chilled, blue and slower for about 3 seconds (White Dragon Wyrmlings get none of " +
+            "this). Eldrith gets her weapon back 5 " +
             "seconds after she throws it (a bolt, or in her last form a rain of them), once in each of her forms, so she " +
             "throws it twice as often (it simply reappears in her hand, as it does when she changes form); every 15 to 25 " +
             "seconds of the fight she casts Antimagic Field (fire, cold, lightning and magic don't hurt her for 6 seconds; " +
@@ -1308,6 +1401,7 @@ public sealed class EnhancementsModel : ObservableObject
         Spiders = new SpidersCard(this);
         Champions = new ChampionsCard(this);
         Shadows = new ShadowsCard(this);
+        Wyrmlings = new WyrmlingsCard(this);
         Groups = HeroOrder.Select(h => new SpellGroup(h, Spells.Where(c => c.Info.Hero == h)
                                                            .OrderBy(c => c.Info.Title, StringComparer.CurrentCultureIgnoreCase).ToList()))
                           .Where(g => g.Cards.Count > 0).ToList();
@@ -1322,7 +1416,7 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>
     /// The Enable all / Disable all toggle at the top of the tab: true when every card is ticked, the fifteen spells', the
-    /// three Enemy AI cards', Mini Beholders, the spiders', the Champions' and the Shadows' (each when it can be used). Setting it ticks or
+    /// three Enemy AI cards', Mini Beholders, the spiders', the Champions', the Shadows' and the wyrmlings' (each when it can be used). Setting it ticks or
     /// unticks them all; each card keeps the settings in its boxes.
     /// </summary>
     public bool AllOn
@@ -1330,7 +1424,8 @@ public sealed class EnhancementsModel : ObservableObject
         get => Spells.All(c => c.On) && EnemyAiCards is { } ai && ai.All(c => c.On) &&
                MiniBeholders is { } mini && (mini.On || !mini.Usable) && Spiders is { } spiders && (spiders.On || !spiders.Usable) &&
                Champions is { } champions && (champions.On || !champions.Usable) &&
-               Shadows is { } shadows && (shadows.On || !shadows.Usable);
+               Shadows is { } shadows && (shadows.On || !shadows.Usable) &&
+               Wyrmlings is { } wyrmlings && (wyrmlings.On || !wyrmlings.Usable);
         set
         {
             if (Usable)
@@ -1343,12 +1438,13 @@ public sealed class EnhancementsModel : ObservableObject
             if (Spiders.Usable) Spiders.On = value;
             if (Champions.Usable) Champions.On = value;
             if (Shadows.Usable) Shadows.On = value;
+            if (Wyrmlings.Usable) Wyrmlings.On = value;
         }
     }
 
-    /// <summary>The toggle can be used: the feats, Mini Beholders, the spiders, the Champions or the Shadows can be.</summary>
+    /// <summary>The toggle can be used: the feats, Mini Beholders, the spiders, the Champions, the Shadows or the wyrmlings can be.</summary>
     public bool AllUsable => Usable || MiniBeholders is { Usable: true } || Spiders is { Usable: true } || Champions is { Usable: true } ||
-                             Shadows is { Usable: true };
+                             Shadows is { Usable: true } || Wyrmlings is { Usable: true };
 
     /// <summary>The toggle's text: "Disable all" once every card is ticked, else "Enable all".</summary>
     public string AllText => AllOn ? "Disable all" : "Enable all";
@@ -1384,6 +1480,9 @@ public sealed class EnhancementsModel : ObservableObject
     /// <summary>The Shadows card (the New Enemies part of the tab): a GhostMale with shadow=1 is a Shadow.</summary>
     public ShadowsCard Shadows { get; }
 
+    /// <summary>The White Dragon Wyrmlings card (the New Enemies part of the tab): a Dragon with scale= is a wyrmling.</summary>
+    public WyrmlingsCard Wyrmlings { get; }
+
     /// <summary>Improved Enemy AI's parts in the executable as it was loaded or last saved (0: not in).</summary>
     internal int LoadedEnemyAi { get; private set; }
 
@@ -1405,6 +1504,7 @@ public sealed class EnhancementsModel : ObservableObject
         Spiders.Load(_exe);
         Champions.Load(_exe);
         Shadows.Load(_exe);
+        Wyrmlings.Load(_exe);
         PowerAttackMana = _exe.GetFeatSpells().FirstOrDefault(f => f.Name == "powerattack")?.EnergyCost;
         _namesApplied = false;
         foreach (var card in Spells)
@@ -1430,9 +1530,10 @@ public sealed class EnhancementsModel : ObservableObject
              "with or without three players."
     };
 
-    /// <summary>True when saving changes the executable's spells, Improved Enemy AI, Mini Beholders, the spiders, the Champions or
-    /// the Shadows.</summary>
-    public bool Changed => FeatsChanged || MiniBeholders.Changed || Spiders.Changed || Champions.Changed || Shadows.Changed;
+    /// <summary>True when saving changes the executable's spells, Improved Enemy AI, Mini Beholders, the spiders, the Champions,
+    /// the Shadows or the wyrmlings.</summary>
+    public bool Changed => FeatsChanged || MiniBeholders.Changed || Spiders.Changed || Champions.Changed || Shadows.Changed ||
+                           Wyrmlings.Changed;
 
     /// <summary>True when saving changes the executable's spells or Improved Enemy AI (the feats patch).</summary>
     private bool FeatsChanged => Usable && (Spells.Any(c => c.Changed) || EnemyAiCards.Any(c => c.Changed) ||
@@ -1461,10 +1562,11 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>
     /// Writes the spells (<paramref name="spells"/> from <see cref="ReadSpells"/>), Improved Enemy AI (the three Enemy AI cards'
-    /// parts), Mini Beholders, the spiders, the Champions and the Shadows into the executable as the tab says: put in, updated,
-    /// their settings changed, or taken out. Each patch is written only when its cards changed (the feats leave the mini
-    /// beholders' stretches alone, and the mini beholders the feats'; the spiders and the Champions are in a pool of their own, in
-    /// stretches of their own; the Shadows in the fourth pool, in stretches More shop items' names go round). Throws
+    /// parts), Mini Beholders, the spiders, the Champions, the Shadows and the wyrmlings into the executable as the tab says: put
+    /// in, updated, their settings changed, or taken out. Each patch is written only when its cards changed (the feats leave the
+    /// mini beholders' stretches alone, and the mini beholders the feats'; the spiders, the Champions and the wyrmlings are in a
+    /// pool of their own, in stretches of their own; the Shadows in the fourth pool, in stretches More shop items' names go
+    /// round). Throws
     /// InvalidOperationException when the file can't take them.
     /// </summary>
     public void ApplySpells(IReadOnlyDictionary<BorrowedSpell, BorrowedSpellSettings> spells)
@@ -1480,6 +1582,7 @@ public sealed class EnhancementsModel : ObservableObject
         if (Spiders.Changed) _exe.SetSpiders(Spiders.On);
         if (Champions.Changed) _exe.SetChampions(Champions.On);
         if (Shadows.Changed) _exe.SetShadows(Shadows.On);
+        if (Wyrmlings.Changed) _exe.SetWyrmlings(Wyrmlings.On);
     }
 
     // ═══════════════════════════════ GTEXT.LMP: the names ═══════════════════════════════
@@ -1628,10 +1731,11 @@ public sealed class EnhancementsModel : ObservableObject
                    $"Mini Beholders keep {mini:N0} bytes of it ({BgdaExecutable.MiniBeholdersStretches} stretches the feats leave free), " +
                    (MiniBeholders.On ? "which they use; " : "in or not; ") +
                    $"{BgdaExecutable.FeatPoolBytes - used - mini:N0} bytes are free for more. {BgdaExecutable.SpidersCardName} and " +
-                   $"{BgdaExecutable.ChampionsCardName} go into a third pool of such code, {BgdaExecutable.Pool3Stretches} stretches and " +
-                   $"{BgdaExecutable.Pool3Bytes:N0} bytes, which nothing else uses, each in stretches of its own: the spiders take " +
-                   $"{BgdaExecutable.SpidersBytes:N0} bytes of it when in and the Champions {BgdaExecutable.ChampionsBytes:N0}, leaving " +
-                   $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0) - (Champions.On ? BgdaExecutable.ChampionsBytes : 0):N0} free. " +
+                   $"{BgdaExecutable.ChampionsCardName} and {BgdaExecutable.WyrmlingsCardName} go into a third pool of such code, " +
+                   $"{BgdaExecutable.Pool3Stretches} stretches and {BgdaExecutable.Pool3Bytes:N0} bytes, which nothing else uses, each in " +
+                   $"stretches of its own: the spiders take {BgdaExecutable.SpidersBytes:N0} bytes of it when in, the Champions " +
+                   $"{BgdaExecutable.ChampionsBytes:N0} and the wyrmlings {BgdaExecutable.WyrmlingsBytes:N0}, leaving " +
+                   $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0) - (Champions.On ? BgdaExecutable.ChampionsBytes : 0) - (Wyrmlings.On ? BgdaExecutable.WyrmlingsBytes : 0):N0} free. " +
                    $"A fourth pool of unused game code and data, {BgdaExecutable.Pool4Stretches} stretches and " +
                    $"{BgdaExecutable.Pool4Bytes:N0} bytes (the largest {BgdaExecutable.Pool4Largest:N0}), is kept for the next new " +
                    $"enemies and features. {BgdaExecutable.ShadowsCardName} take {BgdaExecutable.ShadowsBytes:N0} bytes of it when in " +
@@ -1657,6 +1761,7 @@ public sealed class EnhancementsModel : ObservableObject
         Spiders?.Refresh();
         Champions?.Refresh();
         Shadows?.Refresh();
+        Wyrmlings?.Refresh();
         OnPropertyChanged(nameof(AllOn));
         OnPropertyChanged(nameof(AllText));
         OnPropertyChanged(nameof(StateText));

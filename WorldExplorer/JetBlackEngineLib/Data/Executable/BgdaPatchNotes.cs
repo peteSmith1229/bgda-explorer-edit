@@ -194,6 +194,7 @@ public static class BgdaPatchNotes
         Add(BgdaExecutable.SpidersCardName, e => State(e.GetSpidersState()));
         Add(BgdaExecutable.ChampionsCardName, e => State(e.GetChampionsState()));
         Add(BgdaExecutable.ShadowsCardName, e => State(e.GetShadowsState()));
+        Add(BgdaExecutable.WyrmlingsCardName, e => State(e.GetWyrmlingsState()));
         Add("Friendly Cats", e => State(e.GetFriendlyCatsState()));
     }
 

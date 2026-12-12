@@ -58,7 +58,8 @@ Alliance II files are read with the Dark Alliance formats for now.
     whether the monster's archive is in the GOB or loaded from the disc (see the GOB's Overview for the memory), and
     warns when more than 64 objects have a callName (the game keeps no more). Count them with the Kill counter
     template in the level script's Code view. For Shadows, pick `GhostMale` and type `shadow=1` in the properties
-    (an ordinary ghost ignores its callName).
+    (an ordinary ghost ignores its callName). For white dragon wyrmlings, pick `Dragon` and type `scale=33`: each
+    takes five monster slots (its own and its four hit zones'), and they suit open places.
   - **Check the level**: lists what would go wrong in the game, problems first, each with Show (on the map) and
     Show in 3D where it has a place. Problems: a script function an object (dialogScript=, deathScript=, action=,
     key=, exclamationSc=), a conversation or the level script (callScript) runs that the level script doesn't have;
@@ -190,6 +191,15 @@ Alliance II files are read with the Dark Alliance formats for now.
     ghost) says whether it is a Shadow and what it does, and what is wrong: the Shadows not in the executable,
     `Shadow=1` (the game wants `shadow=` exactly), properties on a ghost that isn't a Shadow (the game ignores them)
     or `shadow=` on anything but a `GhostMale`.
+    **White Dragon Wyrmling** is a `Dragon` with `scale=33`: with White Dragon Wyrmlings in the executable (Executable
+    Tuning's Enhancements tab, see below) it is Ciraxis at a third of his size, fighting as an ordinary monster;
+    `scale=` can be 10 to 300, a percentage of his size. A `Dragon` without `scale=` (or with 0, less, or 100) is
+    Ciraxis himself, the boss. A wyrmling gets its properties, so a callName lets the Kill counter template count it
+    (don't wake one by name: that shows the boss bar and starts his music). It needs the dragon's `dragon.lmp`, which
+    ICECAVE3 and SNOWPEAK have; elsewhere the game loads it from the disc (about 2.1 MB more of the level's memory).
+    A `Dragon` takes five monster slots, its own and its four hit zones'. The note under the properties (here and in
+    the properties panel) says which it is, with its health, XP, claw and breath, and what is wrong: the wyrmlings
+    not in the executable, `Scale=33` (the game wants `scale=` exactly), or a value without a number.
     A **Cat** wanders: it stands, walks, gallops and sits down by itself. **Sitting Cat** is a `Cat` with `type=1`:
     it sits for good, now and then playing another sitting idle (a cat by the fire). `color=1` to `9` picks a
     cat's coat (`cata` to `cati` in `CAT.LMP`); without it the coat is random. The game's Cat stops the heroes
@@ -216,7 +226,8 @@ Alliance II files are read with the Dark Alliance formats for now.
   Set the position, the facing (one of 16 directions) and any `name=value` properties, e.g.
   `callName=Patron1`. Undo works as for other edits, and Ctrl+S saves the object into the level's `objects.ob`.
   Each new object takes a slot in one of the level's object pools: a chest takes a small slot, and a character
-  or a `UserParamProp` takes a monster slot. The level budget shows how many are left.
+  or a `UserParamProp` takes a monster slot (a `Dragon` five: its own and its four hit zones'). The level budget shows
+  how many are left.
 - **Edit scripts**: select a level script (`script.scr`) to open the Script view, which lists every call the
   script makes to the engine (quests, dialogs, rewards, variables, monsters…) by function, with its values.
   Change a number or a piece of text and press Enter; Ctrl+Z undoes it, and Ctrl+S saves it into the GOB with
@@ -427,7 +438,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   ranks). The tab
   groups them by hero (Adrianna's, Kromlech's, Vahn's, each in alphabetical order); each card shows its tick box and
   opens to its settings. The Enable all toggle at the top of the tab ticks every card at once, the Enemy AI cards,
-  Mini Beholders, Sword, Phase & Broodmother Spiders, Champion Monsters and Shadows below included (each keeps its settings); once every card is ticked it reads
+  Mini Beholders, Sword, Phase & Broodmother Spiders, Champion Monsters, Shadows and White Dragon Wyrmlings below included (each keeps its settings); once every card is ticked it reads
   Disable all and
   unticks them all:
   - Xantam's Fire for Adrianna: the beholder Xantam's fire trails, which burn the monsters in their path;
@@ -537,7 +548,8 @@ Alliance II files are read with the Dark Alliance formats for now.
     fight puts the monsters' poison gas on his target (radius 40, 5 seconds; it spares him and his lizardmen);
   - the dragon's buffets that knock the heroes back, and the falling ice after them, come twice as often, and every
     6 to 12 seconds, with a hero within 110 of its head, a ring of frost (Shatter's) bursts from it: 3 to 6 cold
-    damage, and every hero in it chilled (blue and slower for about 3 seconds);
+    damage, and every hero in it chilled (blue and slower for about 3 seconds). White dragon wyrmlings get none of
+    this;
   - Eldrith gets her thrown weapon back 5 seconds after a throw (a bolt, or her last form's rain of them), once in
     each of her forms, so she throws it twice as often (it reappears in her hand, as it does when she changes form);
     every 15 to 25 seconds of the fight she casts Antimagic Field (fire, cold, lightning and magic don't hurt her for
@@ -605,8 +617,8 @@ Alliance II files are read with the Dark Alliance formats for now.
   half of such a blow, an immune one none; a chill, poison or a hit's flash still shows over the colour. A Champion
   spider can be a Sword, Phase or Broodmother spider too, and the bonuses stack (a Swift Sword Spider is four times as
   fast). It goes into the third pool, in stretches the spiders don't use (it takes 2,108 bytes, leaving 2,328 with
-  both in), in and out by itself, with or without the spiders, the other cards and three players. It was played in
-  the game as Champion test 1.
+  both in, 1,060 with the wyrmlings too), in and out by itself, with or without the spiders, the other cards and three
+  players. It was played in the game as Champion test 1.
 
   **Shadows**, another tick box of its own, makes the crypt ghost a monster. In a level, a `GhostMale` with `shadow=1`
   is a Shadow; ghosts without it stay the game's harmless ones, byte for byte. A Shadow is drawn dark and
@@ -621,6 +633,21 @@ Alliance II files are read with the Dark Alliance formats for now.
   other cards. More shop items' item names go round it; names already where it goes are moved round it when it goes
   in, if there is room for them there (the card says so; if there isn't, it says to take some extra items out first).
   It was played in the game as Shadows test 1, in CRYPT1.
+
+  **White Dragon Wyrmlings**, another tick box of its own, makes Ciraxis a monster. In a level, a `Dragon` with
+  `scale=` is a wyrmling at that percentage of his size (10 to 300; `scale=33` is a third); Dragons without it stay
+  Ciraxis, byte for byte in what he does. A wyrmling has his model and his moves: it stays where it is, claws a hero
+  at its head, breathes ice boulders at one in front of it, jumps round with a stomp at one behind it, and now and
+  then takes off with a wing gust and lands somewhere else near a hero (or back where it was, if it finds no room).
+  Its ice-armour plates break off as it weakens. Everything scales with its size: its drawn size, its hit zones, its
+  claw and wing gust (10 times the size, rounded), its breath boulders (2 to 3 times that, drawn to its size, and they
+  spare other monsters), its stomp and its shakes; its health and XP go by the square of its size (at a third, 163
+  health on Normal with one player against his 1,500, and 10.9% of his XP). It has none of his boss ways: no boss bar,
+  no boss music or its stop, no `ciraxisDead` (killing wyrmlings never opens ICECAVE3's exit), no camera pull-back
+  and no ice from the ceiling, and Aggressive Bosses leaves it alone (its frost ring and faster flights are his). It
+  goes into the third pool (22 of its stretches, 1,268 bytes, none the spiders' or the Champions'), in and out by
+  itself, with or without the other cards and three players; a file with wyrmlings test 1's version is left alone.
+  It was played in the game as wyrmlings test 2, four of them on the way to Ciraxis in ICECAVE3.
 
   They go into game code nothing ever runs (about 40 KB of it in 99 stretches, the same in the stock executable and
   every three-player build, so three players can still be turned on or off), the borrowed spells' names and
