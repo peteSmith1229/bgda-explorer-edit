@@ -1724,6 +1724,8 @@ public sealed class EnhancementsModel : ObservableObject
             var used = WillBeIn.Count > 0 || EnemyAiCards.Any(c => c.On) ? BgdaExecutable.BorrowedSpellsBytes : 0;
             var mini = BgdaExecutable.MiniBeholdersBytes;
             var shops = _exe.ShopExtrasBytes;
+            var rows = _exe.LevelRowsBytes;
+            var acts = _exe.ActListsBytes;
             return $"New feats, the Enemy AI cards and Mini Beholders go into game code that nothing ever runs: " +
                    $"{BgdaExecutable.FeatPoolStretches} stretches, {BgdaExecutable.FeatPoolBytes:N0} bytes, the same in the stock " +
                    "executable and every three-player build. " +
@@ -1735,14 +1737,17 @@ public sealed class EnhancementsModel : ObservableObject
                    $"{BgdaExecutable.Pool3Stretches} stretches and {BgdaExecutable.Pool3Bytes:N0} bytes, which nothing else uses, each in " +
                    $"stretches of its own: the spiders take {BgdaExecutable.SpidersBytes:N0} bytes of it when in, the Champions " +
                    $"{BgdaExecutable.ChampionsBytes:N0} and the wyrmlings {BgdaExecutable.WyrmlingsBytes:N0}, leaving " +
-                   $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0) - (Champions.On ? BgdaExecutable.ChampionsBytes : 0) - (Wyrmlings.On ? BgdaExecutable.WyrmlingsBytes : 0):N0} free. " +
+                   $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0) - (Champions.On ? BgdaExecutable.ChampionsBytes : 0) - (Wyrmlings.On ? BgdaExecutable.WyrmlingsBytes : 0) - rows:N0} free. {BgdaExecutable.LevelRowsName} (New Areas) " +
+                   (rows > 0 ? $"also use {rows:N0} bytes of it in this executable (its code, rows and level names). " : "use none of it in this executable. ") +
                    $"A fourth pool of unused game code and data, {BgdaExecutable.Pool4Stretches} stretches and " +
                    $"{BgdaExecutable.Pool4Bytes:N0} bytes (the largest {BgdaExecutable.Pool4Largest:N0}), is kept for the next new " +
                    $"enemies and features. {BgdaExecutable.ShadowsCardName} take {BgdaExecutable.ShadowsBytes:N0} bytes of it when in " +
                    $"({BgdaExecutable.ShadowsStretches} stretches), and {BgdaExecutable.ShopExtrasName} (Items tab, Shops page) uses " +
                    "it for its code and item names, which go round the Shadows: " +
                    (shops > 0 ? $"{shops:N0} bytes in this executable" : "none in this executable, as it has no extra or random shop items") +
-                   $"; {BgdaExecutable.Pool4Bytes - (Shadows.On ? BgdaExecutable.ShadowsBytes : 0) - shops:N0} bytes are left.";
+                   $". {BgdaExecutable.ActListsName} (New Areas) " +
+                   (acts > 0 ? $"also take {acts:N0} bytes of it in this executable (its act lists)" : "take none of it in this executable") +
+                   $"; {BgdaExecutable.Pool4Bytes - (Shadows.On ? BgdaExecutable.ShadowsBytes : 0) - shops - acts:N0} bytes are left.";
         }
     }
 

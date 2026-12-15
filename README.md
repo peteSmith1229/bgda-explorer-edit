@@ -384,7 +384,8 @@ Alliance II files are read with the Dark Alliance formats for now.
   model table in Executable Tuning › Items › Models and point an item at it.
 - **Tools** for the selected game are in the Tools menu, the Tools drop-down on the toolbar and the start page. For
   Dark Alliance: Executable Tuning (the XP each of the 40 levels needs, starting stats, feats and spells, items,
-  monster HP, three-player co-op and difficulty scaling, enhancements, saved to a copy of `SLES_506.72`) and the Save
+  monster HP, three-player co-op and difficulty scaling, enhancements, settings and saved state for new levels,
+  saved to a copy of `SLES_506.72`) and the Save
   Game Editor (memory-card exports, `.psu`). For Dark Alliance II: Executable Tuning, which makes the PCSX2 cheat
   file of the three-player mod, and Build Three-Player ISO. Games without tools yet say so. Edit Script Rewards and
   Insert Reward at Call Site work on one level script, so they are where a script is: right-click a `.scr` in the
@@ -661,6 +662,39 @@ Alliance II files are read with the Dark Alliance formats for now.
   classes the game never builds, among them a cut shop restocker, and functions nothing calls) is kept for the next new
   enemies and features. It was played through in the game with a tripwire in every stretch (room test 3). The
   Shadows and the Shops page's More items use it; the tab's room text counts what they take.
+- **Give a new level its settings and saved state** on Executable Tuning's New Areas tab, for a level added to the disc
+  (a GOB the game doesn't know). The tab has two groups, each a patch of its own, put in, changed or taken out here, in
+  game code nothing runs (the level settings in the third pool, the act lists in the fourth), with or without the other
+  tabs' patches. Nothing is written until you save; a row with a mistake stops the save with a message naming the row and
+  the reason.
+  - **Level settings**: the game looks a level's name up in a table of settings, and a name that contains none of the game's
+    row names gets the last row, hostile and Act 3. Each level added here (up to six) has a name (its file name without `.GOB`, in lower case, 1
+    to 8 characters of `a-z 0-9 _`) and either a row of its own, copied from the default row or from one of the game's,
+    or the same as one of the game's rows (which costs no room). A row's settings are Friendly area (no attacking, no
+    feats), its act (Act 1, 2 or 3: a Recall potion takes the heroes to the Tavern, the Mine Camp or `swamp1`) and No
+    Recall; the boxes and the whole flags word in hex stay in step, and the word can be typed. A note says what the
+    game would give the level without it, and warns when its name is a game row's or a level's on the disc.
+  - **Saved state**: a level in one of the four act lists keeps its state (dead monsters, broken pots, opened chests, the
+    explored automap) between visits and in the save; a level in none starts fresh every time. A level has an act and a
+    block in bytes (a multiple of 128, at least 2,176); the blocks of an act's levels add up to at most 202,112 and an
+    act holds 20 levels, so Acts 1 and 2, which are full, can't take one. A table of the four acts (levels, sum of
+    blocks, room left, slots left) follows your edits. The block must hold everything the level stores. When a level's
+    state doesn't fit its block, the game does one of these: it drops some of the loot, debris and bodies lying about
+    (harmless); or it stores a bad block, and entering that level again then crashes, and a save made afterwards keeps
+    the bad block until an act change clears it; or, with nothing it can drop, it writes past the block into the next
+    stored level's. Entering a level that is in another act's list changes the current act and clears the state stored
+    for the act the heroes came from, so a level should be in the list of the act the heroes reach it in; since Acts 1
+    and 2 are full, a new area reached from Act 1 or Act 2 levels can't keep its state safely with this tab. An optional
+    box gives a level the game has no name for its own name on the save/load screen. Once a game has stored a level, it
+    is rebuilt from the save, so later changes to its objects don't show in that game.
+  - The same level name can be in both groups; twice in one is refused. If a file's level settings or act lists aren't
+    the game's or this patch's, the tab says so, doesn't let you edit that group and leaves those bytes alone. The patch
+    notes name both patches and every level in them.
+
+  They are WorldExplorer's version of `levelrows.py` ("rows1") and `actlists.py` ("acts1"), both played in the game
+  (the dwarf house: no attacking or feats, Recall to the Mine Camp; `shells1` in Act 3 with 6,656 bytes: the bodies, loot and
+  kill counter were as left after a save and a reload); they write the same bytes as those tools, byte for byte, on the
+  stock executable and on three-player builds.
 - **Any player in a free panel** with three players (the three-player patch's ADRIANNA28 build), as in Champions of
   Norrath: any player can take a free panel of the inventory or a shop. A player's panel is drawn on his own side
   (at first player 1 left, players 2 and 3 right); when a side is free, whichever player is out presses the button and
