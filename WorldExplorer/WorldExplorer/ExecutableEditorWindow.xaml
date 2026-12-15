@@ -359,6 +359,10 @@
             <TabItem Header="Enhancements">
                 <views:EnhancementsView x:Name="enhancementsView" Margin="0,2,0,0" />
             </TabItem>
+
+            <TabItem Header="New Areas">
+                <views:NewAreasView x:Name="newAreasView" Margin="0,2,0,0" />
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>

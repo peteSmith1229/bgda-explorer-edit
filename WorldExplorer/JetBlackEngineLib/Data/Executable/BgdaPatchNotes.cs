@@ -91,6 +91,8 @@ public static class BgdaPatchNotes
         Section(notes, "Item models", () => ModelChanges(before, after));
         Section(notes, "Shops", () => ShopChanges(before, after));
         Section(notes, BgdaExecutable.ShopExtrasName, () => ShopExtrasChanges(before, after));
+        Section(notes, BgdaExecutable.LevelRowsName, () => LevelRowsChanges(before, after));
+        Section(notes, BgdaExecutable.ActListsName, () => ActListsChanges(before, after));
         Section(notes, "Enchant glow", () =>
             Diff(Read(() => (object)before.GetEnchantGlow()), Read(() => (object)after.GetEnchantGlow()), ""));
         Section(notes, "Glow styles", () => OnEither(before, after, e => e.GetGlowStylesState() == GlowStylesState.On)
@@ -183,6 +185,8 @@ public static class BgdaPatchNotes
         Add("Corrosive and Corrosive Burst", e => State(e.GetCorrosiveState()));
         Add("Wisdom & Charisma", e => State(e.GetWisdomCharismaState()));
         Add(BgdaExecutable.ShopExtrasName, e => State(e.GetShopExtrasState()));
+        Add(BgdaExecutable.LevelRowsName, e => State(e.GetLevelRowsState()));
+        Add(BgdaExecutable.ActListsName, e => State(e.GetActListsState()));
         Add("Who may use it", e => State(e.GetWhoMayUseState()));
         Add("Items lying in levels (ItemProp fix)", e => State(e.GetItemPropFixState()));
         Add("More item models", e => State(e.GetModelTableState()));
@@ -386,6 +390,44 @@ public static class BgdaPatchNotes
 
         if (a.FreshEachVisit != b.FreshEachVisit)
             yield return a.FreshEachVisit ? "New random items every visit" : "The same random items every visit";
+    }
+
+    private static string LevelRowText(LevelRowSetting l) => l.IsOwn
+        ? $"{l.Name}: its own row, from {l.Base}, flags 0x{l.Flags:X8}"
+        : $"{l.Name}: uses the row of {l.Use}";
+
+    private static IEnumerable<string> LevelRowsChanges(BgdaExecutable before, BgdaExecutable after)
+    {
+        bool On(BgdaExecutable e) => e.GetLevelRowsState() == LevelRowsState.On;
+        if (!OnEither(before, after, On)) yield break;
+        var b = (Read(() => On(before) ? before.GetLevelRowSettings() : null) ?? new List<LevelRowSetting>()).Select(LevelRowText).ToList();
+        var a = (Read(() => On(after) ? after.GetLevelRowSettings() : null) ?? new List<LevelRowSetting>()).Select(LevelRowText).ToList();
+        foreach (var line in a)
+        {
+            if (!b.Remove(line)) yield return line;
+        }
+
+        foreach (var line in b) yield return line + " (taken out)";
+    }
+
+    private static IEnumerable<string> ActListsChanges(BgdaExecutable before, BgdaExecutable after)
+    {
+        bool On(BgdaExecutable e) => e.GetActListsState() == ActListsState.On;
+        if (!OnEither(before, after, On)) yield break;
+        var b = Read(() => On(before) ? before.GetActListsSettings() : null) ?? ActListsSettings.None;
+        var a = Read(() => On(after) ? after.GetActListsSettings() : null) ?? ActListsSettings.None;
+        var old = b.Levels.Select(l => $"Act {l.Act}: {l.Name}, block {l.Block}").ToList();
+        foreach (var l in a.Levels)
+        {
+            var line = $"Act {l.Act}: {l.Name}, block {l.Block}";
+            if (!old.Remove(line)) yield return line;
+        }
+
+        foreach (var line in old) yield return line + " (taken out)";
+        if (a.OwnNameAsKey != b.OwnNameAsKey)
+            yield return a.OwnNameAsKey
+                ? "A level the game has no name for shows its own name on the save/load screen"
+                : "A level the game has no name for no longer shows its own name on the save/load screen";
     }
 
     private static IEnumerable<string> LootChanges(BgdaExecutable before, BgdaExecutable after)

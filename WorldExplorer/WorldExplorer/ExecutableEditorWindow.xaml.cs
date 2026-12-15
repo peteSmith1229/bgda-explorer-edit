@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // COMPLETE FILE — replace WorldExplorer/WorldExplorer/ExecutableEditorWindow.xaml.cs
 //
-// Tabs: XP per Level, Starting Stats, Feats & Spells, Items, Monster HP, Three Players, Enhancements.
+// Tabs: XP per Level, Starting Stats, Feats & Spells, Items, Monster HP, Three Players, Enhancements, New Areas.
 // A bad value in ANY tab aborts the save with a message; nothing is written.
 //
 // Items (Views/ItemEditorView, ItemEditorModel): weapons, armour and other items, their models,
@@ -43,6 +43,15 @@
 // copy, one save for both) and their icons in ICONS.LMP (found like GTEXT.LMP), saved after the
 // executable; Power Attack's and Sorcerer's Blood's names (and Power Attack's icon) are the game's own,
 // and Power Attack's mana is its record's on Feats & Spells.
+//
+// New Areas (Views/NewAreasView, NewAreasModel): what a new level (a GOB added to the disc) needs from the executable. Level settings
+// (BgdaExecutable.LevelRows.cs): a settings row for the level's name (friendly area, act, no Recall); Saved state
+// (BgdaExecutable.ActLists.cs): the level in an act's list, so its state is kept between visits and in the save, and the save/load
+// screen's fallback name. NewAreasModel.Read checks both before the file name is asked for; Apply writes them once it is chosen, after
+// every other tab's patch, both or neither. The level settings use 15 stretches of pool 3 that no other patch uses; the act lists use
+// one of three stretches of pool 4 that More shop items' texts may take too (each skips a stretch the other holds), so going last means
+// the act lists are placed in what the other tabs have left, and are checked against the file the others have made. A group the
+// file's bytes don't match is shown as such and left alone.
 //
 // XP per Level: the game's 40 levels (after level 40 it keeps 99,999,999, which no one reaches).
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -297,6 +306,7 @@ public partial class ExecutableEditorWindow : Window
     private readonly List<HudRow> _hudRows;
     private readonly ItemEditorModel _items;
     private readonly EnhancementsModel _enhancements;
+    private readonly NewAreasModel _newAreas;
 
     /// <summary>Where the game's files are looked for: next to the executable, then the data folder in Settings.</summary>
     private readonly string?[] _gameFolders;
@@ -381,6 +391,10 @@ public partial class ExecutableEditorWindow : Window
         };
         if (ItemEditorModel.FindGameFile("ICONS.LMP", _gameFolders) is { } icons)
             EnhancementsView.TryLoadIcons(_enhancements, icons, this, quiet: true);
+
+        // ── New Areas tab: level settings and saved state for new levels, read from the executable itself ──
+        _newAreas = new NewAreasModel(_exe);
+        newAreasView.DataContext = _newAreas;
 
         _monsters = BgdaMonsters.Open(exe.FilePath);
         _monsterRows = _monsters.GetMonsters().Select(mon => new MonsterRow
@@ -473,12 +487,14 @@ public partial class ExecutableEditorWindow : Window
         CommitGrid(featGrid);
         CommitGrid(monsterGrid);
         CommitGrid(difficultyGrid);
+        newAreasView.CommitEdits();
 
         var wantThreePlayers = threePlayerCheck.IsChecked == true;
         ThreePlayerSettings? threePlayerSettings;
         HudLayout? hudLayout;
         DifficultyScaling? difficulty;
         IReadOnlyDictionary<BorrowedSpell, BorrowedSpellSettings> spells;
+        NewAreasPlan newAreas;
         try
         {
             // the Three Players and Enhancements tabs are only read and checked here; they are applied
@@ -493,6 +509,7 @@ public partial class ExecutableEditorWindow : Window
             ApplyFeatEdits();
             ApplyMonsterEdits();
             _items.Apply(); // checks every item box, then writes them all or none
+            newAreas = _newAreas.Read(); // after the Items tab's writes, so it is checked against the file they have made
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -517,6 +534,9 @@ public partial class ExecutableEditorWindow : Window
             ApplyThreePlayers(wantThreePlayers, threePlayerSettings);
             if (wantThreePlayers) ApplyHudLayout(hudLayout);
             if (difficulty is not null) _exe.SetDifficultyScaling(difficulty);
+            // last: the New Areas tab's level settings (pool 3 stretches no other patch uses) and act lists (pool 4 stretches that More
+            // shop items' texts may also use, each skipping what the other holds) go in after everything else has been written, both or neither
+            _newAreas.Apply(newAreas);
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
@@ -537,6 +557,7 @@ public partial class ExecutableEditorWindow : Window
         var spellIconsSaved = _enhancements.IconsNeedSaving && SaveSpellIcons();
         var enhancements = _enhancements.FilesNote(namesSaved);
         _enhancements.Reload();
+        _newAreas.Reload();
         var cutscenes = UpdateGameCutscenes(wantThreePlayers, stateBefore);
         var others = new List<string>();
         if (namesSaved) others.Add("GTEXT.LMP");

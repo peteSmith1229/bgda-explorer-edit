@@ -1,0 +1,217 @@
+<UserControl x:Class="WorldExplorer.Views.NewAreasView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:local="clr-namespace:WorldExplorer"
+             mc:Ignorable="d" d:DesignWidth="1060" d:DesignHeight="560"
+             d:DataContext="{d:DesignInstance Type=local:NewAreasModel}">
+    <!-- The New Areas tab of Executable Tuning. DataContext: NewAreasModel; the Level settings grid's rows: LevelSettingsRow (Levels);
+         the Saved state grid's rows: SavedStateRow (Saved); the act table's lines: ActBudgetLine (ActTable). Every text is the model's. -->
+    <UserControl.Resources>
+        <Style x:Key="Help" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+        </Style>
+        <Style x:Key="Heading" TargetType="TextBlock" BasedOn="{StaticResource Text.Section}">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="0,14,0,6" />
+        </Style>
+        <Style x:Key="Problem" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,6,0,0" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+        </Style>
+        <Style x:Key="Caution" TargetType="TextBlock" BasedOn="{StaticResource Problem}">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+        </Style>
+
+        <!-- one paragraph of a group's introduction -->
+        <DataTemplate x:Key="Paragraph">
+            <TextBlock Style="{StaticResource Help}" Text="{Binding}" />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="0,2,14,8">
+            <TextBlock Style="{StaticResource Help}" Text="{Binding Intro}" />
+
+            <!-- ═══ Level settings ═══ -->
+            <TextBlock Style="{StaticResource Heading}" Margin="0,8,0,6" Text="{Binding LevelsHeading}" />
+            <ItemsControl ItemsSource="{Binding LevelsIntro}" ItemTemplate="{StaticResource Paragraph}" Focusable="False" />
+            <TextBlock Style="{StaticResource Help}" Text="{Binding LevelsStateText}" />
+            <DockPanel Margin="0,2,0,6">
+                <Button DockPanel.Dock="Left" Content="Add level" Click="AddLevel_Click" IsEnabled="{Binding CanAddLevel}"
+                        ToolTip="{Binding AddLevelTip}" />
+                <Button DockPanel.Dock="Left" Content="Remove level" Margin="6,0,0,0" Click="RemoveLevel_Click"
+                        IsEnabled="{Binding CanRemoveLevel}" ToolTip="{Binding RemoveLevelTip}" />
+                <TextBlock Style="{StaticResource Help}" Margin="10,0,0,0" VerticalAlignment="Center" Text="{Binding LevelsStatus}" />
+            </DockPanel>
+            <DataGrid x:Name="levelGrid" ItemsSource="{Binding Levels}" SelectedItem="{Binding SelectedLevel, Mode=TwoWay}"
+                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
+                      SelectionMode="Single" HorizontalAlignment="Left" MinHeight="60" IsEnabled="{Binding LevelsUsable}"
+                      PreviewMouseWheel="Grid_PreviewMouseWheel">
+                <!-- Fixed widths only: a DataGrid sizes a star (*) column from its viewport, and while it has no usable width
+                     it squeezes every column to its minimum, leaving the cells empty. -->
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="" Width="22">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="!" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger}" HorizontalAlignment="Center"
+                                           ToolTip="{Binding Problem}" Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Level name" Width="100"
+                                        Binding="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <DataGridTemplateColumn Header="Settings" Width="170">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <ComboBox ItemsSource="{x:Static local:NewAreasModel.ModeChoices}" DisplayMemberPath="Text" SelectedValuePath="Value"
+                                          SelectedValue="{Binding Kind, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Game row" Width="110">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <ComboBox ItemsSource="{x:Static local:NewAreasModel.StockRowChoices}" DisplayMemberPath="Text" SelectedValuePath="Value"
+                                          SelectedValue="{Binding Row, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Friendly" Width="62">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" IsEnabled="{Binding CanEditFlags}"
+                                          IsChecked="{Binding Friendly, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          ToolTip="A friendly area: no attacking and no feats, as in the Town, the Tavern and the Mine Camp." />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Act" Width="140">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <ComboBox ItemsSource="{x:Static local:NewAreasModel.LevelActChoices}" DisplayMemberPath="Text" SelectedValuePath="Value"
+                                          IsEnabled="{Binding CanEditFlags}"
+                                          SelectedValue="{Binding ActValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          ToolTip="The act the level counts as. It decides where a Recall potion takes the heroes (in brackets)." />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="No Recall" Width="70">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" IsEnabled="{Binding CanEditFlags}"
+                                          IsChecked="{Binding NoRecall, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                          ToolTip="Sets the row's no-Recall bit (0x01000000)." />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Flags (hex)" Width="100">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBox IsEnabled="{Binding CanEditFlags}" Text="{Binding FlagsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="The whole flags word. The boxes beside it and this word stay in step." />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Note" Binding="{Binding Note}" IsReadOnly="True" Width="360">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextWrapping" Value="Wrap" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Problem" Binding="{Binding Problem}" IsReadOnly="True" Width="260">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                <Setter Property="TextWrapping" Value="Wrap" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <Separator Height="1" Margin="0,18,0,2" />
+
+            <!-- ═══ Saved state ═══ -->
+            <TextBlock Style="{StaticResource Heading}" Text="{Binding SavedHeading}" />
+            <ItemsControl ItemsSource="{Binding SavedIntro}" ItemTemplate="{StaticResource Paragraph}" Focusable="False" />
+            <TextBlock Style="{StaticResource Caution}" Margin="0,0,0,8" Text="{Binding SavedWarning}" />
+            <TextBlock Style="{StaticResource Help}" Text="{Binding SavedStateText}" />
+            <DockPanel Margin="0,2,0,6">
+                <Button DockPanel.Dock="Left" Content="Add level" Click="AddSaved_Click" IsEnabled="{Binding CanAddSaved}"
+                        ToolTip="{Binding AddSavedTip}" />
+                <Button DockPanel.Dock="Left" Content="Remove level" Margin="6,0,0,0" Click="RemoveSaved_Click"
+                        IsEnabled="{Binding CanRemoveSaved}" ToolTip="{Binding RemoveSavedTip}" />
+                <TextBlock Style="{StaticResource Help}" Margin="10,0,0,0" VerticalAlignment="Center" Text="{Binding SavedStatus}" />
+            </DockPanel>
+            <DataGrid x:Name="savedGrid" ItemsSource="{Binding Saved}" SelectedItem="{Binding SelectedSaved, Mode=TwoWay}"
+                      AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
+                      SelectionMode="Single" HorizontalAlignment="Left" MinHeight="60" IsEnabled="{Binding SavedUsable}"
+                      PreviewMouseWheel="Grid_PreviewMouseWheel">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="" Width="22">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="!" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger}" HorizontalAlignment="Center"
+                                           ToolTip="{Binding Problem}" Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Level name" Width="100"
+                                        Binding="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <DataGridTemplateColumn Header="Act" Width="90">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <ComboBox ItemsSource="{x:Static local:NewAreasModel.SavedActChoices}" DisplayMemberPath="Text" SelectedValuePath="Value"
+                                          SelectedValue="{Binding Act, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Block (bytes)" Width="110"
+                                        Binding="{Binding BlockText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <DataGridTextColumn Header="Note" Binding="{Binding Note}" IsReadOnly="True" Width="360">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextWrapping" Value="Wrap" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Problem" Binding="{Binding Problem}" IsReadOnly="True" Width="300">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                <Setter Property="TextWrapping" Value="Wrap" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Style="{StaticResource Heading}" Text="{Binding ActTableHeading}" />
+            <DataGrid ItemsSource="{Binding ActTable}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                      IsReadOnly="True" HeadersVisibility="Column" SelectionMode="Single" HorizontalAlignment="Left"
+                      PreviewMouseWheel="Grid_PreviewMouseWheel">
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="Act" Binding="{Binding Act}" Width="70" />
+                    <DataGridTextColumn Header="Levels" Binding="{Binding Levels}" Width="70" />
+                    <DataGridTextColumn Header="Sum of blocks" Binding="{Binding Sum}" Width="120" />
+                    <DataGridTextColumn Header="Room left" Binding="{Binding RoomLeft}" Width="120" />
+                    <DataGridTextColumn Header="Slots left" Binding="{Binding SlotsLeft}" Width="90" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <CheckBox Margin="0,12,0,2" Content="{Binding FallbackText}" IsChecked="{Binding OwnNameAsKey, Mode=TwoWay}"
+                      IsEnabled="{Binding SavedUsable}" ToolTip="{Binding FallbackNote}" />
+            <TextBlock Style="{StaticResource Help}" Margin="22,0,0,0" Text="{Binding FallbackNote}" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
