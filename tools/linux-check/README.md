@@ -53,8 +53,8 @@ wanted. With 22 files (13 level `.GOB`/`.TEX`, `SLES_506.72`, `ARMOR.YAK`, `EQUI
 `GTEXT.LMP`, `LANGMENU.LMP`, `TMAN1.LMP`, `TMAN2.LMP`, `SHELLS1.GOB`, `PMAINMNU.LMP`) 921 tests ran and 42 skipped.
 
 **`SLES_506.72` must be the stock PAL executable** (MD5 `34874fe1aaed80fe52ad3911a7f304aa`). On 19 December 2026
-the copy in Pete's `Test_files` was a patched build (MD5 `5745e932...`), and 156 executable tests fail against it;
-the stock one was at `BGDA_iso\SLES_506.72`.
+the copy in Pete's `Test_files` was the ADRIANNA26 three-player build (MD5 `5745e9328a8ed3e940ab49ef01b80346`),
+and 156 executable tests fail against it; the stock one was at `BGDA_iso\SLES_506.72`.
 
 ## Reading the report
 
@@ -120,7 +120,7 @@ compiles the whole solution on Linux, application included, which would check ev
 NuGet is blocked. Ubuntu's SDK does include the `Microsoft.NET.Sdk.WindowsDesktop` folder, but whether it is
 complete enough is not known. If you get to try it, record what happened here.
 
-## Checked when written (19 December 2026, branch `Claude` at 2fc1b86)
+## Checked when written (19 December 2026, on top of branch `Claude` at 2fc1b86)
 
 - From a fresh clone and an empty work folder: `lib` built 177 of 202 files in one pass; 56 of 59 test files
   built; 921 tests passed, 0 failed, 42 skipped (game files not to hand); `app` parsed 150 C# files clean.
