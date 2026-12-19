@@ -285,6 +285,15 @@ Alliance II files are read with the Dark Alliance formats for now.
     many are left, sets a flag when they're all dead, with a safety net for the last stragglers; it works for
     Lizardmen and Bulettes, which don't run `deathScript`, and starts from the level's `start`), a reward and a
     level change. They are Lortimer's quest's own code, made general.
+  - **Talking prop**: the heroes can only talk to the game's talking characters (Lortimer's `Drunk`, the
+    `Bartender`, `Torrgeir`…); a model placed as a `UserParamProp` (a seated bar patron, say) ignores `dialogName`
+    and `dialogScript`. Give the model a `callName` in the Level view, then add this template: it writes the talk and
+    a function that starts it, and adds a `PushTrigger` 25 units in front of the model (`message=TalkTo
+    action=patron_talk`) whose prompt the heroes use to talk. The callName field offers the level's callNames; a
+    class name typed there, a name in the wrong capitals, or a character that can talk by itself is pointed out.
+    `TalkTo` reads "Talk to"; for "Talk to Patron", add a key of your own to GTEXT and name it in Prompt text.
+    The Talking character template says so when its callName belongs to a prop, and Check the level warns about
+    `dialogName`/`dialogScript` on an object that can't talk.
   - **The source** is kept in the level's archive as `ntsc_script.bgs`. The game drops entries named `ntsc_…`
     when it loads a level (they are the NTSC version's pictures), so it costs no memory in the game. Code typed
     but not compiled is kept there too when you save, marked as not compiled.

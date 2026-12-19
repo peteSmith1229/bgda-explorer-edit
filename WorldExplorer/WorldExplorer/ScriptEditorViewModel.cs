@@ -1,6 +1,7 @@
 using JetBlackEngineLib.Data.DataContainers;
 using JetBlackEngineLib.Data.Dialogue;
 using JetBlackEngineLib.Data.Scripting;
+using JetBlackEngineLib.Data.World;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -29,6 +30,8 @@ public sealed class ScriptEditorViewModel : EntryEditorViewModel
 
     private readonly string? _entryReadOnlyReason;
     private readonly Func<string, int, string?>? _gameText;
+    private readonly Func<IReadOnlyList<ObjectData>?>? _levelObjects;
+    private readonly Func<IReadOnlyList<ObjectData>, string?>? _addLevelObjects;
     private EditableScript? _script;
     private bool _isEmpty;
     private byte[]? _nextScript;
@@ -39,13 +42,18 @@ public sealed class ScriptEditorViewModel : EntryEditorViewModel
 
     /// <param name="changed">Called after the entry's bytes change (title, tree markers, disassembly).</param>
     /// <param name="gameText">GTEXT's text of a key (key, language), to check the keys the code uses.</param>
+    /// <param name="levelObjects">The level's objects as they will be saved (null when it has none), for the templates.</param>
+    /// <param name="addLevelObjects">Adds objects to the level; null when added, else why not.</param>
     public ScriptEditorViewModel(World world, LmpFile archive, string entryName, bool showRewardTools, Action changed,
-        Func<string, int, string?>? gameText = null)
+        Func<string, int, string?>? gameText = null, Func<IReadOnlyList<ObjectData>?>? levelObjects = null,
+        Func<IReadOnlyList<ObjectData>, string?>? addLevelObjects = null)
         : base(world, archive, entryName, "script", changed)
     {
         ShowRewardTools = showRewardTools;
         _entryReadOnlyReason = ReadOnlyReason;
         _gameText = gameText;
+        _levelObjects = levelObjects;
+        _addLevelObjects = addLevelObjects;
         _callsView = new ListCollectionView(Calls) { Filter = item => IsShown((ScriptCallViewModel)item) };
         ClearFilterCommand = new RelayCommand(() => FilterText = "");
         Code = new ScriptCodeViewModel(this);
@@ -61,6 +69,13 @@ public sealed class ScriptEditorViewModel : EntryEditorViewModel
     /// <summary>Why the Code view can't compile into this script, or null.</summary>
     internal string? CodeReadOnlyReason => _entryReadOnlyReason ??
                                            (_script == null && !_isEmpty ? ReadOnlyReason : null);
+
+    /// <summary>The level's objects as they will be saved, or null when they aren't at hand.</summary>
+    internal IReadOnlyList<ObjectData>? LevelObjects() => _levelObjects?.Invoke();
+
+    /// <summary>Adds objects to the level: null when added, else why not.</summary>
+    internal string? AddLevelObjects(IReadOnlyList<ObjectData> objects) =>
+        _addLevelObjects == null ? "the level isn't open" : _addLevelObjects(objects);
 
     /// <summary>The source kept in the archive (null when there is none).</summary>
     internal ScriptSource? StoredSource() => ScriptSource.Read(Archive.GetEntryBytes(SourceEntryName));

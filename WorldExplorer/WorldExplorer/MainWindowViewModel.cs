@@ -1578,6 +1578,34 @@ public class MainWindowViewModel : ObservableObject
     }
 
     /// <summary>
+    /// A level archive's objects as they will be saved: the Level view's own list when it holds that level (its edits
+    /// reach the archive only when committed), else the archive's objects.ob. Null when it has none.
+    /// </summary>
+    private IReadOnlyList<ObjectData>? LevelObjectsOf(LmpFile lmpFile) =>
+        ReferenceEquals(_levelViewModel.WorldNode?.LmpFileProperty, lmpFile)
+            ? _levelViewModel.ObjectManager.Objects.ToList()
+            : BgdaLevelObjects.Read(lmpFile);
+
+    /// <summary>
+    /// Adds objects to a level archive (the Code view's Talking prop template adds its PushTrigger): through the Level
+    /// view, as one step it can undo, when it holds that level; otherwise into the archive's objects.ob, where the Level
+    /// view finds them when it opens the level. Null when they were added, else why not.
+    /// </summary>
+    private string? AddObjectsToLevelOf(LmpFile lmpFile, IReadOnlyList<ObjectData> objects)
+    {
+        if (ReferenceEquals(_levelViewModel.WorldNode?.LmpFileProperty, lmpFile))
+        {
+            if (!_levelViewModel.IsEditable) return "the level can't be edited";
+            _levelViewModel.AddObjectsToLevel(objects);
+            return null;
+        }
+
+        if (!BgdaLevelObjects.Append(lmpFile, objects)) return $"{lmpFile.Name} has no objects.ob";
+        MainWindow.UpdateTitle();
+        return null;
+    }
+
+    /// <summary>
     /// The editor for a script or cutscene entry: the one already open for it
     /// while the entry still holds the bytes it last wrote (so its undo
     /// history survives switching away), otherwise a new one.
@@ -1770,7 +1798,8 @@ public class MainWindowViewModel : ObservableObject
                 {
                     ScriptEditor = GetEntryEditor(lmpFile, lmpEntry.Label, changed => new ScriptEditorViewModel(
                         World, lmpFile, lmpEntry.Label, GameTools.IsAvailable(GameTools.ScriptRewards, _selectedGame),
-                        changed, GameTextOfFile()));
+                        changed, GameTextOfFile(), () => LevelObjectsOf(lmpFile),
+                        objects => AddObjectsToLevelOf(lmpFile, objects)));
                     // A level without a script (most have an empty script.scr) starts in the Code view.
                     ShowViews(data.Length == 0 ? ContentView.Code : ContentView.Script, ContentView.Script,
                         ContentView.Code, ContentView.Details);

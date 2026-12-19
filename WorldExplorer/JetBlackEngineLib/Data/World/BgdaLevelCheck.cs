@@ -67,6 +67,9 @@ public static class BgdaLevelCheck
     /// <summary>Object properties whose value is a function of the level script (a:b names two).</summary>
     private static readonly string[] FunctionProperties = { "dialogScript", "deathScript" };
 
+    /// <summary>The properties that make an object talk: read only for the classes <see cref="BgdaTalking"/> names.</summary>
+    private static readonly string[] TalkProperties = { "dialogName", "dialogNameu", "dialogScript" };
+
     /// <summary>Object properties whose value is a command (DialogueAction syntax).</summary>
     private static readonly string[] CommandProperties = { "action", "key", "exclamationSc" };
 
@@ -194,6 +197,17 @@ public static class BgdaLevelCheck
             {
                 if (o.GetProperty(property) is { Length: > 0 } value)
                     Command(value, $"{name}'s {property}=", at, property is "key" or "exclamationSc");
+            }
+
+            // Only the talking characters read dialogName and dialogScript (and a few bosses dialogScript, when poked).
+            var talkProperties = TalkProperties.Where(p => o.GetProperty(p) != null).ToList();
+            if (cls != null && talkProperties.Count > 0 && !BgdaTalking.ReadsDialogScript(o.Name))
+            {
+                Add(BgdaLevelIssueKind.Warning, "Objects",
+                    $"{name} has {string.Join(" and ", talkProperties.Select(p => p + "="))}, but the heroes can't talk to a " +
+                    $"{o.Name}: only characters read {(talkProperties.Count == 1 ? "it" : "them")}, so the game ignores " +
+                    $"{(talkProperties.Count == 1 ? "it" : "them")}. To talk to a model, give it a callName and add the " +
+                    "Code view's Talking prop template, which puts a PushTrigger in front of it.", at);
             }
 
             if (o.GetProperty("exclamation") is { Length: > 0 } exclamation && !StoryFlags.IsFlag(exclamation))
