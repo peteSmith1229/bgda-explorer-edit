@@ -176,8 +176,9 @@ start clean.
 
 What is different from Windows:
 
-- **3D is drawn by WPF's software renderer** (there is no GPU). The level view works; whether every detail matches a
-  GPU has not been compared (TAVERN's walls and floors show dark streaks here).
+- **3D is drawn by WPF's software renderer** (there is no GPU). The level view works, but surfaces can show dark
+  streaks that a GPU doesn't draw: TAVERN's `pub.world` walls and floors have them here and not on Windows (compared
+  19 December 2026). Don't chase those as bugs in the app; judge 3D detail on Windows.
 - Fonts are Liberation's (metric-compatible stand-ins for Arial and so on), not Segoe UI, so text widths are close
   but not exact.
 - Not tried yet: sound, video playback, drag and drop from outside the app.
