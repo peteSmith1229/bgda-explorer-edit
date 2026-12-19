@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Check WorldExplorer on Linux, where it cannot really be built.
+"""Check WorldExplorer on Linux.
 
-WorldExplorer is a WPF application: it builds and runs on Windows only. What can be done on a Linux
-machine with no access to NuGet is:
+WorldExplorer is a WPF application for Windows. Where NuGet can be reached, `full` builds the whole
+solution for Windows here, and we_wine.py (beside this file) builds the app and runs it under Wine.
+What can be done on a Linux machine with no access to NuGet is:
 
   lib    build the part of JetBlackEngineLib that doesn't need WPF, with small stand-ins for the few
          WPF types it touches
   test   build and run the library's NUnit tests against that, with a small stand-in for NUnit
   app    check the WPF application's C# files for syntax errors, and its XAML files for being
          well-formed and naming click handlers that exist
-  full   the real thing: build the whole solution for Windows. Needs NuGet (api.nuget.org), which
-         most sandboxes block. Tried only when asked for.
+  full   the real thing: build the whole solution for Windows (compile only). Needs NuGet
+         (api.nuget.org). Tried only when asked for.
 
 Run it from anywhere:  python3 tools/linux-check/we_linux.py [doctor|setup|lib|test|app|full|all]
 See README.md beside this file.
@@ -100,7 +101,7 @@ def cmd_doctor(args):
     ok = have_sdk()
     say(f".NET {major} SDK         {'yes' if ok else 'NO - run: python3 ' + str(Path(__file__).relative_to(REPO)) + ' setup'}")
     reachable = nuget_reachable()
-    say(f"NuGet reachable     {'yes - the real build can be tried (full)' if reachable else 'no - only lib, test and app are possible here'}")
+    say(f"NuGet reachable     {'yes - full builds the real thing, and we_wine.py can run it' if reachable else 'no - only lib, test and app are possible here'}")
     say(f"Work folder         {work_dir(args)}")
     files = test_files_dir(args)
     say(f"Game test files     {files if files else 'none - tests that need game files will be skipped (see README)'}")
@@ -542,7 +543,7 @@ def cmd_app(args):
             say("  " + line)
     else:
         say("App: every XAML file is well-formed, and the event handlers it names exist.")
-    say("App: NOT checked - types, members, usings and bindings. Only a Windows build can tell.")
+    say("App: NOT checked - types, members, usings and bindings. Only the real build (full) can tell.")
     return 1 if bad else 0
 
 
@@ -554,11 +555,10 @@ def cmd_full(args):
     if not nuget_reachable():
         say("NuGet (https://api.nuget.org) can't be reached from here, so the real build can't restore its packages:")
         say("  the Windows desktop reference pack, HelixToolkit.Core.Wpf, SharpGLTF.Toolkit, NUnit, Microsoft.Extensions.Logging.")
-        say("In a Claude sandbox the person can allow the host: claude.ai > Settings > Capabilities > allowed domains")
-        say("(api.nuget.org; restore may also ask for globalcdn.nuget.org). Until then use: lib, test, app.")
+        say("In a Claude Code cloud session the person allows it in the environment's network settings (environment menu >")
+        say("Edit > Network access: tick Allow package managers, or add api.nuget.org). Until then use: lib, test, app.")
         return 1
-    say("Building the whole solution for Windows (compile only; it cannot run here). This route is UNTESTED:")
-    say("it was written where NuGet is blocked. If it fails on something other than your code, say so in the README.")
+    say("Building the whole solution for Windows (compile only; to run it, use we_wine.py run) ...")
     command = ["dotnet", "build", str(SOLUTION_DIR / "WorldExplorer.sln"), "-p:EnableWindowsTargeting=true",
                "-v", "q", "-nologo", "-clp:NoSummary", "-tl:off"]
     say("$ " + " ".join(command))
@@ -580,7 +580,8 @@ def cmd_all(args):
     words = {0: "ok", 1: "FAILED", 2: "ok, but some files were left out that weren't expected to be (see above)"}
     say(f"Library and tests: {words[results['test']]}")
     say(f"Application:       {words[results['app']]}")
-    say("This is not a build of WorldExplorer. The application itself must still be built and tried on Windows.")
+    say("This is not a build of WorldExplorer. Where NuGet can be reached, `full` builds it and we_wine.py runs it;")
+    say("otherwise it must still be built and tried on Windows.")
     return max(results.values())
 
 
