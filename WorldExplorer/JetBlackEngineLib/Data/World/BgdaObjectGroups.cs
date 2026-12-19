@@ -283,7 +283,8 @@ public static class BgdaObjectGroups
             ("Teleporter", "A portal (BTHRONE, CHAPEL, ICECAVE3, TOWERT and WINDWALK each have one)."));
 
         Add(BgdaObjectGroup.Scenery,
-            ("UserParamProp", "A model from an archive, playing an animation (lump=, model=, texture=, anim=): choose “A model from an archive”."),
+            ("UserParamProp", "A model from an archive, playing an animation (lump=, model=, texture=, anim=): choose “A model from an archive”. " +
+                "The heroes can't talk to one by itself: the Code view's Talking prop template does it with a PushTrigger."),
             ("Prop", "A prop with no model of its own." + unused),
             ("CosmeticProp", "A prop to look at, with no model of its own." + unused),
             ("CosmeticPropAnim", "An animated prop to look at, with no model of its own." + unused),

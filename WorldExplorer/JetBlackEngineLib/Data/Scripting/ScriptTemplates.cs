@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using JetBlackEngineLib.Data.Dialogue;
+using JetBlackEngineLib.Data.World;
 
 namespace JetBlackEngineLib.Data.Scripting;
 
@@ -43,6 +44,18 @@ public sealed class ScriptTemplateContext
 
     /// <summary>The source already typed: a template that needs the level's start adds to it rather than twice.</summary>
     public string Source { get; init; } = "";
+
+    /// <summary>The level's objects as they will be saved, or null when they aren't at hand.</summary>
+    public IReadOnlyList<ObjectData>? Objects { get; init; }
+}
+
+/// <summary>
+/// What a template does to the level besides its code (<see cref="ScriptTemplate.LevelEdit"/>): objects to add, and
+/// things to tell the person (a callName that names no object, a model that can't be talked to by itself).
+/// </summary>
+public sealed record ScriptTemplateLevelEdit(IReadOnlyList<ObjectData> ObjectsToAdd, IReadOnlyList<string> Notes)
+{
+    public static readonly ScriptTemplateLevelEdit None = new(Array.Empty<ObjectData>(), Array.Empty<string>());
 }
 
 /// <summary>
@@ -52,14 +65,20 @@ public sealed class ScriptTemplateContext
 public sealed class ScriptTemplate
 {
     private readonly Func<IReadOnlyDictionary<string, string>, ScriptTemplateContext, string> _generate;
+    private readonly Func<IReadOnlyDictionary<string, string>, string?>? _check;
+    private readonly Func<IReadOnlyDictionary<string, string>, ScriptTemplateContext, ScriptTemplateLevelEdit>? _levelEdit;
 
     internal ScriptTemplate(string title, string description, IReadOnlyList<ScriptTemplateField> fields,
-        Func<IReadOnlyDictionary<string, string>, ScriptTemplateContext, string> generate)
+        Func<IReadOnlyDictionary<string, string>, ScriptTemplateContext, string> generate,
+        Func<IReadOnlyDictionary<string, string>, string?>? check = null,
+        Func<IReadOnlyDictionary<string, string>, ScriptTemplateContext, ScriptTemplateLevelEdit>? levelEdit = null)
     {
         Title = title;
         Description = description;
         Fields = fields;
         _generate = generate;
+        _check = check;
+        _levelEdit = levelEdit;
     }
 
     public string Title { get; }
@@ -95,15 +114,25 @@ public sealed class ScriptTemplate
             if (problem != null) return $"{field.Label}: {problem}";
         }
 
-        return null;
+        return _check?.Invoke(WithDefaults(values));
     }
 
     /// <summary>The template's code for <paramref name="values"/> (check them first).</summary>
-    public string Generate(IReadOnlyDictionary<string, string> values, ScriptTemplateContext? context = null)
+    public string Generate(IReadOnlyDictionary<string, string> values, ScriptTemplateContext? context = null) =>
+        _generate(WithDefaults(values), context ?? new ScriptTemplateContext());
+
+    /// <summary>
+    /// What the template does to the level besides its code, for <paramref name="values"/> (check them first): the
+    /// objects to add and the notes for the person. Nothing when the template only writes code.
+    /// </summary>
+    public ScriptTemplateLevelEdit LevelEdit(IReadOnlyDictionary<string, string> values, ScriptTemplateContext? context = null) =>
+        _levelEdit?.Invoke(WithDefaults(values), context ?? new ScriptTemplateContext()) ?? ScriptTemplateLevelEdit.None;
+
+    private Dictionary<string, string> WithDefaults(IReadOnlyDictionary<string, string> values)
     {
         var all = Defaults();
         foreach (var (key, value) in values) all[key] = value.Trim();
-        return _generate(all, context ?? new ScriptTemplateContext());
+        return all;
     }
 
     private static bool IsIdentifier(string value) =>
@@ -126,7 +155,8 @@ public static class ScriptTemplates
     public static readonly ScriptTemplate TalkingNpc = new(
         "Talking character",
         "A character the heroes can talk to: the camera turns to them, a dialogue tree runs, and the camera turns " +
-        "back. Give the character dialogScript=<function>, callName and dialogName in the Level view.",
+        "back. Give the character dialogScript=<function>, callName and dialogName in the Level view. For a model " +
+        "placed as a UserParamProp, use Talking prop: a prop can't be talked to by itself.",
         new ScriptTemplateField[]
         {
             new("function", "Function", Fn, "lortimer_script", "The name to give the character's dialogScript."),
@@ -142,42 +172,117 @@ public static class ScriptTemplates
             c.Line(0, $"// Talking character: give {v["npc"]} dialogScript={v["function"]} (and callName={v["npc"]},");
             c.Line(0, $"// dialogName={v["npc"]}) in the Level view. While the talk lasts the game calls this every frame;");
             c.Line(0, "// getScriptState() is what it returned the frame before (-1 at first), and -1 ends the talk.");
-            c.Line(0, $"int {v["function"]}() {{");
-            c.Line(1, "switch (getScriptState()) {");
-            c.Line(2, "case -1:                                // face the character");
-            c.Line(3, $"loadMonsterSlot(0, \"{v["npc"]}\", 1);");
-            c.Line(3, $"setTalkTarget(\"{v["npc"]}\", 1200, 75, 52, 0, 0);");
-            c.Line(3, "return 0;");
-            c.Line(2, "case 0:                                 // turn the camera to them");
-            c.Line(3, "if (checkNewState()) acquireCamera();");
-            c.Line(3, "if (moveTalkTarget(45, 0, 0)) return 1;");
-            c.Line(3, "return 0;");
-            c.Line(2, "case 1:                                 // talk");
-            c.Line(3, "if (checkNewState()) {");
-            if (v["flag"].Length > 0)
-            {
-                c.Line(4, $"if (getv(\"{v["flag"]}\")) startDialog(\"{v["npc"]}\", \"{v["file"]}\", {v["flagNode"]});");
-                c.Line(4, $"else startDialog(\"{v["npc"]}\", \"{v["file"]}\", {v["node"]});");
-            }
-            else
-            {
-                c.Line(4, $"startDialog(\"{v["npc"]}\", \"{v["file"]}\", {v["node"]});");
-            }
-
-            c.Line(3, "}");
-            c.Line(3, "if (dialogRunning()) return 1;");
-            c.Line(3, "return 2;");
-            c.Line(2, "case 2:                                 // turn back and finish");
-            c.Line(3, "if (moveTalkTarget(-45, 0, 0)) {");
-            c.Line(4, "releaseCamera();");
-            c.Line(4, "return -1;");
-            c.Line(3, "}");
-            c.Line(3, "return 2;");
-            c.Line(1, "}");
-            c.Line(1, "return -1;");
-            c.Line(0, "}");
+            TalkScript(c, v);
             return c.End();
+        },
+        levelEdit: (v, context) =>
+        {
+            var found = BgdaTalking.Find(context.Objects, v["npc"], forProp: false);
+            return found.Advice.Length == 0
+                ? ScriptTemplateLevelEdit.None
+                : new ScriptTemplateLevelEdit(Array.Empty<ObjectData>(), new[] { found.Advice });
         });
+
+    public static readonly ScriptTemplate TalkingProp = new(
+        "Talking prop",
+        "A model placed as a UserParamProp (a seated patron, say) that the heroes can talk to. A prop can't be talked " +
+        "to by itself, so a PushTrigger in front of it shows the prompt, and using it starts the talk. Give the prop " +
+        "a callName in the Level view first: adding the template also adds the PushTrigger, when the level has the prop.",
+        new ScriptTemplateField[]
+        {
+            new("talk", "Talk function", Fn, "patron_talk", "The PushTrigger's action=: it starts the talk."),
+            new("function", "Talk script", Fn, "patron_script", "The talk itself, run as a task (what dialogScript is for a character)."),
+            new("npc", "Prop's callName", Who, "Patron", "The callName of the model the heroes talk to: the camera turns to it."),
+            new("file", "Dialogue tree", File, "patron.dbin", "A .dbin in this level's archive."),
+            new("node", "First line", Num, "0", "The node the talk starts at."),
+            new("flag", "Once this flag is set…", Flag, "", "Optional: start at another node once a story flag is set.", Optional: true),
+            new("flagNode", "…start at this line", Num, "1", "The node to start at when the flag is set."),
+            new("prompt", "Prompt text", Key, BgdaTalking.DefaultPromptKey,
+                "The text key the PushTrigger shows. GTEXT's TalkTo reads \"Talk to\"; for a name, add your own " +
+                "key to GTEXT (TalkToPatron = \"Talk to Patron\")."),
+        },
+        (v, _) =>
+        {
+            var c = new CodeWriter();
+            c.Line(0, $"// Talking prop: {v["npc"]} is a model the heroes can't talk to by itself, so a PushTrigger in front of");
+            c.Line(0, $"// it (message={v["prompt"]} action={v["talk"]}) shows the prompt. Using it runs {v["talk"]}, which starts");
+            c.Line(0, $"// the talk as a task, the way the game starts a character's dialogScript. The prop needs callName={v["npc"]}.");
+            c.Line(0, $"int {v["talk"]}() {{");
+            c.Line(1, $"callScript(\"{v["function"]}\", 1);");
+            c.Line(1, "return 0;");
+            c.Line(0, "}");
+            c.Line(0, "");
+            c.Line(0, "// The talk: while it lasts the game calls this every frame; getScriptState() is what it returned the");
+            c.Line(0, "// frame before (-1 at first), and -1 ends the talk.");
+            TalkScript(c, v);
+            return c.End();
+        },
+        check: v => v["talk"] == v["function"] ? "Talk function: give it a name of its own, not the talk script's." : null,
+        levelEdit: (v, context) =>
+        {
+            var trigger = $"message={v["prompt"]} action={v["talk"]}";
+            var found = BgdaTalking.Find(context.Objects, v["npc"], forProp: true);
+            switch (found.Kind)
+            {
+                case BgdaTalkTargetKind.Prop:
+                    var existing = BgdaTalking.ExistingTrigger(context.Objects!, v["talk"]);
+                    return existing != null
+                        ? new ScriptTemplateLevelEdit(Array.Empty<ObjectData>(),
+                            new[] { $"The level has its PushTrigger already ({BgdaLevelCheck.Describe(existing)})." })
+                        : new ScriptTemplateLevelEdit(
+                            new[] { BgdaTalking.TriggerFor(found.Object!, v["prompt"], v["talk"]) }, Array.Empty<string>());
+                case BgdaTalkTargetKind.Character:
+                    return new ScriptTemplateLevelEdit(Array.Empty<ObjectData>(), new[] { found.Advice });
+                case BgdaTalkTargetKind.Unknown:
+                    return new ScriptTemplateLevelEdit(Array.Empty<ObjectData>(),
+                        new[] { $"In the Level view, add a PushTrigger in front of {v["npc"]} with {trigger}." });
+                default:
+                    return new ScriptTemplateLevelEdit(Array.Empty<ObjectData>(),
+                        new[] { found.Advice + $" Then add a PushTrigger in front of it with {trigger} (or add this template again)." });
+            }
+        });
+
+    /// <summary>
+    /// The talk itself, for v["function"]: the camera turns to v["npc"], v["file"] runs from v["node"] (or
+    /// v["flagNode"] once v["flag"] is set), and the camera turns back.
+    /// </summary>
+    private static void TalkScript(CodeWriter c, IReadOnlyDictionary<string, string> v)
+    {
+        c.Line(0, $"int {v["function"]}() {{");
+        c.Line(1, "switch (getScriptState()) {");
+        c.Line(2, "case -1:                                // face the character");
+        c.Line(3, $"loadMonsterSlot(0, \"{v["npc"]}\", 1);");
+        c.Line(3, $"setTalkTarget(\"{v["npc"]}\", 1200, 75, 52, 0, 0);");
+        c.Line(3, "return 0;");
+        c.Line(2, "case 0:                                 // turn the camera to them");
+        c.Line(3, "if (checkNewState()) acquireCamera();");
+        c.Line(3, "if (moveTalkTarget(45, 0, 0)) return 1;");
+        c.Line(3, "return 0;");
+        c.Line(2, "case 1:                                 // talk");
+        c.Line(3, "if (checkNewState()) {");
+        if (v["flag"].Length > 0)
+        {
+            c.Line(4, $"if (getv(\"{v["flag"]}\")) startDialog(\"{v["npc"]}\", \"{v["file"]}\", {v["flagNode"]});");
+            c.Line(4, $"else startDialog(\"{v["npc"]}\", \"{v["file"]}\", {v["node"]});");
+        }
+        else
+        {
+            c.Line(4, $"startDialog(\"{v["npc"]}\", \"{v["file"]}\", {v["node"]});");
+        }
+
+        c.Line(3, "}");
+        c.Line(3, "if (dialogRunning()) return 1;");
+        c.Line(3, "return 2;");
+        c.Line(2, "case 2:                                 // turn back and finish");
+        c.Line(3, "if (moveTalkTarget(-45, 0, 0)) {");
+        c.Line(4, "releaseCamera();");
+        c.Line(4, "return -1;");
+        c.Line(3, "}");
+        c.Line(3, "return 2;");
+        c.Line(1, "}");
+        c.Line(1, "return -1;");
+        c.Line(0, "}");
+    }
 
     public static readonly ScriptTemplate KillCounter = new(
         "Kill counter",
@@ -334,7 +439,7 @@ public static class ScriptTemplates
 
     /// <summary>The templates, in the order the Code view lists them.</summary>
     public static IReadOnlyList<ScriptTemplate> All { get; } =
-        new[] { TalkingNpc, QuestLog, KillCounter, Reward, LevelChange };
+        new[] { TalkingNpc, TalkingProp, QuestLog, KillCounter, Reward, LevelChange };
 
     /// <summary>
     /// Starts a task when the level starts: the game queues the level's start function as a task once the level is

@@ -1,5 +1,6 @@
 using JetBlackEngineLib.Data.Dialogue;
 using JetBlackEngineLib.Data.Scripting;
+using JetBlackEngineLib.Data.World;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -336,7 +337,11 @@ public sealed class ScriptCodeViewModel : ObservableObject
             {
                 var files = _owner.Archive.EffectiveEntryNames()
                     .Where(n => n.EndsWith(".dbin", StringComparison.OrdinalIgnoreCase)).ToList();
-                foreach (var templateField in value.Fields) TemplateFields.Add(new TemplateFieldViewModel(templateField, files));
+                var callNames = (_owner.LevelObjects() ?? Array.Empty<ObjectData>())
+                    .Select(o => o.GetProperty("callName")).OfType<string>()
+                    .Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+                foreach (var templateField in value.Fields)
+                    TemplateFields.Add(new TemplateFieldViewModel(templateField, files, callNames));
             }
 
             TemplateError = null;
@@ -362,15 +367,34 @@ public sealed class ScriptCodeViewModel : ObservableObject
         if (TemplateError != null) return;
 
         var gameFunctions = _owner.GameFunctionNames();
-        var code = _selectedTemplate.Generate(values, new ScriptTemplateContext
+        var context = new ScriptTemplateContext
         {
             HasFunction = gameFunctions.Contains,
-            Source = _text
-        });
+            Source = _text,
+            Objects = _owner.LevelObjects()
+        };
+        var code = _selectedTemplate.Generate(values, context);
+        var levelEdit = _selectedTemplate.LevelEdit(values, context);
         var trimmed = _text.TrimEnd();
         Text = trimmed.Length == 0 ? code : trimmed + "\n\n" + code;
         EndRequested?.Invoke();
-        SetStatus($"Added the {_selectedTemplate.Title} template's code at the end. Read it through, then compile (Ctrl+Shift+B).", false);
+
+        // What the template adds to the level (Talking prop: the PushTrigger in front of the prop), and its notes.
+        var status = $"Added the {_selectedTemplate.Title} template's code at the end.";
+        var warn = levelEdit.Notes.Count > 0;
+        if (levelEdit.ObjectsToAdd.Count > 0)
+        {
+            var what = string.Join("; ", levelEdit.ObjectsToAdd.Select(o =>
+                $"{BgdaLevelCheck.Describe(o)} ({string.Join(" ", o.Properties)})"));
+            var problem = _owner.AddLevelObjects(levelEdit.ObjectsToAdd);
+            status += problem == null
+                ? $" Added to the level: {what}. Move it in the Level view if the heroes can't stand there."
+                : $" Couldn't add {what} to the level ({problem}): add it in the Level view.";
+            warn |= problem != null;
+        }
+
+        foreach (var note in levelEdit.Notes) status += " " + note;
+        SetStatus(status + " Read the code through, then compile (Ctrl+Shift+B).", warn);
     }
 }
 
@@ -421,7 +445,9 @@ public sealed class TemplateFieldViewModel : ObservableObject
 {
     private string _value;
 
-    public TemplateFieldViewModel(ScriptTemplateField field, IReadOnlyList<string> dialogueFiles)
+    /// <param name="callNames">The level's callNames, offered for a callName field.</param>
+    public TemplateFieldViewModel(ScriptTemplateField field, IReadOnlyList<string> dialogueFiles,
+        IReadOnlyList<string>? callNames = null)
     {
         Field = field;
         _value = field.Default;
@@ -430,6 +456,7 @@ public sealed class TemplateFieldViewModel : ObservableObject
             ScriptTemplateFieldKind.Flag => (field.Optional ? new[] { "" } : Array.Empty<string>())
                 .Concat(StoryFlags.ForPicking()).ToList(),
             ScriptTemplateFieldKind.DialogueFile => dialogueFiles,
+            ScriptTemplateFieldKind.CallName => callNames ?? Array.Empty<string>(),
             _ => Array.Empty<string>()
         };
     }

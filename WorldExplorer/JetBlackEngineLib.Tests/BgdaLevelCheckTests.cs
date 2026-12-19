@@ -93,6 +93,31 @@ public class BgdaLevelCheckTests
     }
 
     [Test]
+    public void TalkPropertiesOnAProp_AreIgnoredByTheGame()
+    {
+        // Pete's first patron: a UserParamProp given a character's properties.
+        var issues = BgdaLevelCheck.Run(Tavern(objects =>
+        {
+            objects.Add(new ObjectData("UserParamProp", -16384, new float[] { -90.8f, 309.6f, 0 }, new List<string>
+                { "lump=tman2.lmp", "model=barpatron.vif", "callName=Patron", "dialogName=Patron", "dialogScript=drunk_script" }));
+            objects.Add(new ObjectData("Drunk", 0, new float[] { 0, 100, 0 },
+                new List<string> { "callName=Pat", "dialogName=Pat", "dialogScript=drunk_script" }));
+            objects.Add(new ObjectData("Beholder", 0, new float[] { 0, 140, 0 },
+                new List<string> { "callName=Xantam", "dialogName=Xantam", "dialogScript=drunk_script" }));
+        }));
+
+        var prop = issues.Where(i => i.Text.Contains("can't talk to")).ToList();
+        Assert.That(prop, Has.Count.EqualTo(1));
+        Assert.That(prop[0].Kind, Is.EqualTo(BgdaLevelIssueKind.Warning));
+        Assert.That(prop[0].Text, Does.StartWith("UserParamProp (Patron) at -91, 310 has dialogName= and dialogScript=")
+            .And.Contain("Talking prop"));
+        Assert.That(prop[0].HasPlace, Is.True);
+
+        // The stock Tavern has none.
+        Assert.That(BgdaLevelCheck.Run(Tavern()).Any(i => i.Text.Contains("can't talk to")), Is.False);
+    }
+
+    [Test]
     public void MoreThan64CallNames_IsAProblem()
     {
         var issues = BgdaLevelCheck.Run(Tavern(objects =>
