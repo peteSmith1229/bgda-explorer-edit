@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // COMPLETE FILE — replace WorldExplorer/WorldExplorer/ExecutableEditorWindow.xaml.cs
 //
-// Tabs: XP per Level, Starting Stats, Feats & Spells, Items, Monster HP, Three Players, Enhancements, New Areas.
+// Tabs: XP per Level, Starting Stats, Feats & Spells, Items, Monster HP, Three Players, Enhancements, New Areas, Story Flags.
 // A bad value in ANY tab aborts the save with a message; nothing is written.
 //
 // Items (Views/ItemEditorView, ItemEditorModel): weapons, armour and other items, their models,
@@ -52,6 +52,11 @@
 // one of three stretches of pool 4 that More shop items' texts may take too (each skips a stretch the other holds), so going last means
 // the act lists are placed in what the other tabs have left, and are checked against the file the others have made. A group the
 // file's bytes don't match is shown as such and left alone.
+//
+// Story Flags (Views/StoryFlagsView, StoryFlagsModel): more story flags (BgdaExecutable.MoreFlags.cs, moreflags.py "flags1"), up to 20
+// with names of their own after the game's 115, kept in the save. StoryFlagsModel.Read checks the names before the file name is asked
+// for; Apply writes them once it is chosen, after the Enhancements tab's feats (which leave its eight stretches of the feats pool
+// alone while it is in). The level check, the dialogue editor and the Code view read the names from the file saved here.
 //
 // XP per Level: the game's 40 levels (after level 40 it keeps 99,999,999, which no one reaches).
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -307,6 +312,7 @@ public partial class ExecutableEditorWindow : Window
     private readonly ItemEditorModel _items;
     private readonly EnhancementsModel _enhancements;
     private readonly NewAreasModel _newAreas;
+    private readonly StoryFlagsModel _storyFlags;
 
     /// <summary>Where the game's files are looked for: next to the executable, then the data folder in Settings.</summary>
     private readonly string?[] _gameFolders;
@@ -395,6 +401,10 @@ public partial class ExecutableEditorWindow : Window
         // ── New Areas tab: level settings and saved state for new levels, read from the executable itself ──
         _newAreas = new NewAreasModel(_exe);
         newAreasView.DataContext = _newAreas;
+
+        // ── Story Flags tab: more story flags, read from the executable itself ──
+        _storyFlags = new StoryFlagsModel(_exe);
+        storyFlagsView.DataContext = _storyFlags;
 
         _monsters = BgdaMonsters.Open(exe.FilePath);
         _monsterRows = _monsters.GetMonsters().Select(mon => new MonsterRow
@@ -495,6 +505,7 @@ public partial class ExecutableEditorWindow : Window
         DifficultyScaling? difficulty;
         IReadOnlyDictionary<BorrowedSpell, BorrowedSpellSettings> spells;
         NewAreasPlan newAreas;
+        IReadOnlyList<string>? storyFlags;
         try
         {
             // the Three Players and Enhancements tabs are only read and checked here; they are applied
@@ -510,6 +521,7 @@ public partial class ExecutableEditorWindow : Window
             ApplyMonsterEdits();
             _items.Apply(); // checks every item box, then writes them all or none
             newAreas = _newAreas.Read(); // after the Items tab's writes, so it is checked against the file they have made
+            storyFlags = _storyFlags.Read();
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -534,6 +546,8 @@ public partial class ExecutableEditorWindow : Window
             ApplyThreePlayers(wantThreePlayers, threePlayerSettings);
             if (wantThreePlayers) ApplyHudLayout(hudLayout);
             if (difficulty is not null) _exe.SetDifficultyScaling(difficulty);
+            // the story flags after the feats: these leave its stretches alone while it is in, and it checks they are free
+            _storyFlags.Apply(storyFlags);
             // last: the New Areas tab's level settings (pool 3 stretches no other patch uses) and act lists (pool 4 stretches that More
             // shop items' texts may also use, each skipping what the other holds) go in after everything else has been written, both or neither
             _newAreas.Apply(newAreas);
@@ -558,6 +572,8 @@ public partial class ExecutableEditorWindow : Window
         var enhancements = _enhancements.FilesNote(namesSaved);
         _enhancements.Reload();
         _newAreas.Reload();
+        _storyFlags.Reload();
+        var flagsNote = StoryFlagsModel.SavedNote(storyFlags);
         var cutscenes = UpdateGameCutscenes(wantThreePlayers, stateBefore);
         var others = new List<string>();
         if (namesSaved) others.Add("GTEXT.LMP");
@@ -569,7 +585,7 @@ public partial class ExecutableEditorWindow : Window
         var joinText = ThreePlayerTextsNote();
         var patchNotes = App.Settings.Get(PatchNotesSetting, false)
             ? SavePatchNotes(dialog.FileName, OtherFilesSaved(namesSaved, iconsSaved, spellIconsSaved),
-                new[] { corrosive, wisdomCharisma, whoMayUse, joinText, enhancements, cutscenes }.OfType<string>().ToList())
+                new[] { corrosive, wisdomCharisma, whoMayUse, joinText, enhancements, flagsNote, cutscenes }.OfType<string>().ToList())
             : null;
         MessageBox.Show(this,
             "Saved. Replace the executable in your game image with this file " +
@@ -581,6 +597,7 @@ public partial class ExecutableEditorWindow : Window
             (whoMayUse is null ? "" : "\n\n" + whoMayUse) +
             (joinText is null ? "" : "\n\n" + joinText) +
             (enhancements is null ? "" : "\n\n" + enhancements) +
+            (flagsNote is null ? "" : "\n\n" + flagsNote) +
             (cutscenes is null ? "" : "\n\n" + cutscenes) +
             (patchNotes is null ? "" : $"\n\nPatch notes saved to {patchNotes}."),
             "Executable Tuning", MessageBoxButton.OK, MessageBoxImage.Information);

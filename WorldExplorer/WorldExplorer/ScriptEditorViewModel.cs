@@ -223,9 +223,17 @@ public sealed class ScriptEditorViewModel : EntryEditorViewModel
         return new ScriptCompileOptions
         {
             FileExists = Archive.HasEntry,
-            TextExists = text == null ? null : key => text.Get(key, 0) != null || text.IsGameText(key)
+            TextExists = text == null ? null : key => text.Get(key, 0) != null || text.IsGameText(key),
+            AddedFlags = AddedFlags()
         };
     }
+
+    /// <summary>
+    /// The story flags the executable adds (More story flags), from the one the level view checks objects against; null when there is
+    /// no executable to say.
+    /// </summary>
+    internal IReadOnlyList<string>? AddedFlags() =>
+        LevelStoryFlags.Added(App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""), new[] { World.DataPath, App.Settings.Get("Files.DataPath", "") });
 
     /// <summary>Checks <paramref name="source"/> against the script without changing anything.</summary>
     internal ScriptBuildResult CheckSource(string source) =>

@@ -51,6 +51,12 @@ public sealed class BgdaLevelCheckInput
 
     /// <summary>Where the heroes can go, for out-of-reach objects and pits; null to skip those.</summary>
     public BgdaCollisionReach? Reach { get; init; }
+
+    /// <summary>
+    /// The story flags the executable adds after the game's 115 (More story flags; empty when it adds none); null when there is no
+    /// executable to say, and only the game's own are known.
+    /// </summary>
+    public IReadOnlyCollection<string>? AddedFlags { get; init; }
 }
 
 /// <summary>
@@ -92,6 +98,8 @@ public static class BgdaLevelCheck
     public static List<BgdaLevelIssue> Run(BgdaLevelCheckInput input)
     {
         var issues = new List<BgdaLevelIssue>();
+        var added = input.AddedFlags;
+        var lostOnLoad = new List<string>();
         var levels = input.Levels == null ? null : new HashSet<string>(input.Levels, StringComparer.OrdinalIgnoreCase);
         var entries = new HashSet<string>(input.EntryNames, StringComparer.OrdinalIgnoreCase);
         var gobEntries = new HashSet<string>(input.GobEntryNames ?? input.EntryNames, StringComparer.OrdinalIgnoreCase);
@@ -137,10 +145,12 @@ public static class BgdaLevelCheck
                             (inDialogue ? " if the conversation gets there in this level." : "."), at);
                         break;
                     case DialogueActionKind.SetFlag or DialogueActionKind.ClearFlag or DialogueActionKind.FlagIsSet
-                        or DialogueActionKind.FlagIsClear when !StoryFlags.IsFlag(action.Name):
+                        or DialogueActionKind.FlagIsClear when !StoryFlags.IsFlag(action.Name, added):
                         Add(BgdaLevelIssueKind.Warning, "Flags",
-                            $"{where} uses the flag \"{action.Name}\", which isn't one of the game's {StoryFlags.All.Count} " +
-                            "story flags, so the game has nowhere to keep it.", at);
+                            $"{where} uses the flag \"{action.Name}\", which {StoryFlags.WhyNoFlag(action.Name, added)}", at);
+                        break;
+                    case DialogueActionKind.FlagIsSet or DialogueActionKind.FlagIsClear when action.Name == StoryFlags.LostOnLoad:
+                        LostOnLoad(where);
                         break;
                     case DialogueActionKind.ChangeLevel when levels != null && !levels.Contains(action.Name):
                         Add(BgdaLevelIssueKind.Problem, "Levels", $"{where} goes to the level \"{action.Name}\", which the game doesn't have.", at);
@@ -170,6 +180,12 @@ public static class BgdaLevelCheck
 
         void Add(BgdaLevelIssueKind kind, string topic, string text, (double X, double Y, double Z)? at) =>
             issues.Add(new BgdaLevelIssue(kind, topic, text, at?.X, at?.Y, at?.Z));
+
+        // A place that reads karneDead: one note for all of them, at the end.
+        void LostOnLoad(string where)
+        {
+            if (!lostOnLoad.Contains(where)) lostOnLoad.Add(where);
+        }
 
         // ── Objects ─────────────────────────────────────────────────────────────────────────────────
         var starts = 0;
@@ -210,9 +226,9 @@ public static class BgdaLevelCheck
                     "Code view's Talking prop template, which puts a PushTrigger in front of it.", at);
             }
 
-            if (o.GetProperty("exclamation") is { Length: > 0 } exclamation && !StoryFlags.IsFlag(exclamation))
+            if (o.GetProperty("exclamation") is { Length: > 0 } exclamation && !StoryFlags.IsFlag(exclamation, added))
                 Add(BgdaLevelIssueKind.Warning, "Flags",
-                    $"{name} has exclamation={exclamation}, which isn't one of the game's story flags.", at);
+                    $"{name} has exclamation={exclamation}, which {StoryFlags.WhyNoFlag(exclamation, added)}", at);
 
             if (o.GetProperty("target") is { Length: > 0 } target && !speakers.Contains(target))
                 Add(BgdaLevelIssueKind.Warning, "Objects", $"{name} points at \"{target}\", but no object has callName={target}.", at);
@@ -301,9 +317,10 @@ public static class BgdaLevelCheck
                     }
                 }
 
-                if (FlagNatives.Contains(call.Name) && Text(0) is { } flag && !StoryFlags.IsFlag(flag))
-                    Add(BgdaLevelIssueKind.Warning, "Flags",
-                        $"{where} uses the flag \"{flag}\", which isn't one of the game's story flags.", null);
+                if (FlagNatives.Contains(call.Name) && Text(0) is { } flag && !StoryFlags.IsFlag(flag, added))
+                    Add(BgdaLevelIssueKind.Warning, "Flags", $"{where} uses the flag \"{flag}\", which {StoryFlags.WhyNoFlag(flag, added)}", null);
+                else if (call.Name == "getv" && Text(0) == StoryFlags.LostOnLoad)
+                    LostOnLoad(where);
                 if (call.Name == "startDialog" && Text(1) is { } dbin && !entries.Contains(dbin))
                     Add(BgdaLevelIssueKind.Problem, "Dialogue",
                         $"{where} starts {dbin}, which isn't in the level's archive (the game doesn't check: it would crash).", null);
@@ -345,6 +362,15 @@ public static class BgdaLevelCheck
                         : $"{Describe(o)} is out of the heroes' reach (with every door open).",
                     o.Floats[0], o.Floats[1], o.Floats[2]));
             }
+        }
+
+        if (lostOnLoad.Count > 0)
+        {
+            var places = lostOnLoad.Count == 1 ? lostOnLoad[0]
+                : string.Join(", ", lostOnLoad.Take(lostOnLoad.Count - 1)) + " and " + lostOnLoad[^1];
+            issues.Add(new BgdaLevelIssue(BgdaLevelIssueKind.Note, "Flags",
+                $"{places} read{(lostOnLoad.Count == 1 ? "s" : "")} the flag {StoryFlags.LostOnLoad}, which never survives a save and load: the " +
+                "game's table has it twice, and loading sets the second back over the first, so after a load it reads as not set."));
         }
 
         return issues.OrderBy(i => i.Kind).ThenBy(i => i.Topic, StringComparer.Ordinal).ToList();

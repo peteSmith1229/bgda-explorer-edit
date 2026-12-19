@@ -118,6 +118,40 @@ public class BgdaLevelCheckTests
     }
 
     [Test]
+    public void FlagsTheExecutableAdds_AreFlags_AndKarneDeadIsANote()
+    {
+        void Change(List<ObjectData> objects)
+        {
+            objects.Add(new ObjectData("PushTrigger", 0, new float[] { 0, 120, 0 }, new List<string> { "action=#quest01", "key=@quest01" }));
+            objects.Add(new ObjectData("Drunk", 0, new float[] { 0, 140, 0 }, new List<string> { "callName=Pat", "exclamation=quest02" }));
+            objects.Add(new ObjectData("PushTrigger", 0, new float[] { 0, 160, 0 }, new List<string> { "key=@Quest03" }));
+            objects.Add(new ObjectData("PushTrigger", 0, new float[] { 0, 180, 0 }, new List<string> { "key=@karneDead" }));
+        }
+
+        string[] Flags(BgdaLevelCheckInput input) =>
+            BgdaLevelCheck.Run(input).Where(i => i.Topic == "Flags" && !i.Text.Contains("garikGivesReward")).Select(i => i.Text).ToArray();
+
+        // no executable to say: all three new names are warned about, and the warning says why it can't know
+        var none = Flags(Tavern(Change));
+        Assert.That(none.Count(t => t.Contains("quest01")), Is.EqualTo(2), "action= and key=");
+        Assert.That(none.Any(t => t.Contains("exclamation=quest02") && t.Contains("No executable was at hand")), Is.True);
+
+        // an executable that adds quest01-quest03: only the one in other capitals, with what it means
+        var input = Tavern(Change);
+        var added = Tavern(Change);
+        var with = Flags(new BgdaLevelCheckInput
+        {
+            LevelName = input.LevelName, Objects = input.Objects, EntryNames = input.EntryNames, Entry = input.Entry,
+            GobArchives = input.GobArchives, Levels = input.Levels, AddedFlags = new[] { "quest01", "quest02", "quest03" }
+        });
+        Assert.That(with.Any(t => t.Contains("quest01") || t.Contains("quest02")), Is.False);
+        Assert.That(with.Single(t => t.Contains("Quest03")), Does.Contain("or the 3 the executable adds").And.EndWith("did you mean quest03?"));
+        var note = with.Single(t => t.Contains("karneDead"));
+        Assert.That(note, Does.Contain("never survives a save and load"));
+        Assert.That(BgdaLevelCheck.Run(added).Single(i => i.Text.Contains("karneDead")).Kind, Is.EqualTo(BgdaLevelIssueKind.Note));
+    }
+
+    [Test]
     public void MoreThan64CallNames_IsAProblem()
     {
         var issues = BgdaLevelCheck.Run(Tavern(objects =>

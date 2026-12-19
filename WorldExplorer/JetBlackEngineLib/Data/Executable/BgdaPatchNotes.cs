@@ -93,6 +93,7 @@ public static class BgdaPatchNotes
         Section(notes, BgdaExecutable.ShopExtrasName, () => ShopExtrasChanges(before, after));
         Section(notes, BgdaExecutable.LevelRowsName, () => LevelRowsChanges(before, after));
         Section(notes, BgdaExecutable.ActListsName, () => ActListsChanges(before, after));
+        Section(notes, BgdaExecutable.MoreFlagsName, () => MoreFlagsChanges(before, after));
         Section(notes, "Enchant glow", () =>
             Diff(Read(() => (object)before.GetEnchantGlow()), Read(() => (object)after.GetEnchantGlow()), ""));
         Section(notes, "Glow styles", () => OnEither(before, after, e => e.GetGlowStylesState() == GlowStylesState.On)
@@ -187,6 +188,7 @@ public static class BgdaPatchNotes
         Add(BgdaExecutable.ShopExtrasName, e => State(e.GetShopExtrasState()));
         Add(BgdaExecutable.LevelRowsName, e => State(e.GetLevelRowsState()));
         Add(BgdaExecutable.ActListsName, e => State(e.GetActListsState()));
+        Add(BgdaExecutable.MoreFlagsName, e => State(e.GetMoreFlagsState()));
         Add("Who may use it", e => State(e.GetWhoMayUseState()));
         Add("Items lying in levels (ItemProp fix)", e => State(e.GetItemPropFixState()));
         Add("More item models", e => State(e.GetModelTableState()));
@@ -428,6 +430,22 @@ public static class BgdaPatchNotes
             yield return a.OwnNameAsKey
                 ? "A level the game has no name for shows its own name on the save/load screen"
                 : "A level the game has no name for no longer shows its own name on the save/load screen";
+    }
+
+    private static IEnumerable<string> MoreFlagsChanges(BgdaExecutable before, BgdaExecutable after)
+    {
+        var b = before.GetMoreFlags();
+        var a = after.GetMoreFlags();
+        if (b.SequenceEqual(a)) yield break;
+        var added = a.Where(f => !b.Contains(f)).ToList();
+        var gone = b.Where(f => !a.Contains(f)).ToList();
+        static string List(IReadOnlyList<string> names) =>
+            names.Count < 2 ? string.Join("", names) : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
+        if (added.Count > 0) yield return $"New story flag{(added.Count == 1 ? "" : "s")}: {List(added)}";
+        if (gone.Count > 0)
+            yield return $"Taken out: {List(gone)} (a save that has {(gone.Count == 1 ? "it" : "them")} set loses " +
+                         $"{(gone.Count == 1 ? "it" : "them")} when it loads with this executable)";
+        if (added.Count == 0 && gone.Count == 0) yield return $"The same flags in another order: {List(a)}";
     }
 
     private static IEnumerable<string> LootChanges(BgdaExecutable before, BgdaExecutable after)

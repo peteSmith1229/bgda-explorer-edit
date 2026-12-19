@@ -41,7 +41,8 @@ public sealed class ScriptCodeViewModel : ObservableObject
         Natives = ScriptFunctions.All.Select(n => new ScriptNativeItem(n)).ToList();
         _nativesView = new ListCollectionView(Natives.ToList()) { Filter = item => Matches((ScriptNativeItem)item) };
         _nativesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ScriptNativeItem.Group)));
-        Flags = StoryFlags.ForPicking().Select(f => new StoryFlagItem(f, StoryFlags.Note(f))).ToList();
+        var added = owner.AddedFlags();
+        Flags = StoryFlags.ForPicking(added).Select(f => new StoryFlagItem(f, StoryFlags.Note(f, added))).ToList();
 
         CompileCommand = new RelayCommand(() => Compile(false), () => !IsReadOnly);
         CheckCommand = new RelayCommand(Check, () => !IsReadOnly);
@@ -340,8 +341,9 @@ public sealed class ScriptCodeViewModel : ObservableObject
                 var callNames = (_owner.LevelObjects() ?? Array.Empty<ObjectData>())
                     .Select(o => o.GetProperty("callName")).OfType<string>()
                     .Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+                var added = _owner.AddedFlags();
                 foreach (var templateField in value.Fields)
-                    TemplateFields.Add(new TemplateFieldViewModel(templateField, files, callNames));
+                    TemplateFields.Add(new TemplateFieldViewModel(templateField, files, callNames, added));
             }
 
             TemplateError = null;
@@ -363,7 +365,7 @@ public sealed class ScriptCodeViewModel : ObservableObject
     {
         if (_selectedTemplate == null || IsReadOnly) return;
         var values = TemplateFields.ToDictionary(f => f.Field.Key, f => f.Value ?? "");
-        TemplateError = _selectedTemplate.Check(values);
+        TemplateError = _selectedTemplate.Check(values, _owner.AddedFlags());
         if (TemplateError != null) return;
 
         var gameFunctions = _owner.GameFunctionNames();
@@ -446,15 +448,16 @@ public sealed class TemplateFieldViewModel : ObservableObject
     private string _value;
 
     /// <param name="callNames">The level's callNames, offered for a callName field.</param>
+    /// <param name="addedFlags">The story flags the executable adds (More story flags), offered first for a flag field.</param>
     public TemplateFieldViewModel(ScriptTemplateField field, IReadOnlyList<string> dialogueFiles,
-        IReadOnlyList<string>? callNames = null)
+        IReadOnlyList<string>? callNames = null, IReadOnlyList<string>? addedFlags = null)
     {
         Field = field;
         _value = field.Default;
         Suggestions = field.Kind switch
         {
             ScriptTemplateFieldKind.Flag => (field.Optional ? new[] { "" } : Array.Empty<string>())
-                .Concat(StoryFlags.ForPicking()).ToList(),
+                .Concat(StoryFlags.ForPicking(addedFlags)).ToList(),
             ScriptTemplateFieldKind.DialogueFile => dialogueFiles,
             ScriptTemplateFieldKind.CallName => callNames ?? Array.Empty<string>(),
             _ => Array.Empty<string>()

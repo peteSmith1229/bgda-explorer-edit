@@ -89,7 +89,13 @@ public sealed class ScriptTemplate
     public Dictionary<string, string> Defaults() => Fields.ToDictionary(f => f.Key, f => f.Default);
 
     /// <summary>Why the values can't be used (the first problem), or null.</summary>
-    public string? Check(IReadOnlyDictionary<string, string> values)
+    public string? Check(IReadOnlyDictionary<string, string> values) => Check(values, null);
+
+    /// <summary>
+    /// Why the values can't be used (the first problem), or null; a flag field takes the game's flags and
+    /// <paramref name="addedFlags"/>, the ones the executable adds (More story flags).
+    /// </summary>
+    public string? Check(IReadOnlyDictionary<string, string> values, IReadOnlyCollection<string>? addedFlags)
     {
         foreach (var field in Fields)
         {
@@ -105,7 +111,10 @@ public sealed class ScriptTemplate
                 ScriptTemplateFieldKind.Function => IsIdentifier(value) && value.Length <= ScriptImage.MaxNameLength
                     ? ScriptFunctions.Find(value) != null ? "that's an engine function's name." : null
                     : $"a function's name is letters, digits and _ (up to {ScriptImage.MaxNameLength}), not starting with a digit.",
-                ScriptTemplateFieldKind.Flag => StoryFlags.IsFlag(value) ? null : "pick one of the game's story flags.",
+                ScriptTemplateFieldKind.Flag => StoryFlags.IsFlag(value, addedFlags) ? null
+                    : StoryFlags.SameButCapitals(value, addedFlags) is { } other ? $"the game compares names exactly: did you mean {other}?"
+                    : addedFlags is { Count: > 0 } ? "pick one of the story flags (the game's or the executable's added ones)."
+                    : "pick one of the game's story flags.",
                 ScriptTemplateFieldKind.Number => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)
                     ? null
                     : "enter a whole number.",
