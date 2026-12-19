@@ -890,6 +890,9 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
             GobEntryNames = gobEntries,
             Levels = levels,
             Reach = reach,
+            // the story flags the executable adds (More story flags), read from the one the level view checks objects against
+            AddedFlags = LevelStoryFlags.Added(App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
+                new[] { world?.DataPath, App.Settings.Get("Files.DataPath", "") }),
         };
     }
 

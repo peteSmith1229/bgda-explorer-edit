@@ -363,6 +363,10 @@
             <TabItem Header="New Areas">
                 <views:NewAreasView x:Name="newAreasView" Margin="0,2,0,0" />
             </TabItem>
+
+            <TabItem Header="Story Flags">
+                <views:StoryFlagsView x:Name="storyFlagsView" Margin="0,2,0,0" />
+            </TabItem>
         </TabControl>
     </DockPanel>
 </Window>

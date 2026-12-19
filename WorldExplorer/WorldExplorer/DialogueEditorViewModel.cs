@@ -218,11 +218,18 @@ public sealed class DialogueEditorViewModel : EntryEditorViewModel
             lines.AddRange(_tree.Warnings());
             foreach (var key in _tree.TextKeys().Where(k => Enumerable.Range(0, LevelText.Languages.Count).All(l => _text.Get(k, l) == null)))
                 lines.Add($"\"{key}\" isn't in the level's text: the game shows \"NF:{key}\".");
+            var added = AddedFlags();
             foreach (var (node, reply, isCondition, action) in Expressions())
             {
                 var where = $"Node {node}, reply {reply + 1}";
-                if (action.UsesFlag && !StoryFlags.IsFlag(action.Name))
-                    lines.Add($"{where}: {action.Name} isn't one of the game's story flags: it {(isCondition ? "always reads as clear" : "can't be set")}.");
+                if (action.UsesFlag && !StoryFlags.IsFlag(action.Name, added))
+                    lines.Add($"{where}: {action.Name} isn't one of the game's story flags" +
+                              (added is { Count: > 0 } ? " or the executable's added ones" : "") +
+                              $": it {(isCondition ? "always reads as clear" : "can't be set")}." +
+                              (StoryFlags.SameButCapitals(action.Name, added) is { } other ? $" The game compares names exactly: did you mean {other}?"
+                                  : added == null ? " (No executable was at hand to say which flags it adds.)" : ""));
+                else if (action.UsesFlag && isCondition && action.Name == StoryFlags.LostOnLoad)
+                    lines.Add($"{where}: {action.Name} never survives a save and load (the game's table has it twice), so after a load it reads as clear.");
                 if (action.Kind == DialogueActionKind.Function && _script != null && !_script.Functions.Contains(action.Name))
                     lines.Add($"{where}: the level's script has no function {action.Name}.");
                 if (action.Problem(isCondition) is { } problem && action.Kind != DialogueActionKind.Other)
@@ -502,9 +509,16 @@ public sealed class DialogueEditorViewModel : EntryEditorViewModel
         return current.Kind == kind || current.UsesFlag && DialogueAction.IsFlagKind(kind) ? current.Name : "";
     }
 
+    /// <summary>
+    /// The story flags the executable adds (More story flags), from the one the level view checks objects against; null when there is
+    /// no executable to say.
+    /// </summary>
+    internal IReadOnlyList<string>? AddedFlags() =>
+        LevelStoryFlags.Added(App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""), new[] { World.DataPath, App.Settings.Get("Files.DataPath", "") });
+
     private IReadOnlyList<string> NameChoices(DialogueActionKind kind) => kind switch
     {
-        _ when DialogueAction.IsFlagKind(kind) => StoryFlags.ForPicking().ToList(),
+        _ when DialogueAction.IsFlagKind(kind) => StoryFlags.ForPicking(AddedFlags()).ToList(),
         DialogueActionKind.Function => ScriptFunctions,
         _ => Array.Empty<string>()
     };
@@ -1300,8 +1314,8 @@ public sealed class DialogueValueViewModel : EditValueViewModel
     public IReadOnlyList<string>? Choices => _choices?.Invoke();
     public bool HasChoices => _choices != null;
 
-    /// <summary>Notes the list for a choice, e.g. "free" for a story flag no other quest uses.</summary>
-    public string Note(string choice) => StoryFlags.Note(choice);
+    /// <summary>Notes the list for a choice, e.g. "free" for a story flag no other quest uses, "added" for one the executable adds.</summary>
+    public string Note(string choice) => StoryFlags.Note(choice, _owner.AddedFlags());
 
     internal void RefreshChoices() => OnPropertyChanged(nameof(Choices));
 

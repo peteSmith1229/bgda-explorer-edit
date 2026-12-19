@@ -1726,13 +1726,16 @@ public sealed class EnhancementsModel : ObservableObject
             var shops = _exe.ShopExtrasBytes;
             var rows = _exe.LevelRowsBytes;
             var acts = _exe.ActListsBytes;
+            var flags = _exe.GetMoreFlagsState() == MoreFlagsState.On ? BgdaExecutable.MoreFlagsBytes : 0;
             return $"New feats, the Enemy AI cards and Mini Beholders go into game code that nothing ever runs: " +
                    $"{BgdaExecutable.FeatPoolStretches} stretches, {BgdaExecutable.FeatPoolBytes:N0} bytes, the same in the stock " +
                    "executable and every three-player build. " +
                    (used > 0 ? $"The feats take {used:N0} bytes of it (the same for one spell, all fifteen or an Enemy AI card alone). " : "") +
                    $"Mini Beholders keep {mini:N0} bytes of it ({BgdaExecutable.MiniBeholdersStretches} stretches the feats leave free), " +
                    (MiniBeholders.On ? "which they use; " : "in or not; ") +
-                   $"{BgdaExecutable.FeatPoolBytes - used - mini:N0} bytes are free for more. {BgdaExecutable.SpidersCardName} and " +
+                   $"{BgdaExecutable.MoreFlagsName} (Story Flags tab) keep {BgdaExecutable.MoreFlagsBytes:N0} bytes of it " +
+                   $"({BgdaExecutable.MoreFlagsStretchCount} more such stretches) " + (flags > 0 ? "and are in; " : "when in, and aren't in this executable; ") +
+                   $"{BgdaExecutable.FeatPoolBytes - used - mini - flags:N0} bytes are free for more. {BgdaExecutable.SpidersCardName} and " +
                    $"{BgdaExecutable.ChampionsCardName} and {BgdaExecutable.WyrmlingsCardName} go into a third pool of such code, " +
                    $"{BgdaExecutable.Pool3Stretches} stretches and {BgdaExecutable.Pool3Bytes:N0} bytes, which nothing else uses, each in " +
                    $"stretches of its own: the spiders take {BgdaExecutable.SpidersBytes:N0} bytes of it when in, the Champions " +

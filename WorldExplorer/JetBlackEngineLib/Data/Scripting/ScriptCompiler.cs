@@ -13,6 +13,12 @@ public sealed class ScriptCompileOptions
 
     /// <summary>Write the game compiler's line markers (12 bytes per statement), as the game's scripts have.</summary>
     public bool LineNumbers { get; init; } = true;
+
+    /// <summary>
+    /// The story flags the executable adds after the game's 115 (More story flags; empty when it adds none); null when there is no
+    /// executable to say, and getv, setv and addv know only the game's own.
+    /// </summary>
+    public IReadOnlyCollection<string>? AddedFlags { get; init; }
 }
 
 /// <summary>The result of compiling source into a script: the new script, or what is wrong with the source.</summary>
@@ -973,10 +979,9 @@ public sealed class ScriptCompiler
         string? TextArgument(int index) =>
             index < call.Arguments.Count && call.Arguments[index] is TextExpr text ? text.Value : null;
 
-        if (FlagNatives.Contains(native.Name) && TextArgument(0) is { } flag && !StoryFlags.IsFlag(flag))
+        if (FlagNatives.Contains(native.Name) && TextArgument(0) is { } flag && !StoryFlags.IsFlag(flag, _options.AddedFlags))
         {
-            Warning(call.Arguments[0], $"\"{flag}\" isn't one of the game's {StoryFlags.All.Count} story flags, so the " +
-                                       "game has nowhere to keep it. Pick one from the Story flags list.");
+            Warning(call.Arguments[0], $"\"{flag}\" {StoryFlags.WhyNoFlag(flag, _options.AddedFlags)} Pick one from the Story flags list.");
         }
 
         if (native.Name == "startDialog" && TextArgument(1) is { } file && _options.FileExists != null &&
