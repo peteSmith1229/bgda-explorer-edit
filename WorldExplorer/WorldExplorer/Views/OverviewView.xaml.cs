@@ -30,10 +30,19 @@ public partial class OverviewView : UserControl
         DataContextChanged += (_, _) => ArrangeTopRow();
     }
 
+    /// <summary>The vertical scroll bar coming or going changes the room the page has.</summary>
+    private void Scroller_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (e.ViewportWidthChange != 0) ArrangeTopRow();
+    }
+
     /// <summary>Puts Contents to the right of the facts when there is room, else under them.</summary>
     private void ArrangeTopRow()
     {
-        var available = ActualWidth - 56;   // the page's side margins
+        // The scroll viewer's visible width leaves out its vertical scroll bar; the view's own width doesn't, and
+        // a row that wide had its right edge (the Contents card's border) cut off by the bar's width.
+        var width = Scroller.ViewportWidth > 0 ? Scroller.ViewportWidth : ActualWidth;
+        var available = width - 56;   // the page's side margins
         if (available <= 0) return;
         var hasContents = (DataContext as OverviewModel)?.HasContents == true;
         var sideBySide = hasContents && available >= SideBySideWidth;
