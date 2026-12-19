@@ -145,6 +145,32 @@ public sealed class BgdaArchiveDeletion
                            (use.FoundInGob != null ? $" {use.FoundInGob} has a copy, which the game doesn't look in." : ""));
         }
 
+        // ---- the copy the game loads instead, when it's next to the GOB: has it what the level asks for? ----
+        if (use is { Source: BgdaArchiveSource.DiscFileFound } && FindInFolder(folder, key) is { } discPath &&
+            ReadNames(discPath) is { } discNames)
+        {
+            var wanted = PropFiles(gob, before.LevelArchive, key);
+            var lacking = wanted.Where(w => !discNames.Contains(w.File)).ToList();
+            if (lacking.Count > 0)
+            {
+                return d.Block($"The {key.ToUpperInvariant()} next to the GOB, which the game would load instead, has no " +
+                               string.Join(", ", lacking.Select(l => l.File).Distinct()) + ", which " +
+                               string.Join(", ", lacking.Select(l => l.Property).Distinct()) +
+                               " in the level's objects ask for: the game would find nothing and crash. Put the " +
+                               "files in that copy (and on the disc you build) first.");
+            }
+
+            var gobNames = gob.Directory[key].EffectiveEntryNames();
+            var missing = gobNames.Where(n => !discNames.Contains(n)).ToList();
+            if (missing.Count > 0)
+            {
+                d.Verdict = BgdaDeletionVerdict.Caution;
+                d.Notes.Add($"The copy next to the GOB lacks {missing.Count} file{(missing.Count == 1 ? "" : "s")} this GOB's " +
+                            $"copy has ({string.Join(", ", missing.Take(6))}{(missing.Count > 6 ? ", …" : "")}). No " +
+                            "object names them, but a script or cutscene might.");
+            }
+        }
+
         // ---- allowed: what happens ----
         if (key.Equals(DomeArchive, StringComparison.OrdinalIgnoreCase))
         {
@@ -160,7 +186,6 @@ public sealed class BgdaArchiveDeletion
         }
         else if (use != null)
         {
-            d.Verdict = BgdaDeletionVerdict.Safe;
             d.Summary = $"{Users(d.UsedBy)} use{(d.UsedBy.Count == 1 ? "s" : "")} {key}, so once it's gone from the GOB " +
                         $"the game loads {key.ToUpperInvariant()} from the game disc instead, when the level starts.";
             d.Notes.Add(use.Source == BgdaArchiveSource.DiscFileFound
@@ -172,7 +197,6 @@ public sealed class BgdaArchiveDeletion
         }
         else
         {
-            d.Verdict = BgdaDeletionVerdict.Safe;
             d.Summary = $"Nothing in the level uses {key} (no object, lump= property or world element needs it), so " +
                         "deleting it only frees its memory.";
         }
@@ -237,6 +261,75 @@ public sealed class BgdaArchiveDeletion
         bytes >= 1024 * 1024 ? $"{bytes / (1024.0 * 1024.0):0.##} MB"
         : bytes >= 1024 ? $"{bytes / 1024.0:0.#} KB"
         : $"{bytes:N0} bytes";
+
+    /// <summary>The path of <paramref name="archive"/> in <paramref name="folder"/> (name matched without regard to case), or null.</summary>
+    private static string? FindInFolder(string? folder, string archive)
+    {
+        if (string.IsNullOrEmpty(folder) || !System.IO.Directory.Exists(folder)) return null;
+        try
+        {
+            return System.IO.Directory.EnumerateFiles(folder, archive, new EnumerationOptions
+            {
+                MatchCasing = MatchCasing.CaseInsensitive, RecurseSubdirectories = false
+            }).FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The file names in the archive at <paramref name="path"/> (exact case, as the game compares them), or null.</summary>
+    private static HashSet<string>? ReadNames(string path)
+    {
+        try
+        {
+            var data = File.ReadAllBytes(path);
+            var lmp = new LmpFile(EngineVersion.DarkAlliance, Path.GetFileName(path), data, 0, data.Length);
+            lmp.ReadDirectory();
+            return new HashSet<string>(lmp.Directory.Keys, StringComparer.Ordinal);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                                       or IndexOutOfRangeException or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The files the level's objects name from <paramref name="archive"/> by property: model=, texture= and anim= of each
+    /// object whose lump= is it (UserParamProp), with "model=x.vif" style labels.
+    /// </summary>
+    private static List<(string File, string Property)> PropFiles(GobFile gob, string? levelArchive, string archive)
+    {
+        var result = new List<(string, string)>();
+        if (levelArchive == null || !gob.Directory.TryGetValue(levelArchive, out var level)) return result;
+        var ob = BgdaLevelBudget.ReadEntry(level, "objects.ob");
+        if (ob == null) return result;
+        List<ObjectData> objects;
+        try
+        {
+            objects = ObDecoder.Decode(ob, 0, ob.Length);
+        }
+        catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or ArgumentOutOfRangeException)
+        {
+            return result;
+        }
+
+        foreach (var o in objects)
+        {
+            if (!o.Properties.Any(p => p.Equals("lump=" + archive, StringComparison.OrdinalIgnoreCase))) continue;
+            foreach (var p in o.Properties)
+            {
+                var eq = p.IndexOf('=');
+                if (eq <= 0) continue;
+                var key = p[..eq];
+                if (key is "model" or "texture" or "anim") result.Add((p[(eq + 1)..], p));
+            }
+        }
+
+        return result;
+    }
 
     /// <summary>True when the game disc (the original's list, or a file next to the GOB) has <paramref name="archive"/>.</summary>
     private static bool DiscHas(string archive, string? folder)

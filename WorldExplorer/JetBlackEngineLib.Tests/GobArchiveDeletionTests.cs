@@ -293,6 +293,49 @@ public class GobArchiveDeletionTests
     }
 
     [Test]
+    public void TheCopyNextToTheGob_MustHaveWhatTheObjectsAskFor()
+    {
+        var tman2 = Path.Combine(_dir, "TMAN2.LMP");
+        if (!File.Exists(tman2)) Assert.Ignore("Test_files/TMAN2.LMP is not there.");
+        var stock = File.ReadAllBytes(tman2);
+
+        // the disc's copy without one file
+        byte[] Without(string file)
+        {
+            var lmp = new LmpFile(EngineVersion.DarkAlliance, "TMAN2.LMP", stock, 0, stock.Length);
+            lmp.ReadDirectory();
+            lmp.DeleteEntry(file);
+            return LmpWriter.Pack(lmp);
+        }
+
+        var folder = Path.Combine(Path.GetTempPath(), "bgda-delete-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var gob = Gob("TEST.GOB");
+            gob.AddArchive("tman2.lmp", stock);
+            AddObject(gob, LevelObjects.ModelPropProperties("tman2.lmp", "barpatron.vif", "bp_costume4.tex", "bp_sitting3.anm", true));
+
+            File.WriteAllBytes(Path.Combine(folder, "TMAN2.LMP"), Without("bp_costume4.tex"));
+            var lacking = BgdaArchiveDeletion.Check(gob, "tman2.lmp", folder);
+            Assert.That(lacking.Verdict, Is.EqualTo(BgdaDeletionVerdict.Blocked));
+            Assert.That(lacking.Summary, Does.Contain("has no bp_costume4.tex").And.Contain("texture=bp_costume4.tex"));
+
+            File.WriteAllBytes(Path.Combine(folder, "TMAN2.LMP"), Without("bp_sitting1.anm"));
+            var unnamed = BgdaArchiveDeletion.Check(gob, "tman2.lmp", folder);
+            Assert.That(unnamed.Verdict, Is.EqualTo(BgdaDeletionVerdict.Caution), unnamed.Summary);
+            Assert.That(unnamed.Notes.Any(n => n.Contains("lacks 1 file") && n.Contains("bp_sitting1.anm")), Is.True);
+
+            File.WriteAllBytes(Path.Combine(folder, "TMAN2.LMP"), stock);
+            Assert.That(BgdaArchiveDeletion.Check(gob, "tman2.lmp", folder).Verdict, Is.EqualTo(BgdaDeletionVerdict.Safe));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Test]
     public void BudgetWithout_LeavesTheArchiveOut()
     {
         var gob = Gob("TAVERN.GOB");
