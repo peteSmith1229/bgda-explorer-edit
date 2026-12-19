@@ -37,7 +37,7 @@ public enum BgdaObjectKind
 /// <param name="Size">Bytes the factory asks the object pools for.</param>
 /// <param name="Archive">The archive the model comes from, or null when the class has none of its own.</param>
 /// <param name="ExtraArchive">Another archive the constructor loads by name when the object is created
-/// (Eldrith: mtlcrate.lmp; Lilivarra: skeleton.lmp).</param>
+/// (Eldrith: mtlcrate.lmp; Lilivarra: skeleton.lmp; the shopkeepers: shop.lmp).</param>
 /// <param name="ArchiveProperty">A property whose value names an archive the constructor loads
 /// ("lump" for UserParamProp: lump=wine.lmp).</param>
 /// <param name="Parts">Further objects the constructor makes from the pools with it (the Dragon's four DragonBody hit zones).</param>
@@ -47,6 +47,13 @@ public sealed record BgdaObjectClass(string Name, int Size, string? Archive, Bgd
 
 public static class BgdaObjectClasses
 {
+    /// <summary>
+    /// The shop screen's archive. The talking characters' constructor (FUN_001EE858 -> FUN_001EE720)
+    /// loads it by name for one whose archive is sleyvas.lmp, branoch.lmp or bartley.lmp: the Tavern
+    /// keeps a copy in its GOB, other levels load SHOP.LMP from the disc when the shopkeeper is created.
+    /// </summary>
+    private const string Shop = "shop.lmp";
+
     /// <summary>Every class the object factory creates, in the factory's order.</summary>
     public static readonly IReadOnlyList<BgdaObjectClass> All = new BgdaObjectClass[]
     {
@@ -54,18 +61,18 @@ public static class BgdaObjectClasses
         new("charDirectional_Light", 60, null, BgdaObjectKind.Light),
         new("charDirectional_LightD", 60, null, BgdaObjectKind.Light),
         new("Bartender", 688, "bartend.lmp", BgdaObjectKind.Npc),
-        new("ShopKeep", 688, "bartley.lmp", BgdaObjectKind.Npc),
+        new("ShopKeep", 688, "bartley.lmp", BgdaObjectKind.Npc, ExtraArchive: Shop),
         new("Ethon", 688, "ethon.lmp", BgdaObjectKind.Npc),
         new("Fayed", 688, "fayed.lmp", BgdaObjectKind.Npc),
         new("Garik", 688, "garik.lmp", BgdaObjectKind.Npc),
-        new("Bartley", 688, "bartley.lmp", BgdaObjectKind.Npc),
+        new("Bartley", 688, "bartley.lmp", BgdaObjectKind.Npc, ExtraArchive: Shop),
         new("Drunk", 688, "drunk.lmp", BgdaObjectKind.Npc),
         new("Lecher", 688, "nebbish.lmp", BgdaObjectKind.Npc),
         new("Uncle", 688, "uncle.lmp", BgdaObjectKind.Npc),
         new("CaravanGuard", 688, "cguard.lmp", BgdaObjectKind.Npc),
         new("Hoochie", 688, "hoochie.lmp", BgdaObjectKind.Npc),
         new("Peyton", 688, "bartend.lmp", BgdaObjectKind.Npc),
-        new("Branoch", 688, "branoch.lmp", BgdaObjectKind.Npc),
+        new("Branoch", 688, "branoch.lmp", BgdaObjectKind.Npc, ExtraArchive: Shop),
         new("Brogan", 688, "brogan.lmp", BgdaObjectKind.Npc),
         new("Torrgeir", 688, "torrgeir.lmp", BgdaObjectKind.Npc),
         new("Kolgrim", 688, "kolgrim.lmp", BgdaObjectKind.Npc),
@@ -74,7 +81,7 @@ public static class BgdaObjectClasses
         new("Thief3", 688, "thief3.lmp", BgdaObjectKind.Npc),
         new("NPCGuard1", 688, "watchmen.lmp", BgdaObjectKind.Npc),
         new("NPCGuard2", 688, "watchmen.lmp", BgdaObjectKind.Npc),
-        new("Sleyvas", 688, "sleyvas.lmp", BgdaObjectKind.Npc),
+        new("Sleyvas", 688, "sleyvas.lmp", BgdaObjectKind.Npc, ExtraArchive: Shop),
         new("Keledon", 688, "keledon.lmp", BgdaObjectKind.Npc),
         new("Guard", 688, "watchmen.lmp", BgdaObjectKind.Npc),
         new("Player1", 60, null, BgdaObjectKind.PlayerStart),

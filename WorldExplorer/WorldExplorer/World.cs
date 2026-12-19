@@ -41,6 +41,9 @@ public class World
     /// <summary>The archives added to the GOB when it was last saved.</summary>
     private LmpFile[] _savedAddedArchives = Array.Empty<LmpFile>();
 
+    /// <summary>The archives deleted from the GOB when it was last saved.</summary>
+    private LmpFile[] _savedDeletedArchives = Array.Empty<LmpFile>();
+
     public readonly string DataPath;
     public readonly EngineVersion EngineVersion;
     public readonly string Name;
@@ -120,7 +123,11 @@ public class World
             _savedStates[lmp] = SavedState.Capture(lmp);
         }
 
-        if (WorldGob != null) _savedAddedArchives = AddedArchives().ToArray();
+        if (WorldGob != null)
+        {
+            _savedAddedArchives = AddedArchives().ToArray();
+            _savedDeletedArchives = DeletedArchives().ToArray();
+        }
     }
 
     public bool HasUnsavedChanges() => IsArchiveListUnsaved() || EditableArchives.Any(HasUnsavedChanges) ||
@@ -133,8 +140,28 @@ public class World
         return gob == null ? Enumerable.Empty<LmpFile>() : gob.AddedArchives.Select(name => gob.Directory[name]);
     }
 
-    /// <summary>True when archives were added to (or taken back from) the GOB since the last save.</summary>
-    public bool IsArchiveListUnsaved() => !AddedArchives().SequenceEqual(_savedAddedArchives);
+    /// <summary>The archives of the opened GOB deleted since it was opened.</summary>
+    private IEnumerable<LmpFile> DeletedArchives()
+    {
+        var gob = WorldGob;
+        return gob == null ? Enumerable.Empty<LmpFile>() : gob.DeletedArchives.Select(name => gob.FindDeletedArchive(name)!);
+    }
+
+    /// <summary>True when archives were added to, deleted from or put back in the GOB since the last save.</summary>
+    public bool IsArchiveListUnsaved() => !AddedArchives().SequenceEqual(_savedAddedArchives) ||
+                                          !DeletedArchives().ToHashSet().SetEquals(_savedDeletedArchives);
+
+    /// <summary>
+    /// The GOB's archive-list changes since the last save, as "Added", "Deleted" or "Restored" and the
+    /// archive's name.
+    /// </summary>
+    public IEnumerable<(string Change, string Archive)> UnsavedArchiveListChanges()
+    {
+        foreach (var lmp in AddedArchives().Where(lmp => !_savedAddedArchives.Contains(lmp))) yield return ("Added", lmp.Name);
+        var deleted = DeletedArchives().ToList();
+        foreach (var lmp in deleted.Where(lmp => !_savedDeletedArchives.Contains(lmp))) yield return ("Deleted", lmp.Name);
+        foreach (var lmp in _savedDeletedArchives.Where(lmp => !deleted.Contains(lmp))) yield return ("Restored", lmp.Name);
+    }
 
     /// <summary>True when <paramref name="lmp"/> was added to the GOB and the GOB hasn't been saved since.</summary>
     public bool IsArchiveUnsaved(LmpFile lmp) => AddedArchives().Contains(lmp) && !_savedAddedArchives.Contains(lmp);
@@ -145,7 +172,7 @@ public class World
     /// <summary>Number of entries (across all archives) changed since the last save.</summary>
     public int CountUnsavedEntries()
     {
-        var count = AddedArchives().Count(lmp => !_savedAddedArchives.Contains(lmp));
+        var count = UnsavedArchiveListChanges().Count();
         count += WorldYak?.CountUnsavedChanges() ?? 0;
         foreach (var lmp in EditableArchives)
         {

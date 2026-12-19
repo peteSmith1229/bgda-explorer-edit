@@ -849,6 +849,11 @@ public class MainWindowViewModel : ObservableObject
 
                 overview.Facts.Add(new("Entries", entries.ToString("N0")));
                 AddContents(overview, files, showArchive: true);
+                foreach (var (change, archive) in World.UnsavedArchiveListChanges())
+                {
+                    overview.PendingChanges.Add($"{change}   {archive} (archive)");
+                }
+
                 foreach (var lmp in gob.Directory.Values) AddPendingChanges(overview, lmp, prefixArchive: true);
                 overview.Facts.Add(new("Level textures", World.WorldTex != null
                     ? $"{World.WorldTex.FileName} (companion .TEX)"
