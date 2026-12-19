@@ -49,8 +49,8 @@ repository, `Test_files` beside the repository. The files are copyright game dat
 
 On Pete's machine they are in `C:\dev\CLAUDE\Baldur's Gate Dark Alliance\Test_files\` (the whole disc). A session
 connected to that machine can copy what it needs (`device_stage_files`); each skipped test names the file it
-wanted. With 22 files (13 level `.GOB`/`.TEX`, `SLES_506.72`, `ARMOR.YAK`, `EQUIPMNT.LMP`, `CUTTOWN.GOB`,
-`GTEXT.LMP`, `LANGMENU.LMP`, `TMAN1.LMP`, `TMAN2.LMP`, `SHELLS1.GOB`, `PMAINMNU.LMP`) 921 tests ran and 42 skipped.
+wanted. With 23 files (13 level `.GOB`/`.TEX`, `SLES_506.72`, `ARMOR.YAK`, `EQUIPMNT.LMP`, `CUTTOWN.GOB`,
+`GTEXT.LMP`, `LANGMENU.LMP`, `TMAN1.LMP`, `TMAN2.LMP`, `SHELLS1.GOB`, `PMAINMNU.LMP`) 921 tests passed and 42 were skipped.
 
 **`SLES_506.72` must be the stock PAL executable** (MD5 `34874fe1aaed80fe52ad3911a7f304aa`). On 19 December 2026
 the copy in Pete's `Test_files` was the ADRIANNA26 three-player build (MD5 `5745e9328a8ed3e940ab49ef01b80346`),
@@ -124,7 +124,8 @@ complete enough is not known. If you get to try it, record what happened here.
 
 - From a fresh clone and an empty work folder: `lib` built 177 of 202 files in one pass; 56 of 59 test files
   built; 921 tests passed, 0 failed, 42 skipped (game files not to hand); `app` parsed 150 C# files clean.
-- The stand-in's self-test: 71 of 71 checks agree with NUnit's documented behaviour.
+- The stand-in's self-test: 71 of 71 checks give the result NUnit's documentation says NUnit gives (it was not
+  compared with NUnit itself, which can't be installed here).
 - Planted errors were caught: an undefined name in a library file, a missing `;` in an application file, a click
   handler that doesn't exist, and (with the patched executable) 156 genuinely failing tests.
 - `setup` was run only where the SDK was already installed; the SDK itself was installed in this sandbox with the
