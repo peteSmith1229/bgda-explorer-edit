@@ -1,0 +1,43 @@
+# Library files that need WPF (Windows only), left out of the Linux build by we_linux.py.
+#
+#   path under WorldExplorer/JetBlackEngineLib            one file to a line; # starts a comment
+#   path => stand-in.cs                                   left out, with stubs/stand-in.cs built in its place
+#
+# When the Linux build reports a file "NOT in wpf-only.txt" that fell out because it uses WPF, add it
+# here. If it only touches a WPF type in passing, a few lines in stubs/WpfStandIns.cs may keep it in.
+# Files that fall out only because they use one of these are best listed too, so the report stays quiet.
+
+# 3D maths types that convert to and from WPF's Vector3D / Point3D / Size3D
+Core/Vector3F.cs
+Core/Vector3Int.cs
+Core/Vector3Short.cs
+
+# Animation: WPF Quaternion / Matrix3D
+Data/Animation/AnimData.cs
+Data/Animation/AnimMeshPose.cs
+Data/Animation/AnmDecoder.cs
+Data/Animation/BdgaAnmDecoder.cs
+Data/Animation/IAnmDecoder.cs
+Data/Animation/RtaAnmDecoder.cs
+
+# Models: WPF meshes
+Data/Models/Mesh.cs
+Data/Models/Model.cs => Model.cs
+Data/Models/VifDecoder.cs
+Data/Models/XboxMeshDecoder.cs
+
+# Textures decoded straight into WPF bitmaps
+Data/Textures/TexDecoder.cs
+Data/Textures/TexEncoder.cs
+Data/Textures/XboxTexDecoder.cs => XboxTexDecoder.cs
+
+# Level decoding into WPF models, and the Windows clipboard
+Data/World/IWorldDecoder.cs
+Data/World/ObjectClipboard.cs
+Data/World/WorldFileDecoder.cs
+Data/World/WorldFileV1BoSDecoder.cs
+Data/World/WorldFileV1Decoder.cs
+Data/World/WorldFileV2Decoder.cs
+Data/World/WorldV1BoSElement.cs
+Data/World/WorldV1Element.cs
+Data/World/WorldV2Element.cs

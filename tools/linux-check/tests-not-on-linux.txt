@@ -1,0 +1,7 @@
+# Test files that can't be built on Linux, left out of the test run by we_linux.py.
+# One file name to a line (under WorldExplorer/JetBlackEngineLib.Tests); # starts a comment.
+# Their tests run on Windows only.
+
+LogoTextTests.cs          # decodes through TexDecoder (WPF bitmaps)
+TexEncoderPickupTests.cs  # BitmapSource
+YawDragMathTests.cs       # tests the WorldExplorer application project
