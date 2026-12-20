@@ -356,8 +356,10 @@ public sealed class BgdaLevelBudget
     /// game loads those from the disc; the folder a GOB was opened from usually has them).
     /// <paramref name="players"/> is how many player characters take 1 KB slots; the memory
     /// estimate always allows for three different heroes (the most the game loads).
+    /// <paramref name="without"/> names an archive to leave out, as if it had been deleted
+    /// from the GOB (what the level would then load from the disc instead).
     /// </summary>
-    public static BgdaLevelBudget Analyze(GobFile gob, string? folder = null, int players = 3)
+    public static BgdaLevelBudget Analyze(GobFile gob, string? folder = null, int players = 3, string? without = null)
     {
         if (players is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(players));
         var b = new BgdaLevelBudget
@@ -373,6 +375,7 @@ public sealed class BgdaLevelBudget
         LmpFile? levelLmp = null;
         foreach (var (name, lmp) in gob.Directory)
         {
+            if (without != null && name.Equals(without, StringComparison.OrdinalIgnoreCase)) continue;
             if (lmp.Directory.Count == 0) lmp.ReadDirectory();
             var a = new BgdaArchiveUse(name, BgdaArchiveSource.Gob);
             var entries = EffectiveEntries(lmp);

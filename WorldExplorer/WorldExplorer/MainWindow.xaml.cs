@@ -1031,6 +1031,11 @@ public partial class MainWindow : Window
             report.AppendLine($"In-memory objects (ObjectManager): {liveCount}");
 
             // ── 2. Pending-edit state on every dirty LMP ─────────────────────
+            foreach (var (change, archive) in world.UnsavedArchiveListChanges())
+            {
+                report.AppendLine($"{change} archive: {archive}");
+            }
+
             var pendingObLength = -1;
             foreach (var (lmpName, lmp) in gob.Directory)
             {

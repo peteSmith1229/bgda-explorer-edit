@@ -53,8 +53,8 @@ public class GobTreeViewModel : TreeViewItemViewModel
         }
     }
 
-    /// <summary>Lists an archive just added to the GOB, where it will be saved, and returns its node.</summary>
-    public LmpTreeViewModel? ShowAddedArchive(LmpFile lmp)
+    /// <summary>Lists an archive just added to (or put back in) the GOB, where it will be saved, and returns its node.</summary>
+    public LmpTreeViewModel? ShowArchive(LmpFile lmp)
     {
         if (HasDummyChild)
         {
@@ -70,7 +70,7 @@ public class GobTreeViewModel : TreeViewItemViewModel
         return Children.OfType<LmpTreeViewModel>().FirstOrDefault(n => ReferenceEquals(n.LmpFileProperty, lmp));
     }
 
-    /// <summary>Stops listing an archive taken back out of the GOB.</summary>
+    /// <summary>Stops listing an archive taken back out of (or deleted from) the GOB.</summary>
     public void RemoveArchiveNode(LmpFile lmp)
     {
         var node = Children.OfType<LmpTreeViewModel>().FirstOrDefault(n => ReferenceEquals(n.LmpFileProperty, lmp));

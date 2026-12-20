@@ -75,18 +75,19 @@ public class GobFile
     public IReadOnlyList<string> AddedArchives => _addedArchives;
 
     /// <summary>
-    /// True when an archive was added or any of the LMP files contained in this
+    /// True when an archive was added or deleted, or any of the LMP files contained in this
     /// GOB has unsaved edits (replacements, deletions, or additions queued via
     /// <see cref="LmpFile.ReplaceEntry"/>, <see cref="LmpFile.DeleteEntry"/>,
     /// or <see cref="LmpFile.AddEntry"/>).
     /// </summary>
-    public bool IsDirty => _addedArchives.Count > 0 || Directory.Values.Any(lmp => lmp.IsDirty);
+    public bool IsDirty => _addedArchives.Count > 0 || _deletedArchives.Count > 0 || Directory.Values.Any(lmp => lmp.IsDirty);
 
     /// <summary>
     /// Clears the pending-edit state on every contained LMP file.
     /// Call this after a successful <see cref="GobWriter.Pack"/> + disk-write
     /// so that <see cref="IsDirty"/> returns <see langword="false"/> again.
-    /// Added archives stay added: they aren't in <see cref="RawFileData"/>.
+    /// Added archives stay added and deleted ones deleted: <see cref="RawFileData"/>
+    /// still has the GOB as it was opened.
     /// </summary>
     public void ClearAllPendingEdits()
     {
@@ -154,6 +155,100 @@ public class GobFile
             throw new ArgumentException($"{name} wasn't added to {Name}.", nameof(name));
         ReplaceDirectory(Directory.Where(e => e.Key != name).ToList());
     }
+
+    // -------------------------------------------------------------------------
+    // Deleting archives
+    // -------------------------------------------------------------------------
+
+    /// <summary>An archive of the opened GOB that was deleted (saving leaves it out).</summary>
+    private sealed record DeletedArchive(string Name, LmpFile Archive);
+
+    private readonly List<DeletedArchive> _deletedArchives = new();
+
+    /// <summary>
+    /// Archives of the GOB as it was opened that have been deleted, in the order they
+    /// were deleted. Saving leaves them out; <see cref="RestoreArchive"/> puts one back.
+    /// </summary>
+    public IReadOnlyList<string> DeletedArchives => _deletedArchives.Select(d => d.Name).ToList();
+
+    /// <summary>The archive <paramref name="name"/> was before it was deleted, or null.</summary>
+    public LmpFile? FindDeletedArchive(string name) =>
+        _deletedArchives.FirstOrDefault(d => d.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Archive;
+
+    /// <summary>
+    /// Why <paramref name="name"/> can't be deleted, or null when the GOB itself allows it.
+    /// This only checks the GOB's layout (the archive is there; one must remain): what the
+    /// level needs is checked by <c>BgdaArchiveDeletion</c> for Dark Alliance.
+    /// </summary>
+    public string? CheckDeleteArchive(string name)
+    {
+        if (FindKey(name) == null) return $"{Name} has no {name}.";
+        if (Directory.Count <= 1) return "A GOB must keep at least one archive.";
+        return null;
+    }
+
+    /// <summary>
+    /// Deletes an archive: saving writes the GOB without it, and the game, which reads a GOB's
+    /// archives one after another by their lengths, never sees it. An archive added this
+    /// session is simply taken back out (as <see cref="RemoveAddedArchive"/>).
+    /// </summary>
+    public void DeleteArchive(string name)
+    {
+        var problem = CheckDeleteArchive(name);
+        if (problem != null) throw new ArgumentException(problem, nameof(name));
+        var key = FindKey(name)!;
+        if (_addedArchives.Contains(key))
+        {
+            RemoveAddedArchive(key);
+            return;
+        }
+
+        _deletedArchives.Add(new DeletedArchive(key, Directory[key]));
+        ReplaceDirectory(Directory.Where(e => e.Key != key).ToList());
+    }
+
+    /// <summary>Why the deleted archive <paramref name="name"/> can't be put back, or null when it can.</summary>
+    public string? CheckRestoreArchive(string name)
+    {
+        var deleted = _deletedArchives.FirstOrDefault(d => d.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        if (deleted == null) return $"{name} wasn't deleted from {Name}.";
+        if (FindKey(deleted.Name) != null)
+            return $"{Name} has another {deleted.Name} now (added after the deletion): remove that one first.";
+        if (Directory.Count >= MaxArchives)
+            return $"{Name} is full: a GOB can hold at most {MaxArchives} archives.";
+        return null;
+    }
+
+    /// <summary>Puts a deleted archive back where it was in the opened GOB.</summary>
+    public LmpFile RestoreArchive(string name)
+    {
+        var problem = CheckRestoreArchive(name);
+        if (problem != null) throw new ArgumentException(problem, nameof(name));
+        var deleted = _deletedArchives.First(d => d.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        _deletedArchives.Remove(deleted);
+
+        // before the first archive that followed it in the opened GOB and is still there
+        var opened = OpenedOrder();
+        var after = opened.IndexOf(deleted.Name);
+        var entries = Directory.ToList();
+        var index = entries.Count;
+        for (var i = after + 1; i < opened.Count && index == entries.Count; i++)
+        {
+            var at = entries.FindIndex(e => e.Key == opened[i]);
+            if (at >= 0) index = at;
+        }
+
+        entries.Insert(index, new KeyValuePair<string, LmpFile>(deleted.Name, deleted.Archive));
+        ReplaceDirectory(entries);
+        return deleted.Archive;
+    }
+
+    /// <summary>The archive names of the GOB as it was opened, in its order.</summary>
+    private List<string> OpenedOrder() => ParseGobFile(EngineVersion, _fileData).Entries.Keys.ToList();
+
+    /// <summary>The directory's own spelling of <paramref name="name"/> (matched without regard to case), or null.</summary>
+    private string? FindKey(string name) =>
+        Directory.Keys.FirstOrDefault(k => k.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Before env.lmp, waterenv.lmp or the level's archive, whichever comes first; else last.</summary>
     private int InsertionIndex(List<KeyValuePair<string, LmpFile>> entries)

@@ -32,8 +32,9 @@ namespace JetBlackEngineLib.Data.DataContainers;
 ///                [0x20..0x23]  lmpOffset — absolute byte offset to the LMP blob (int32 LE)
 ///                [0x24..0x27]  lmpLength (int32 LE)
 ///   [1]        null-terminator byte  (read loop stops at the first zero-name slot)
-///   [padding]  zero-fill to the next 4-byte boundary
-///   [variable] LMP data blobs, packed sequentially, each 4-byte aligned
+///   [padding]  zero-fill to 2,048 bytes (the directory is one sector)
+///   [variable] LMP data blobs, packed sequentially, each starting on a
+///              2,048-byte boundary; no padding after the last
 /// </code>
 ///
 /// <para>
@@ -44,18 +45,18 @@ namespace JetBlackEngineLib.Data.DataContainers;
 /// </para>
 ///
 /// <para>
-/// <b>Alignment note:</b> the original BGDA GOB files do not appear to enforce
-/// a fixed sector alignment on individual LMP blobs, so this writer uses
-/// 4-byte alignment as a conservative baseline.  If you discover a specific
-/// game that requires a larger alignment (e.g. 0x800 for DVD sectors), adjust
-/// <see cref="LmpAlignment"/> accordingly.
+/// <b>Alignment:</b> Dark Alliance's loader (FUN_0013A500) reads the directory
+/// sector, then each archive in directory order straight from the stream,
+/// its length rounded up to 2,048 bytes; it never seeks to the directory's
+/// offsets. So every archive must start on a 2,048-byte boundary right after
+/// the one before it, which is how the game's own GOBs are laid out.
 /// </para>
 /// </summary>
 public static class GobWriter
 {
     /// <summary>
-    /// Byte alignment applied between packed LMP blobs.  4 bytes is safe for
-    /// all known BGDA variants; raise to a power-of-two sector size if needed.
+    /// Where each packed LMP blob starts: on a 2,048-byte (disc sector) boundary,
+    /// because the game reads the archives one after another in whole sectors.
     /// </summary>
     public const int LmpAlignment = 2048;   // BGDA GOBs sector-align every LMP blob
 
@@ -168,8 +169,8 @@ public static class GobWriter
 /// </summary>
 public static byte[]? TryPatchInPlace(GobFile gobFile)
 {
-    // An added archive changes the directory and isn't in the original bytes.
-    if (gobFile.AddedArchives.Count > 0)
+    // An added or deleted archive changes the directory and where every archive after it lies.
+    if (gobFile.AddedArchives.Count > 0 || gobFile.DeletedArchives.Count > 0)
         return null;
 
     // All LMPs in a GOB share the same underlying byte array (the whole GOB).

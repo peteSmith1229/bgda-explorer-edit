@@ -126,6 +126,10 @@ internal partial class FileTreeViewContextManager
                 {
                     Add("Save GOB…", "Icon.Save", () => _window.SaveGob());
                     Add("Add Archive (.lmp)…", "Icon.Add", () => AddArchive(gob));
+                    foreach (var name in gob.DeletedArchives)
+                    {
+                        Add($"Restore Deleted {name}", "Icon.Undo", () => RestoreArchive(gob, name));
+                    }
                     AddSeparator();
                     Add("Export All Textures as PNG…", "Icon.Export", () => BatchExportTextures(gob));
                 }
@@ -222,6 +226,10 @@ internal partial class FileTreeViewContextManager
                 if (gob.AddedArchives.Contains(lmp.Name))
                 {
                     Add("Remove Added Archive", "Icon.Delete", () => RemoveAddedArchive(archive));
+                }
+                else if (ViewModel.EngineVersion == EngineVersion.DarkAlliance)
+                {
+                    Add("Delete Archive…", "Icon.Delete", () => DeleteArchive(archive));
                 }
             }
             AddSeparator();
@@ -765,7 +773,7 @@ internal partial class FileTreeViewContextManager
             EditApplied();
             var gobNode = ViewModel.RootNodes.OfType<GobTreeViewModel>().FirstOrDefault();
             TreeViewItemViewModel? last = null;
-            foreach (var lmp in added) last = gobNode?.ShowAddedArchive(lmp) ?? last;
+            foreach (var lmp in added) last = gobNode?.ShowArchive(lmp) ?? last;
             if (last != null) _window.RevealAndSelect(last);
 
             ViewModel.Notifications.Success(
@@ -802,6 +810,71 @@ internal partial class FileTreeViewContextManager
 
         EditApplied();
         ViewModel.Notifications.Info($"{lmp.Name} taken out of {gob.Name}");
+    }
+
+    /// <summary>
+    /// Deletes an archive of the opened GOB, after checking what the level needs it for
+    /// (BgdaArchiveDeletion): refused when the level would crash without it, otherwise asked first.
+    /// </summary>
+    public void DeleteArchive(LmpTreeViewModel node)
+    {
+        var world = ViewModel.World;
+        var gob = world?.WorldGob;
+        var lmp = node.LmpFileProperty;
+        if (world == null || gob == null || !gob.Directory.ContainsValue(lmp)) return;
+
+        var check = BgdaArchiveDeletion.Check(gob, lmp.Name, world.DataPath);
+        var text = new StringBuilder(check.Summary);
+        foreach (var note in check.Notes) text.Append("\n\n• ").Append(note);
+
+        if (!check.CanDelete)
+        {
+            MessageBox.Show(_window, $"{text}\n\n{lmp.Name} stays in {gob.Name}.",
+                $"Can't delete {lmp.Name}", MessageBoxButton.OK, MessageBoxImage.Stop);
+            return;
+        }
+
+        text.Append($"\n\nDelete {lmp.Name} from {gob.Name}? It is left out when the GOB is next saved; until then " +
+                    "you can put it back from the GOB's menu (Restore Deleted …).");
+        var answer = MessageBox.Show(_window, text.ToString(), $"Delete {lmp.Name}",
+            MessageBoxButton.YesNo,
+            check.Verdict == BgdaDeletionVerdict.Caution ? MessageBoxImage.Warning : MessageBoxImage.Question,
+            check.Verdict == BgdaDeletionVerdict.Caution ? MessageBoxResult.No : MessageBoxResult.Yes);
+        if (answer != MessageBoxResult.Yes) return;
+
+        gob.DeleteArchive(lmp.Name);
+        if (node.Parent is GobTreeViewModel gobNode)
+        {
+            if (ReferenceEquals(ViewModel.SelectedNode, node) ||
+                ViewModel.SelectedNode is LmpEntryTreeViewModel { Parent: var parent } && ReferenceEquals(parent, node))
+            {
+                gobNode.IsSelected = true;
+            }
+
+            gobNode.RemoveArchiveNode(lmp);
+        }
+
+        EditApplied();
+        ViewModel.Notifications.Info($"{lmp.Name} will be left out of {gob.Name} when it is saved",
+            check.LoadsFrom is BgdaArchiveSource.Disc or BgdaArchiveSource.DiscFileFound
+                ? $"The level loads {lmp.Name.ToUpperInvariant()} from the game disc instead."
+                : "Restore it from the GOB's menu until then.");
+    }
+
+    /// <summary>Puts a deleted archive back in the GOB where it was.</summary>
+    public void RestoreArchive(GobFile gob, string name)
+    {
+        if (gob.CheckRestoreArchive(name) is { } problem)
+        {
+            ViewModel.Notifications.Warning($"Couldn't restore {name}", problem);
+            return;
+        }
+
+        var lmp = gob.RestoreArchive(name);
+        EditApplied();
+        var gobNode = ViewModel.RootNodes.OfType<GobTreeViewModel>().FirstOrDefault();
+        if (gobNode?.ShowArchive(lmp) is { } node) _window.RevealAndSelect(node);
+        ViewModel.Notifications.Info($"{name} restored to {gob.Name}");
     }
 
     /// <summary>The explorer node of an archive, when its parent has listed it.</summary>
