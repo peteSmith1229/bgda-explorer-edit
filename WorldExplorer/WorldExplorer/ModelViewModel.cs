@@ -191,6 +191,9 @@ public class ModelViewModel : BaseViewModel
         }
     }
 
+    /// <summary>The box around the model as it is drawn, posed by the animation if there is one; empty when none is shown.</summary>
+    public Rect3D ShownBounds { get; private set; } = Rect3D.Empty;
+
     public ModelVisual3D? Model
     {
         get => _model;
@@ -217,12 +220,14 @@ public class ModelViewModel : BaseViewModel
                     }
                     bounds = rect;
                 }
+                ShownBounds = bounds.Value;
                 InfoText = DescribeBounds(bounds.Value);
                 _modelView.modelObject = _model;
                 _modelView.viewport.Children.Add(_modelView.modelObject);
             }
             else
             {
+                ShownBounds = Rect3D.Empty;
                 InfoText = null;
                 _modelView.modelObject = new ModelVisual3D();
             }

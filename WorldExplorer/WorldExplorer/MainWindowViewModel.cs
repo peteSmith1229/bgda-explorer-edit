@@ -331,11 +331,15 @@ public class MainWindowViewModel : ObservableObject
     /// and shows the default — or the view the user last chose for this kind
     /// of item, when it is on offer.
     /// </summary>
-    private void ShowViews(ContentView defaultView, params ContentView[] views)
+    private void ShowViews(ContentView defaultView, params ContentView[] views) =>
+        ShowViews(defaultView, usePreferred: true, views);
+
+    /// <summary>The same; without <paramref name="usePreferred"/> the default is shown whatever the user last chose.</summary>
+    private void ShowViews(ContentView defaultView, bool usePreferred, ContentView[] views)
     {
         var offered = new HashSet<ContentView>(views) { defaultView };
         var target = defaultView;
-        if (SelectedTreeNode != null &&
+        if (usePreferred && SelectedTreeNode != null &&
             _preferredViews.TryGetValue(SelectedTreeNode.Kind, out var preferred) &&
             offered.Contains(preferred))
         {
@@ -740,6 +744,8 @@ public class MainWindowViewModel : ObservableObject
         _modelViewModel.Texture = null;
         _modelViewModel.VifModel = null;
         _skeletonViewModel.AnimData = null;
+        _entryModel = null;
+        _modelBones.Clear();
         SelectedNodeImage = null;
         LogText = null;
         DetailsTitle = null;
@@ -1688,6 +1694,82 @@ public class MainWindowViewModel : ObservableObject
     private static string ScriptOfSource(string sourceEntry) => Path.ChangeExtension(
         ScriptSource.IsSourceEntry(sourceEntry) ? sourceEntry[ScriptSource.EntryPrefix.Length..] : sourceEntry, ".scr");
 
+    /// <summary>
+    /// The archive model the Model view shows. <c>Chosen</c>: the user selected it, rather than it being put up for an
+    /// animation. Only holds while the Model view still has <c>Model</c>.
+    /// </summary>
+    private sealed record EntryModel(LmpFile Archive, string Name, Model Model, bool Chosen);
+
+    private EntryModel? _entryModel;
+
+    /// <summary>How many bones each model looked at uses (Model.CountBones), by its bytes: an edited model has new ones.</summary>
+    private readonly Dictionary<(byte[] Data, int Offset), int> _modelBones = new();
+
+    /// <summary>Most models decoded to find the one an animation is for (a DDF game's archive can hold hundreds).</summary>
+    private const int MaxModelsTried = 24;
+
+    /// <summary>Decodes a model of an archive with the texture that goes with it, and puts it in the Model view.</summary>
+    private void ShowEntryModel(LmpFile lmpFile, string name, EntryData data, StringLogger log, bool chosen)
+    {
+        var pairedTex = FindSiblingTex(lmpFile, name);
+        SelectedNodeImage = pairedTex != null ? DecodeTexture(GetEntryData(lmpFile, pairedTex).Span) : null;
+        _modelViewModel.AnimData = null;
+        _modelViewModel.VifModel = null;   // so the last model doesn't stay up if this one can't be decoded
+        _modelViewModel.Texture = SelectedNodeImage;
+        // VifDecoder divides UV coords by (textureDim * 16). With dim 0 we get
+        // NaN UVs and WPF silently drops the geometry; fall back to 256 so the
+        // Model viewer can paint with the checkerboard brush instead.
+        Model model = new(VifDecoder.Decode(log, data.Span, SelectedNodeImage?.PixelWidth ?? 256,
+            SelectedNodeImage?.PixelHeight ?? 256));
+        _modelViewModel.VifModel = model;
+        _entryModel = new EntryModel(lmpFile, name, model, chosen);
+    }
+
+    /// <summary>
+    /// Puts the model an animation is for in the Model view: the one the user last selected if it is of the same archive
+    /// and fits the animation's skeleton, else the likeliest of the archive (<see cref="AnimationModels"/>). Returns false
+    /// when the archive has no model that fits.
+    /// </summary>
+    private bool ShowModelOf(LmpFile lmpFile, string animation, AnimData animData)
+    {
+        var shown = _entryModel is { } m && ReferenceEquals(m.Model, _modelViewModel.VifModel) &&
+                    ReferenceEquals(m.Archive, lmpFile) ? m : null;
+        if (shown is { Chosen: true } && AnimationModels.Fits(shown.Model.CountBones(), animData.NumBones)) return true;
+
+        var entries = new Dictionary<string, EntryData>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in lmpFile.EffectiveEntryNames().Where(n => n.EndsWith(".vif", StringComparison.OrdinalIgnoreCase)))
+        {
+            if (lmpFile.Directory.TryGetValue(name, out var info)) entries[name] = GetEntryData(lmpFile, name, info);
+            else if (lmpFile.GetEntryBytes(name) is { } added) entries[name] = new EntryData(added, 0, added.Length);
+        }
+
+        var candidates = AnimationModels
+            .Likeliest(animation, entries.Select(e => (e.Key, e.Value.Length)).ToList())
+            .Take(MaxModelsTried)
+            .Select(name => new AnimationModels.Candidate(name, BonesOf(entries[name]), entries[name].Length))
+            .ToList();
+        if (AnimationModels.Pick(animation, animData.NumBones, candidates) is not { } best) return false;
+        if (shown != null && string.Equals(shown.Name, best, StringComparison.OrdinalIgnoreCase)) return true;
+
+        ShowEntryModel(lmpFile, best, entries[best], new StringLogger(), chosen: false);
+        return true;
+    }
+
+    private int BonesOf(EntryData vif)
+    {
+        if (_modelBones.TryGetValue((vif.Data, vif.Offset), out var bones)) return bones;
+        try
+        {
+            bones = new Model(VifDecoder.Decode(new StringLogger(), vif.Span, 256, 256)).CountBones();
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            bones = 0;   // not a model it can read, so not one to show
+        }
+
+        return _modelBones[(vif.Data, vif.Offset)] = bones;
+    }
+
     private void DispatchLmpEntry(LmpFile lmpFile, EntryData data, LmpEntryTreeViewModel lmpEntry, string ext)
     {
         switch (ext)
@@ -1705,20 +1787,8 @@ public class MainWindowViewModel : ObservableObject
             }
             case ".vif":
             {
-                var pairedTex = FindSiblingTex(lmpFile, lmpEntry.Label);
-                SelectedNodeImage = pairedTex != null
-                    ? DecodeTexture(GetEntryData(lmpFile, pairedTex).Span)
-                    : null;
                 StringLogger log = new();
-                _modelViewModel.Texture = SelectedNodeImage;
-                _modelViewModel.AnimData = null;
-                // VifDecoder divides UV coords by (textureDim * 16). With dim 0 we get
-                // NaN UVs and WPF silently drops the geometry; fall back to 256 so the
-                // Model viewer can paint with the checkerboard brush instead.
-                var uvW = SelectedNodeImage?.PixelWidth ?? 256;
-                var uvH = SelectedNodeImage?.PixelHeight ?? 256;
-                Model model = new(VifDecoder.Decode(log, data.Span, uvW, uvH));
-                _modelViewModel.VifModel = model;
+                ShowEntryModel(lmpFile, lmpEntry.Label, data, log, chosen: true);
 
                 var decodeLog = log.ToString();
                 var held = HeldModelFacts(lmpFile, data.Span);
@@ -1742,32 +1812,39 @@ public class MainWindowViewModel : ObservableObject
                 LogText = animData.ToString();
                 DetailsTitle = "Animation data";
 
-                var defaultView = ContentView.Skeleton;
-                var views = new List<ContentView> { ContentView.Skeleton, ContentView.Details };
-                if (_modelViewModel.VifModel != null)
+                // A clip under a DDF entity plays on the entity's meshes (put up by OnLmpEntrySelected);
+                // any other on a model of its own archive.
+                var shownBefore = _modelViewModel.VifModel;
+                var own = lmpEntry.Parent is DdfEntityTreeViewModel
+                    ? _modelViewModel.VifModel is { } entity && AnimationModels.Fits(entity.CountBones(), animData.NumBones)
+                    : ShowModelOf(lmpFile, lmpEntry.Label, animData);
+                // An archive of clips alone: the model picked last from another archive of this file can still be
+                // posed on the Model view, but isn't what is shown first, as it may not be the one they are for.
+                var borrowed = !own && _entryModel is { Chosen: true } picked &&
+                               ReferenceEquals(picked.Model, _modelViewModel.VifModel) &&
+                               AnimationModels.Fits(picked.Model.CountBones(), animData.NumBones);
+                if (own || borrowed)
                 {
-                    var boneCount = _modelViewModel.VifModel.CountBones();
-                    // CountBones returns (max-skinned-bone-id + 1) — only bones
-                    // that vertex weights reference. animData.NumBones counts
-                    // the full skeleton, including unskinned helpers (root, IK,
-                    // attach points). Requiring equality rejects legitimate
-                    // skeletons with trailing unskinned bones (e.g. the baby
-                    // deathclaw). The pose lookup in Conversions.CreateModel3D
-                    // only needs every referenced bone id to be < NumBones.
-                    if (boneCount != 0 && boneCount <= animData.NumBones)
-                    {
-                        _modelViewModel.AnimData = animData;
-                        views.Add(ContentView.Model);
-
-                        // Keep showing the model if that's what's on screen —
-                        // previewing clips on the model is the common case.
-                        if (ActiveView == ContentView.Model) defaultView = ContentView.Model;
-                    }
+                    _modelViewModel.AnimData = animData;
+                    var shown = _entryModel is { } entryModel && ReferenceEquals(entryModel.Model, _modelViewModel.VifModel)
+                        ? entryModel : null;
+                    MainWindow.SetViewportText(ContentView.Model, shown?.Name ?? lmpEntry.Parent?.Label,
+                        lmpEntry.Label + (borrowed ? $" (the model is from {shown?.Archive.Name})" : ""));
+                    if (!ReferenceEquals(shownBefore, _modelViewModel.VifModel)) RequestCameraReset(ContentView.Model);
+                }
+                else
+                {
+                    // Nothing it can move: don't leave another file's model up, bent by this one's bones.
+                    _modelViewModel.AnimData = null;
+                    _modelViewModel.Texture = null;
+                    _modelViewModel.VifModel = null;
                 }
 
                 MainWindow.SetViewportText(ContentView.Skeleton, lmpEntry.Label, "");
                 RequestCameraReset(ContentView.Skeleton);
-                ShowViews(defaultView, views.ToArray());
+                var animationViews = new List<ContentView> { ContentView.Skeleton, ContentView.Details };
+                if (own || borrowed) animationViews.Add(ContentView.Model);
+                ShowViews(own ? ContentView.Model : ContentView.Skeleton, usePreferred: !borrowed, animationViews.ToArray());
                 break;
             }
             case ".ob":
