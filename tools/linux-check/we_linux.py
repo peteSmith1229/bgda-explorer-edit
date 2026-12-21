@@ -336,10 +336,18 @@ def tests_project(work):
     return work / "tests" / "JetBlackEngineLib.Tests.csproj"
 
 
+def linked_test_sources():
+    """The application's own files the test project takes in (<Compile Include="..\\WorldExplorer\\YawDragMath.cs" />)."""
+    text = (TESTS / "JetBlackEngineLib.Tests.csproj").read_text(encoding="utf-8-sig")
+    found = [(TESTS / name.replace("\\", "/")).resolve() for name in re.findall(r'<Compile\s+Include="(\.\.[^"]+\.cs)"', text)]
+    return [path for path in found if path.exists()]
+
+
 def write_tests_project(work, compile_files):
     folder = work / "tests"
     offline_nuget(folder)
-    items = [f'    <Compile Include="{q(path)}" />' for path in list(compile_files) + [HERE / "nunit" / "NUnitStandIn.cs"]]
+    sources = list(compile_files) + linked_test_sources() + [HERE / "nunit" / "NUnitStandIn.cs"]
+    items = [f'    <Compile Include="{q(path)}" />' for path in sources]
     write_if_changed(tests_project(work), f"""<Project Sdk="Microsoft.NET.Sdk">
   <!-- Written by tools/linux-check/we_linux.py. The library's tests with a stand-in for NUnit, for Linux. -->
   <PropertyGroup>

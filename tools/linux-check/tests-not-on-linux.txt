@@ -4,4 +4,3 @@
 
 LogoTextTests.cs          # decodes through TexDecoder (WPF bitmaps)
 TexEncoderPickupTests.cs  # BitmapSource
-YawDragMathTests.cs       # tests the WorldExplorer application project
