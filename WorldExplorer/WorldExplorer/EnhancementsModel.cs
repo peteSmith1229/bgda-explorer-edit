@@ -1726,7 +1726,7 @@ public sealed class EnhancementsModel : ObservableObject
             var shops = _exe.ShopExtrasBytes;
             var rows = _exe.LevelRowsBytes;
             var acts = _exe.ActListsBytes;
-            var flags = _exe.GetMoreFlagsState() == MoreFlagsState.On ? BgdaExecutable.MoreFlagsBytes : 0;
+            var flags = _exe.HasMoreFlags ? BgdaExecutable.MoreFlagsBytes : 0;
             return $"New feats, the Enemy AI cards and Mini Beholders go into game code that nothing ever runs: " +
                    $"{BgdaExecutable.FeatPoolStretches} stretches, {BgdaExecutable.FeatPoolBytes:N0} bytes, the same in the stock " +
                    "executable and every three-player build. " +

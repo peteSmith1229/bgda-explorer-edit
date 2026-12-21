@@ -2,13 +2,14 @@
 // NEW FILE: WorldExplorer/WorldExplorer/StoryFlagsModel.cs
 //
 // The Story Flags tab of Executable Tuning (Views/StoryFlagsView.xaml): more story flags (BgdaExecutable.MoreFlags.cs,
-// moreflags.py "flags1", played in the game on 19 December 2026). The game keeps a story's progress in 115 flags; the patch adds
-// up to 20 with names of their own, kept in the save like the game's. Here they are named, one a line, in the order the save keeps
+// moreflags.py "flags2"). The game keeps a story's progress in 115 flags; the patch adds
+// up to 45 with names of their own, kept in the save like the game's. Here they are named, one a line, in the order the save keeps
 // them; a tick box puts the patch in or takes it out. Dialogue, objects and scripts use the names as they use the game's, and the
 // level check, the dialogue editor and the Code view read them from the executable last opened or saved here (LevelStoryFlags).
 //
 // A name taken out (or renamed: a renamed flag is a new one) loses its value in any save that has it set, when that save loads with
-// the new executable; the tab says which before saving. A file whose bytes don't read as the patch or as the game's is shown as such,
+// the new executable; the tab says which before saving. An executable with the first version (flags1, up to 20) shows its flags;
+// saving keeps it as it is until they are changed here, which writes flags2. A file whose bytes don't read as the patch or as the game's is shown as such,
 // can't be edited, and is left alone when saving.
 //
 // Saving (ExecutableEditorWindow.SaveAs_Click): Read checks the names before the file name is asked for (throws ArgumentException) and
@@ -45,7 +46,7 @@ public sealed class StoryFlagsModel : ObservableObject
     {
         _state = _exe.GetMoreFlagsState(out _detail);
         _loaded = _exe.GetMoreFlags();
-        _cantGoIn = _state == MoreFlagsState.On ? null : _exe.MoreFlagsCantGoIn();
+        _cantGoIn = InFile ? null : _exe.MoreFlagsCantGoIn();
         _on = InFile;
         _namesText = string.Join(Environment.NewLine, InFile ? _loaded : Array.Empty<string>());
         OnPropertyChanged(nameof(NamesText));
@@ -57,8 +58,9 @@ public sealed class StoryFlagsModel : ObservableObject
     public string Intro =>
         $"The game remembers a story's progress in {BgdaExecutable.StoryFlagCount} story flags, saved with the game. A new quest needs flags " +
         $"of its own, and only two of the game's are free. {BgdaExecutable.MoreFlagsName} adds up to {BgdaExecutable.MoreFlagsMax} with " +
-        "names you choose, kept in the save like the game's own (moreflags.py \"flags1\", played in the game on 19 December 2026: " +
-        "set by Crypt 1's levers, kept through a save and load, cleared by a new game).";
+        "names you choose, kept in the save like the game's own: the most the save has room for. This is moreflags.py " +
+        $"\"{BgdaExecutable.MoreFlagsVersion}\". Its first version (\"flags1\", up to 20) was played in the game on 19 December 2026: set by " +
+        "Crypt 1's levers, kept through a save and load, cleared by a new game.";
 
     public string UseText =>
         "Use a new flag as you would one of the game's: #name sets it and @name tests it in dialogue and in an object's action= and " +
@@ -75,7 +77,7 @@ public sealed class StoryFlagsModel : ObservableObject
     public string StateText =>
         _state == MoreFlagsState.Off && _cantGoIn != null ? _detail + " It can't be put in: " + _cantGoIn : _detail;
 
-    public bool InFile => _state == MoreFlagsState.On;
+    public bool InFile => _state is MoreFlagsState.On or MoreFlagsState.Outdated;
 
     /// <summary>The tab can be used: the patch is in, or can go in.</summary>
     public bool Usable => _state != MoreFlagsState.Unrecognized && (InFile || _cantGoIn == null);
@@ -112,7 +114,7 @@ public sealed class StoryFlagsModel : ObservableObject
     public IReadOnlyList<string> Names =>
         _namesText.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
 
-    /// <summary>Puts quest01 to quest20 in the box (the names the delivered build has).</summary>
+    /// <summary>Puts quest01 to quest45 in the box (the names the delivered builds have).</summary>
     public void UseDefaultNames()
     {
         if (!CanEditNames) return;
@@ -121,8 +123,19 @@ public sealed class StoryFlagsModel : ObservableObject
 
     public string DefaultNamesText => $"Use {BgdaExecutable.MoreFlagsDefaultNames[0]} to {BgdaExecutable.MoreFlagsDefaultNames[^1]}";
 
-    /// <summary>"12 of 20 names".</summary>
-    public string CountText => _on ? $"{Names.Count} of {BgdaExecutable.MoreFlagsMax} names" : "";
+    /// <summary>"12 of 45 names, 108 of 908 bytes of room for names".</summary>
+    public string CountText
+    {
+        get
+        {
+            if (!_on) return "";
+            var names = Names;
+            var count = $"{names.Count} of {BgdaExecutable.MoreFlagsMax} names";
+            if (names.Count > BgdaExecutable.MoreFlagsMax) return count;
+            var (used, room) = BgdaExecutable.MoreFlagsNameRoom(names);
+            return $"{count}, {used:N0} of {room:N0} bytes of room for names";
+        }
+    }
 
     /// <summary>Why the names can't be saved, or null.</summary>
     public string? Problem

@@ -1,34 +1,38 @@
 // ═══════════════════════════════════════════════════════════════════════════════
-// NEW FILE: WorldExplorer/JetBlackEngineLib/Data/Executable/BgdaExecutable.MoreFlags.cs
+// WorldExplorer/JetBlackEngineLib/Data/Executable/BgdaExecutable.MoreFlags.cs
 //
-// More story flags (SLES_506.72, PAL): up to 20 flags with names of their own after the game's 115, kept in the save
-// like the game's. Played in the game on 19 December 2026 (Pete, Crypt 1: the levers set quest01, the door reads it,
-// it stays set through a crystal save, quitting and loading, and a new game clears it).
+// More story flags (SLES_506.72, PAL): up to 45 flags with names of their own after the game's 115, kept in the save like
+// the game's: the most the save has room for without changing its size. What is written is moreflags.py "flags2", byte
+// for byte (21 December 2026; run in emulation, not yet played). Its first version, "flags1" (up to 20), was played in
+// the game on 19 December 2026 (Pete, Crypt 1: the levers set quest01, the door reads it, it stays set through a crystal
+// save, quitting and loading, and a new game clears it); an executable that has it is read (state Outdated), and becomes
+// flags2 when its flags are changed. BgdaMoreFlagsPatch.cs is made from the two tools.
 //
 // The game keeps its flags in one table of 115 {name, value} pairs at 0x002ACBB0, which can't grow where it is. Only
 // four functions touch it: set by name (FUN_00189900), get by name (FUN_00189998), copy entry n (FUN_00189A30, the
 // save) and clear all (FUN_00189A90, a new game). Everything else (dialogue @flag and #flag, key= and action=,
-// deathScript=, setv/getv/addv, exclamation=) goes through the first two by name. The patch written here is
-// moreflags.py "flags1", byte for byte (BgdaMoreFlagsPatch.cs is made from it):
-//   - the first two words of each function become a jump to new code and a nop: code A (0x0020ECC4: FIND, SET, GET)
-//     searches the game's table and then the new one, with the same results for every one of the game's names; code B
-//     (0x0020B4FC: IDX, CLR) gives the save entry 115 + k as the new table's entry k and clears both tables;
-//   - the new table (0x00207CD0): {name, 0} for each new flag, then {0, 0};
-//   - the names, first fit, each 4-aligned with its zero, in 0x001E1328, 0x001EE678, 0x001F3D24, 0x002070A4 and
-//     0x00211C24 (the 20 questNN names fit in the first).
-// The save writes the new flags after the game's in the room its fixed part already has (45 more fit with two heroes
-// without changing the save's size; three-player builds keep player 3 apart, so the same) and the load sets them back
-// by name: an older executable loading a newer save ignores names it doesn't know, a newer one loading an older save
-// leaves the new flags as they were. A renamed flag is a new one: a save that had the old name set loses it.
+// deathScript=, setv/getv/addv, exclamation=) goes through the first two by name. flags2:
+//   - every table ends with {0, link}: the next table, or 0 after the last. The game's ends with {0, 0}; its link
+//     (0x002ACF4C, which nothing else reads) is made the first new table's address;
+//   - the first two words of each function become a jump to new code and a nop: code A (0x0020ECC4: FIND, SET, GET) and
+//     code B (0x0020B4FC: IDX, CLR) walk the tables from the game's along the links, with the same results for every one
+//     of the game's names;
+//   - the data stretches (0x00207CD0, 0x002070A4, 0x00211C24, 0x001E1328, 0x001EE678, 0x001F3D24) hold the new tables,
+//     one at the start of each until every flag has an entry (21, 21, then 3 for 45), and after them the names, byte by
+//     byte, each in the first stretch with room (644 bytes for 45 flags: names of up to 12 characters always fit).
+// flags1 has one new table (0x00207CD0), code that goes on from the game's table into it, and the names 4-aligned in the
+// other five.
 //
-// WHERE IT GOES. Eight stretches of the feats patch's second pool (game code nothing runs), which version 26, the mini
-// beholders, Wisdom & Charisma and "who may use it" leave free. Each holds the game's bytes or the feats pool's
-// tripwire for it until the patch writes it; taking it out puts the game's bytes in every stretch it used. The feats
-// patch leaves all eight alone while this is in (PoolIsGame, RestorePool), so either can be put in or taken out with
-// the other in; later feats versions must keep them free.
+// The save writes the new flags after the game's in the room its fixed part already has (three-player builds keep player
+// 3 apart, so the same) and the load sets them back by name: a save made with flags1 keeps its flags, an older executable
+// loading a newer save ignores names it doesn't know, a newer one loading an older save leaves the new flags as they
+// were. A renamed flag is a new one: a save that had the old name set loses it.
 //
-// moreflags.py was fixed on 19 December 2026 to match what is written here (same bytes for every file it accepted):
-// a name is matched whole, and install refuses when any of the eight stretches holds something else.
+// WHERE IT GOES. Eight stretches of the feats patch's second pool (game code nothing runs), the same for both versions,
+// which version 26, the mini beholders, Wisdom & Charisma and "who may use it" leave free. Each holds the game's bytes or
+// the feats pool's tripwire for it until the patch writes it; taking it out puts the game's bytes in every stretch it
+// used. The feats patch leaves all eight alone while this is in (PoolIsGame, RestorePool), so either can be put in or
+// taken out with the other in; later feats versions must keep them free.
 // ═══════════════════════════════════════════════════════════════════════════════
 using System;
 using System.Collections.Generic;
@@ -37,7 +41,7 @@ using System.Text;
 
 namespace JetBlackEngineLib.Data.Executable;
 
-/// <summary>Whether an executable has more story flags (moreflags.py "flags1").</summary>
+/// <summary>Whether an executable has more story flags (moreflags.py "flags2").</summary>
 public enum MoreFlagsState
 {
     /// <summary>Not in: the game's own 115 flags only. It can be put in unless <see cref="BgdaExecutable.MoreFlagsCantGoIn"/> says why not.</summary>
@@ -45,6 +49,9 @@ public enum MoreFlagsState
 
     /// <summary>In, as WorldExplorer and moreflags.py write it.</summary>
     On,
+
+    /// <summary>In, as the first version (flags1, up to 20 flags) writes it: its flags are read, and changing them writes the present one.</summary>
+    Outdated,
 
     /// <summary>Something else is where the patch goes, or the game's flag code isn't as the patch expects: WorldExplorer leaves it alone.</summary>
     Unrecognized
@@ -77,12 +84,14 @@ public partial class BgdaExecutable
     /// <summary>How many of the feats pool's stretches it keeps.</summary>
     public static int MoreFlagsStretchCount => MoreFlagsPatch.Stretches.Length;
 
-    /// <summary>The names moreflags.py uses when it is given none: quest01 to quest20.</summary>
+    /// <summary>The names moreflags.py uses when it is given none: quest01 to quest45.</summary>
     public static IReadOnlyList<string> MoreFlagsDefaultNames { get; } =
         Enumerable.Range(1, MoreFlagsPatch.MaxFlags).Select(i => $"quest{i:00}").ToArray();
 
     private static readonly Lazy<byte[]> FlagsCodeA = new(() => Convert.FromBase64String(MoreFlagsPatch.CodeABase64));
     private static readonly Lazy<byte[]> FlagsCodeB = new(() => Convert.FromBase64String(MoreFlagsPatch.CodeBBase64));
+    private static readonly Lazy<byte[]> Flags1CodeA = new(() => Convert.FromBase64String(MoreFlags1Patch.CodeABase64));
+    private static readonly Lazy<byte[]> Flags1CodeB = new(() => Convert.FromBase64String(MoreFlags1Patch.CodeBBase64));
     private static readonly Lazy<byte[]> FlagsFunctions = new(() => Convert.FromBase64String(MoreFlagsPatch.FunctionsBase64));
     private static readonly Lazy<byte[]> FlagsTable = new(() => Convert.FromBase64String(MoreFlagsPatch.TableBase64));
     private static readonly Lazy<byte[]> FlagsStrcmp = new(() => Convert.FromBase64String(MoreFlagsPatch.StrcmpBase64));
@@ -96,7 +105,7 @@ public partial class BgdaExecutable
     // ═══════════════════════════════ reading ═══════════════════════════════
 
     /// <summary>
-    /// Whether more story flags are in: Off, On or Unrecognized; <paramref name="detail"/> says what was found, in a sentence or two.
+    /// Whether more story flags are in: Off, On, Outdated or Unrecognized; <paramref name="detail"/> says what was found, in a sentence or two.
     /// </summary>
     public MoreFlagsState GetMoreFlagsState(out string detail)
     {
@@ -106,6 +115,9 @@ public partial class BgdaExecutable
             MoreFlagsState.Off => $"Not in: the game's own {StoryFlagCount} story flags only.",
             MoreFlagsState.On => $"In ({MoreFlagsPatch.Version}): {flags!.Count} new story flag{(flags.Count == 1 ? "" : "s")} after the game's " +
                                  $"{StoryFlagCount}, kept in the save like the game's own.",
+            MoreFlagsState.Outdated => $"In ({MoreFlags1Patch.Version}, the first version, up to {MoreFlags1Patch.MaxFlags}): {flags!.Count} new story " +
+                                       $"flag{(flags.Count == 1 ? "" : "s")} after the game's {StoryFlagCount}, kept in the save like the game's own. " +
+                                       $"Changing them writes {MoreFlagsPatch.Version}, up to {MoreFlagsPatch.MaxFlags}; saves keep their flags.",
             _ => $"Not recognized: {why} WorldExplorer leaves it alone."
         };
         return state;
@@ -113,14 +125,13 @@ public partial class BgdaExecutable
 
     public MoreFlagsState GetMoreFlagsState() => MoreFlagsRead().State;
 
-    /// <summary>True when more story flags are in, as WorldExplorer writes them.</summary>
-    public bool HasMoreFlags => GetMoreFlagsState() == MoreFlagsState.On;
+    /// <summary>True when more story flags are in, in either version.</summary>
+    public bool HasMoreFlags => GetMoreFlagsState() is MoreFlagsState.On or MoreFlagsState.Outdated;
 
     /// <summary>The new flags' names in the order the save keeps them; empty when the patch isn't in (or isn't recognized).</summary>
     public IReadOnlyList<string> GetMoreFlags()
     {
-        var (state, flags, _) = MoreFlagsRead();
-        return state == MoreFlagsState.On ? flags! : Array.Empty<string>();
+        return MoreFlagsRead().Flags ?? (IReadOnlyList<string>)Array.Empty<string>();
     }
 
     /// <summary>
@@ -129,7 +140,7 @@ public partial class BgdaExecutable
     /// </summary>
     public IReadOnlyList<string>? GetStoryFlagNames()
     {
-        if (!MoreFlagsFits || !BytesAre(MoreFlagsPatch.Table, FlagsTable.Value)) return null;
+        if (!MoreFlagsFits || !MoreFlagsTableIsGame()) return null;
         var names = new List<string>(StoryFlagCount);
         for (var i = 0; i < StoryFlagCount; i++)
         {
@@ -138,6 +149,13 @@ public partial class BgdaExecutable
         }
 
         return names;
+    }
+
+    /// <summary>The game's flag table and its end mark are the game's, but for the end mark's link, which the patch sets.</summary>
+    private bool MoreFlagsTableIsGame()
+    {
+        const int size = MoreFlagsPatch.Link - MoreFlagsPatch.Table;
+        return FlagsTable.Value.Length == size + 4 && _data.AsSpan(FileOffset(MoreFlagsPatch.Table), size).SequenceEqual(FlagsTable.Value.AsSpan(0, size));
     }
 
     /// <summary>The text at <paramref name="va"/> up to its zero (Latin-1), at most <paramref name="max"/> characters; null when there is none.</summary>
@@ -151,52 +169,37 @@ public partial class BgdaExecutable
         return end < 0 ? null : Encoding.Latin1.GetString(_data, at, end - at);
     }
 
-    /// <summary>moreflags.py's read(): the state, the new flags when On, and why when Unrecognized.</summary>
+    /// <summary>moreflags.py's read(): the state, the new flags when On or Outdated, and why when Unrecognized.</summary>
     private (MoreFlagsState State, List<string>? Flags, string Why) MoreFlagsRead()
     {
         static (MoreFlagsState, List<string>?, string) No(string why) => (MoreFlagsState.Unrecognized, null, why);
 
         if (!MoreFlagsFits) return No("the file is too short to be the game's executable.");
-        var hooks = MoreFlagsPatch.Hooks;
-        var words = hooks.Select(h => ReadU32(FileOffset(h.Va))).ToArray();
-        if (!BytesAre(MoreFlagsPatch.Table, FlagsTable.Value)) return No($"the flag table at 0x{MoreFlagsPatch.Table:X8} isn't the game's.");
-        if (hooks.Select((h, i) => words[i] == h.Game).All(x => x))
+        if (!MoreFlagsTableIsGame()) return No($"the flag table at 0x{MoreFlagsPatch.Table:X8} isn't the game's.");
+        var link = ReadU32(FileOffset(MoreFlagsPatch.Link));
+        if (link == 0 && MoreFlagsPatch.Hooks.All(h => ReadU32(FileOffset(h.Va)) == h.Game))
         {
             return BytesAre(MoreFlagsPatch.FunctionsStart, FlagsFunctions.Value)
                 ? (MoreFlagsState.Off, null, "")
                 : No($"the flag functions at 0x{MoreFlagsPatch.FunctionsStart:X8}-0x{MoreFlagsPatch.FunctionsEnd - 1:X8} aren't the game's.");
         }
 
-        if (!hooks.Select((h, i) => words[i] == h.Patched).All(x => x))
-            return No("the first words of the flag functions are neither the game's nor this patch's.");
+        var first = link == 0 && MoreFlags1Patch.Hooks.All(h => ReadU32(FileOffset(h.Va)) == h.Patched);
+        if (!first && !MoreFlagsPatch.Hooks.All(h => ReadU32(FileOffset(h.Va)) == h.Patched))
+            return No($"the first words of the flag functions and the flag table's link are neither the game's, {MoreFlags1Patch.Version}'s " +
+                      $"nor {MoreFlagsPatch.Version}'s.");
         var rest = (byte[])FlagsFunctions.Value.Clone();
-        foreach (var (va, _, patched) in hooks) BitConverter.GetBytes(patched).CopyTo(rest, va - MoreFlagsPatch.FunctionsStart);
-        if (!BytesAre(MoreFlagsPatch.FunctionsStart, rest)) return No("the flag functions have changes this patch doesn't make.");
-
-        // the new table, then its names
-        var flags = new List<string>();
-        var ended = false;
-        for (var i = 0; i < MoreFlagsPatch.NewTableSize / 8; i++)
+        foreach (var (va, _, patched) in first ? MoreFlags1Patch.Hooks : MoreFlagsPatch.Hooks)
         {
-            var p = ReadU32(FileOffset(MoreFlagsPatch.NewTable) + 8 * i);
-            if (p == 0)
-            {
-                ended = true;
-                break;
-            }
-
-            if (!MoreFlagsPatch.NameStretches.Any(s => s.Start <= p && p < s.Start + s.Size))
-                return No($"a new flag's name pointer (0x{p:X8}) is outside the patch's room.");
-            var at = FileOffset((int)p);
-            var end = Array.IndexOf(_data, (byte)0, at, Math.Min(MoreFlagsPatch.NameMax + 1, _data.Length - at));
-            if (end < 0) return No($"the name at 0x{p:X8} has no end within {MoreFlagsPatch.NameMax} characters.");
-            if (_data.AsSpan(at, end - at).IndexOfAnyInRange((byte)0x80, (byte)0xFF) >= 0) return No($"the name at 0x{p:X8} isn't text.");
-            flags.Add(Encoding.ASCII.GetString(_data, at, end - at));
+            if (va < MoreFlagsPatch.FunctionsEnd) BitConverter.GetBytes(patched).CopyTo(rest, va - MoreFlagsPatch.FunctionsStart);
         }
 
-        if (!ended) return No("the new table has no end mark.");
-        if (MoreFlagsNamesProblem(flags) is { } bad) return No("the new flags read back as invalid: " + bad);
-        if (MoreFlagsLayout(flags) is not { } layout) return No("the new flags' names don't fit the patch's room.");
+        if (!BytesAre(MoreFlagsPatch.FunctionsStart, rest)) return No("the flag functions have changes this patch doesn't make.");
+
+        var flags = new List<string>();
+        if ((first ? MoreFlags1Names(flags) : MoreFlags2Names(flags)) is { } wrong) return No(wrong);
+        if (MoreFlagsNamesProblem(flags, first) is { } bad) return No("the new flags read back as invalid: " + bad);
+        var layout = MoreFlagsLayoutOf(flags, first)!; // they fit: MoreFlagsNamesProblem says so
         foreach (var (start, size, _) in MoreFlagsPatch.Stretches)
         {
             if (layout.TryGetValue(start, out var bytes))
@@ -209,7 +212,62 @@ public partial class BgdaExecutable
             }
         }
 
-        return (MoreFlagsState.On, flags, "");
+        return (first ? MoreFlagsState.Outdated : MoreFlagsState.On, flags, "");
+    }
+
+    /// <summary>Reads flags2's names into <paramref name="flags"/>, along the tables' links; why it can't, or null.</summary>
+    private string? MoreFlags2Names(List<string> flags)
+    {
+        var stretches = MoreFlagsPatch.DataStretches;
+        var at = (uint)stretches[0].Start; // the link is a hook: checked
+        for (var t = 0; at != 0; t++)
+        {
+            if (t >= stretches.Length || at != stretches[t].Start) return $"a table's link (0x{at:X8}) isn't where this patch puts its tables.";
+            var ended = false;
+            for (var i = 0; i < stretches[t].Size / 8; i++)
+            {
+                var entry = FileOffset(stretches[t].Start) + 8 * i;
+                var p = ReadU32(entry);
+                if (p == 0)
+                {
+                    at = ReadU32(entry + 4);
+                    ended = true;
+                    break;
+                }
+
+                if (flags.Count >= MoreFlagsPatch.MaxFlags) return $"there are more than {MoreFlagsPatch.MaxFlags} new flags.";
+                if (MoreFlagsReadName(p, stretches, flags) is { } wrong) return wrong;
+            }
+
+            if (!ended) return $"the new table at 0x{at:X8} has no end mark.";
+        }
+
+        return null;
+    }
+
+    /// <summary>Reads flags1's names into <paramref name="flags"/>; why it can't, or null.</summary>
+    private string? MoreFlags1Names(List<string> flags)
+    {
+        for (var i = 0; i < MoreFlags1Patch.NewTableSize / 8; i++)
+        {
+            var p = ReadU32(FileOffset(MoreFlags1Patch.NewTable) + 8 * i);
+            if (p == 0) return null;
+            if (MoreFlagsReadName(p, MoreFlags1Patch.NameStretches, flags) is { } wrong) return wrong;
+        }
+
+        return "the new table has no end mark.";
+    }
+
+    /// <summary>Adds the name at <paramref name="p"/>, which must start in one of <paramref name="room"/>; why it can't, or null.</summary>
+    private string? MoreFlagsReadName(uint p, (int Start, int Size)[] room, List<string> flags)
+    {
+        if (!room.Any(s => s.Start <= p && p < s.Start + s.Size)) return $"a new flag's name pointer (0x{p:X8}) is outside the patch's room.";
+        var at = FileOffset((int)p);
+        var end = Array.IndexOf(_data, (byte)0, at, Math.Min(MoreFlagsPatch.NameMax + 1, _data.Length - at));
+        if (end < 0) return $"the name at 0x{p:X8} has no end within {MoreFlagsPatch.NameMax} characters.";
+        if (_data.AsSpan(at, end - at).IndexOfAnyInRange((byte)0x80, (byte)0xFF) >= 0) return $"the name at 0x{p:X8} isn't text.";
+        flags.Add(Encoding.ASCII.GetString(_data, at, end - at));
+        return null;
     }
 
     // ═══════════════════════════════ the names ═══════════════════════════════
@@ -221,13 +279,17 @@ public partial class BgdaExecutable
     /// <summary>
     /// Why <paramref name="names"/> can't be the new flags of this file (the first problem, in a sentence), or null: 1 to
     /// <see cref="MoreFlagsMax"/> names of letters, digits and _ (not starting with a digit), up to <see cref="MoreFlagsNameMax"/>
-    /// characters, none of the game's own (in any capitals, as the file's table names them) and none twice (in any capitals).
+    /// characters, none of the game's own (in any capitals, as the file's table names them), none twice (in any capitals), and
+    /// all of them in the room there is (<see cref="MoreFlagsNameRoom"/>).
     /// </summary>
-    public string? MoreFlagsNamesProblem(IReadOnlyList<string> names)
+    public string? MoreFlagsNamesProblem(IReadOnlyList<string> names) => MoreFlagsNamesProblem(names, false);
+
+    /// <summary>The same for the present version or, with <paramref name="first"/>, for flags1.</summary>
+    private string? MoreFlagsNamesProblem(IReadOnlyList<string> names, bool first)
     {
+        var most = first ? MoreFlags1Patch.MaxFlags : MoreFlagsPatch.MaxFlags;
         if (names.Count == 0) return "There are no new flags (taking them all out takes the patch out).";
-        if (names.Count > MoreFlagsPatch.MaxFlags)
-            return $"There are {names.Count} new flags; this version holds at most {MoreFlagsPatch.MaxFlags}.";
+        if (names.Count > most) return $"There are {names.Count} new flags; this version holds at most {most}.";
         var stock = GetStoryFlagNames();
         if (stock == null) return $"The flag table at 0x{MoreFlagsPatch.Table:X8} isn't the game's.";
         var low = new HashSet<string>(stock.Select(s => s.ToLowerInvariant()));
@@ -244,30 +306,109 @@ public partial class BgdaExecutable
                 return $"\"{name}\" is in the list twice" + (names.Count(n => n == name) > 1 ? "." : " (in other capitals).");
         }
 
-        return null;
+        if (MoreFlagsLayoutOf(names, first) != null) return null;
+        if (first) return "The names don't fit the room the patch has.";
+        var (used, room) = MoreFlagsNameRoom(names);
+        return used > room
+            ? $"The names take {used:N0} bytes (a character each, and one more a name) and there is room for {room:N0}: use shorter names."
+            : $"The names take {used:N0} of the {room:N0} bytes there are, but in pieces they don't all fit into: use a few shorter names.";
     }
 
     /// <summary>
-    /// What the patch writes for <paramref name="names"/> (moreflags.py's layout): code A, code B, the new table and the name
-    /// stretches it uses (first fit, each name 4-aligned with its zero; the rest of a stretch zero), by start; null when the
-    /// names don't fit.
+    /// The bytes <paramref name="names"/> take (each with its ending zero) and the bytes there are for that many flags' names. The
+    /// room is in up to six pieces and a name goes whole into one, so names that take nearly all of it may not fit.
+    /// </summary>
+    public static (int Used, int Room) MoreFlagsNameRoom(IReadOnlyList<string> names)
+    {
+        var tables = MoreFlagsTables(Math.Min(names.Count, MoreFlagsPatch.MaxFlags));
+        return (names.Sum(n => n.Length + 1),
+            MoreFlagsPatch.DataStretches.Select((s, i) => s.Size - (i < tables.Count ? 8 * (tables[i] + 1) : 0)).Sum());
+    }
+
+    /// <summary>The entries of each new table for <paramref name="flags"/> flags: table i is at the start of data stretch i.</summary>
+    private static List<int> MoreFlagsTables(int flags)
+    {
+        var tables = new List<int>();
+        foreach (var (_, size) in MoreFlagsPatch.DataStretches)
+        {
+            if (flags == 0) break;
+            var entries = Math.Min(size / 8 - 1, flags);
+            tables.Add(entries);
+            flags -= entries;
+        }
+
+        return tables;
+    }
+
+    private static Dictionary<int, byte[]>? MoreFlagsLayoutOf(IReadOnlyList<string> names, bool first) =>
+        first ? MoreFlags1Layout(names) : MoreFlagsLayout(names);
+
+    /// <summary>
+    /// What the patch writes for <paramref name="names"/> (moreflags.py's layout), by stretch: code A, code B, and the data
+    /// stretches it uses: the new tables, each linked to the next, and the names byte by byte after them, first fit (the rest of a
+    /// stretch zero); null when the names don't fit.
     /// </summary>
     private static Dictionary<int, byte[]>? MoreFlagsLayout(IReadOnlyList<string> names)
     {
+        var stretches = MoreFlagsPatch.DataStretches;
+        var tables = MoreFlagsTables(names.Count);
+        var buffers = stretches.Select(s => new byte[s.Size]).ToArray();
+        var next = stretches.Select((_, i) => i < tables.Count ? 8 * (tables[i] + 1) : 0).ToArray(); // where the next name goes
+        var empty = (int[])next.Clone();
+        int table = 0, entry = 0;
+        foreach (var name in names)
+        {
+            var raw = Encoding.ASCII.GetBytes(name + "\0");
+            var s = 0;
+            while (s < stretches.Length && next[s] + raw.Length > stretches[s].Size) s++;
+            if (s == stretches.Length) return null;
+            raw.CopyTo(buffers[s], next[s]);
+            if (entry == tables[table])
+            {
+                table++;
+                entry = 0;
+            }
+
+            BitConverter.GetBytes((uint)(stretches[s].Start + next[s])).CopyTo(buffers[table], 8 * entry++);
+            next[s] += raw.Length;
+        }
+
+        for (var i = 0; i + 1 < tables.Count; i++)
+            BitConverter.GetBytes((uint)stretches[i + 1].Start).CopyTo(buffers[i], 8 * tables[i] + 4);
+
         var layout = new Dictionary<int, byte[]>
         {
             [MoreFlagsPatch.CodeA] = FlagsCodeA.Value,
             [MoreFlagsPatch.CodeB] = FlagsCodeB.Value
         };
-        var buffers = MoreFlagsPatch.NameStretches.ToDictionary(s => s.Start, s => new byte[s.Size]);
-        var used = MoreFlagsPatch.NameStretches.ToDictionary(s => s.Start, _ => 0);
-        var table = new byte[MoreFlagsPatch.NewTableSize];
+        for (var i = 0; i < stretches.Length; i++)
+        {
+            if (i < tables.Count || next[i] > empty[i]) layout[stretches[i].Start] = buffers[i];
+        }
+
+        return layout;
+    }
+
+    /// <summary>
+    /// What flags1 writes for <paramref name="names"/> (moreflags1.py's layout): its code A and B, its one table, and the name
+    /// stretches it uses (first fit, each name 4-aligned with its zero; the rest of a stretch zero); null when they don't fit.
+    /// </summary>
+    private static Dictionary<int, byte[]>? MoreFlags1Layout(IReadOnlyList<string> names)
+    {
+        var layout = new Dictionary<int, byte[]>
+        {
+            [MoreFlagsPatch.CodeA] = Flags1CodeA.Value,
+            [MoreFlagsPatch.CodeB] = Flags1CodeB.Value
+        };
+        var buffers = MoreFlags1Patch.NameStretches.ToDictionary(s => s.Start, s => new byte[s.Size]);
+        var used = MoreFlags1Patch.NameStretches.ToDictionary(s => s.Start, _ => 0);
+        var table = new byte[MoreFlags1Patch.NewTableSize];
         for (var i = 0; i < names.Count; i++)
         {
             var raw = Encoding.ASCII.GetBytes(names[i] + "\0");
             var need = (raw.Length + 3) & ~3;
             var placed = false;
-            foreach (var (start, size) in MoreFlagsPatch.NameStretches)
+            foreach (var (start, size) in MoreFlags1Patch.NameStretches)
             {
                 if (used[start] + need > size) continue;
                 raw.CopyTo(buffers[start], used[start]);
@@ -280,12 +421,12 @@ public partial class BgdaExecutable
             if (!placed) return null;
         }
 
-        foreach (var (start, _) in MoreFlagsPatch.NameStretches)
+        foreach (var (start, _) in MoreFlags1Patch.NameStretches)
         {
             if (used[start] > 0) layout[start] = buffers[start];
         }
 
-        layout[MoreFlagsPatch.NewTable] = table;
+        layout[MoreFlags1Patch.NewTable] = table;
         return layout;
     }
 
@@ -333,7 +474,7 @@ public partial class BgdaExecutable
     {
         var (state, _, why) = MoreFlagsRead();
         if (state == MoreFlagsState.Unrecognized) return "Not recognized: " + why;
-        if (state == MoreFlagsState.On) return null;
+        if (state != MoreFlagsState.Off) return null;
         return MoreFlagsFileProblem();
     }
 
@@ -357,7 +498,7 @@ public partial class BgdaExecutable
 
     /// <summary>
     /// Makes <paramref name="names"/> the new flags (in this order: the order the save keeps them), putting the patch in when it
-    /// isn't; an empty list takes it out. Throws <see cref="ArgumentException"/> for names it can't take
+    /// isn't and bringing flags1 up to the present version; an empty list takes it out. Throws <see cref="ArgumentException"/> for names it can't take
     /// (<see cref="MoreFlagsNamesProblem"/>) and <see cref="InvalidOperationException"/> when the file can't take the patch
     /// (<see cref="MoreFlagsCantGoIn"/>); either way the file is left as it was.
     /// </summary>
@@ -376,11 +517,10 @@ public partial class BgdaExecutable
         var copy = (byte[])_data.Clone();
         try
         {
-            if (state == MoreFlagsState.On) MoreFlagsTakeOut(current!);
+            if (state != MoreFlagsState.Off) MoreFlagsTakeOut(current!, state == MoreFlagsState.Outdated);
             if (MoreFlagsNamesProblem(names) is { } bad) throw new ArgumentException(bad, nameof(names));
             if (MoreFlagsFileProblem() is { } problem) throw new InvalidOperationException($"{MoreFlagsName} can't be put in: {problem}");
-            var layout = MoreFlagsLayout(names) ??
-                         throw new ArgumentException("The names don't fit the room the patch has: use shorter names.", nameof(names));
+            var layout = MoreFlagsLayout(names)!; // they fit: MoreFlagsNamesProblem says so
             foreach (var (va, _, patched) in MoreFlagsPatch.Hooks) WriteU32(FileOffset(va), patched);
             foreach (var (start, bytes) in layout) bytes.CopyTo(_data, FileOffset(start));
         }
@@ -392,7 +532,7 @@ public partial class BgdaExecutable
     }
 
     /// <summary>
-    /// Takes more story flags out: the game's words back at the four functions and the game's bytes in every stretch it used
+    /// Takes more story flags out, either version: the game's words back at the four functions and the table's link, and the game's bytes in every stretch it used
     /// (Off does nothing). Throws <see cref="InvalidOperationException"/> when the file is <see cref="MoreFlagsState.Unrecognized"/>.
     /// </summary>
     public void RemoveMoreFlags()
@@ -400,12 +540,12 @@ public partial class BgdaExecutable
         var (state, current, why) = MoreFlagsRead();
         if (state == MoreFlagsState.Off) return;
         if (state == MoreFlagsState.Unrecognized) throw new InvalidOperationException($"{MoreFlagsName} can't be taken out: {why}");
-        MoreFlagsTakeOut(current!);
+        MoreFlagsTakeOut(current!, state == MoreFlagsState.Outdated);
     }
 
-    private void MoreFlagsTakeOut(IReadOnlyList<string> current)
+    private void MoreFlagsTakeOut(IReadOnlyList<string> current, bool first)
     {
-        var layout = MoreFlagsLayout(current)!;
+        var layout = MoreFlagsLayoutOf(current, first)!;
         foreach (var (va, game, _) in MoreFlagsPatch.Hooks) WriteU32(FileOffset(va), game);
         foreach (var (start, size, _) in MoreFlagsPatch.Stretches)
         {

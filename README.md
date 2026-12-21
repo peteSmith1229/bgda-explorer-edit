@@ -706,22 +706,25 @@ Alliance II files are read with the Dark Alliance formats for now.
   stock executable and on three-player builds.
 - **Add story flags of your own** on Executable Tuning's Story Flags tab. The game remembers a story's progress in 115
   flags, saved with the game, and only two of them are free for a new quest (`BART_TheifComment` and `mine3Clear`;
-  Lortimer's quest uses four others). More story flags adds up to 20 with names you choose (letters, digits and `_`, not
+  Lortimer's quest uses four others). More story flags adds up to 45 with names you choose (letters, digits and `_`, not
   starting with a digit, up to 31 characters), kept in the save like the game's own: tick the box (it fills in `quest01`
-  to `quest20`, the names the more-flags-1 builds have) and edit the list, one name a line. Dialogue (`#name`, `@name`),
+  to `quest45`, the names the more-flags-2 builds have) and edit the list, one name a line (45 names of up to 12
+  characters always fit, longer ones while there is room: the tab counts it). Dialogue (`#name`, `@name`),
   an object's `action=`, `key=` and `exclamation=`, and scripts' `getv`, `setv` and `addv` use them as they use the game's.
   The tab says when saving takes a name out (a renamed flag is a new one): a save that has it set loses it when it loads.
-  The save keeps every flag in room it already has, enough for 45 more without changing its size, three-player builds
-  included. It goes into eight stretches of unused game code the feats leave free (1,408 bytes), which the feats patch
+  The save keeps every flag in room it already has; 45 more is all it holds without changing its size, three-player builds
+  included. An executable with the first version (flags1, up to 20 flags) shows its flags and is left as it is until you
+  change them, which writes the new version; saves made with it keep their flags. It goes into eight stretches of unused game code the feats leave free (1,408 bytes), which the feats patch
   now leaves alone while the flags are in, so taking every spell out on the Enhancements tab no longer wipes them.
   The level check, the dialogue editor and the Code view (its Story flags list, the compiler's warnings and the
   templates) read the new names from the executable last opened or saved in Executable Tuning, or `SLES_506.72` next to
   the game's data, and say when a name differs from a flag only in capitals (the game compares names exactly). The level
   check also notes a level that reads `karneDead`, which never survives a save and load (the game's table has it twice).
 
-  It is WorldExplorer's version of `moreflags.py` ("flags1"), played in the game (Crypt 1's levers set `quest01`, which
-  opens the door, stays set through a save at a crystal, quitting and loading, and is cleared by a new game), and writes
-  the same bytes, byte for byte, on the stock executable and on three-player builds.
+  It is WorldExplorer's version of `moreflags.py` ("flags2", run in emulation and not yet played; the first version was
+  played in the game: Crypt 1's levers set `quest01`, which opens the door, stays set through a save at a crystal, quitting
+  and loading, and is cleared by a new game), and writes the same bytes, byte for byte, on the stock executable and on
+  three-player builds.
 - **Any player in a free panel** with three players (the three-player patch's ADRIANNA28 build), as in Champions of
   Norrath: any player can take a free panel of the inventory or a shop. A player's panel is drawn on his own side
   (at first player 1 left, players 2 and 3 right); when a side is free, whichever player is out presses the button and

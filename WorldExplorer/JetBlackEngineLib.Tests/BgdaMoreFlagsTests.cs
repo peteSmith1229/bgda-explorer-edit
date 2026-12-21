@@ -11,18 +11,21 @@ namespace JetBlackEngineLib.Tests;
 
 /// <summary>
 /// More story flags (BgdaExecutable.MoreFlags.cs) on the stock PAL executable in Test_files (skipped when it is not present): the
-/// patch as moreflags.py "flags1" writes it, its names, a file it doesn't know, every other patch WorldExplorer writes (the feats
+/// patch as moreflags.py "flags2" writes it, flags1 (the first version) read and brought up to it, its names, a file it doesn't know, every other patch WorldExplorer writes (the feats
 /// patch leaves its stretches alone), the patch notes; and the story flags with the names an executable adds (no files needed).
 /// What the patch does in the game is test_moreflags.py's (it runs the game's own set, get, save, load and clear with it) and
-/// Pete's (Crypt 1, 19 December 2026).
+/// Pete's (flags1: Crypt 1, 19 December 2026).
 /// </summary>
 [TestFixture]
 public class BgdaMoreFlagsTests
 {
     private const int FileOffset = 0xFF000;
 
-    /// <summary>The stock executable with quest01-quest20, as moreflags.py install writes it (more-flags-1's SLES_506.72_flags1).</summary>
-    private const string StockWithDefaultsMd5 = "931195eab99b8441c3fe0ca9b854a77f";
+    /// <summary>The stock executable with quest01-quest45, as moreflags.py install writes it (more-flags-2's SLES_506.72_flags2).</summary>
+    private const string StockWithDefaultsMd5 = "cb86ddea8cb9f2f6c1be1ab8e29b4132";
+
+    /// <summary>The stock executable with flags1's quest01-quest20 (more-flags-1's SLES_506.72_flags1).</summary>
+    private const string StockWithFlags1Md5 = "931195eab99b8441c3fe0ca9b854a77f";
 
     private string _stockPath = "";
     private byte[] _stockBytes = Array.Empty<byte>();
@@ -95,7 +98,7 @@ public class BgdaMoreFlagsTests
         Assert.That(exe.GetMoreFlags(), Is.Empty);
         Assert.That(exe.MoreFlagsCantGoIn(), Is.Null);
         Assert.That(exe.GetStoryFlagNames(), Is.EqualTo(StoryFlags.All), "the file's table names the flags StoryFlags lists");
-        Assert.That(Defaults, Is.EqualTo(Enumerable.Range(1, 20).Select(i => $"quest{i:00}")));
+        Assert.That(Defaults, Is.EqualTo(Enumerable.Range(1, 45).Select(i => $"quest{i:00}")));
     }
 
     [Test]
@@ -119,21 +122,145 @@ public class BgdaMoreFlagsTests
         var (back, bytes) = SaveAndReopen(exe, "defaults");
         Assert.That(Md5(bytes), Is.EqualTo(StockWithDefaultsMd5));
         Assert.That(back.GetMoreFlagsState(out var detail), Is.EqualTo(MoreFlagsState.On), detail);
-        Assert.That(detail, Does.Contain("20 new story flags"));
+        Assert.That(detail, Does.Contain("45 new story flags"));
         Assert.That(back.GetMoreFlags(), Is.EqualTo(Defaults));
         Assert.That(Differences(bytes, _stockBytes).All(InPatch), Is.True, "only its hooks and stretches change");
         Assert.That(back.GetStoryFlagNames(), Is.EqualTo(StoryFlags.All), "the game's table is as it was");
         foreach (var (va, _, patched) in MoreFlagsPatch.Hooks)
             Assert.That(BitConverter.ToUInt32(bytes, va - FileOffset), Is.EqualTo(patched), $"hook 0x{va:X8}");
-        // the 20 names in the first name stretch, each 8 bytes; the table points at them
-        for (var i = 0; i < 20; i++)
+        // the tables: 21, 21 and 3 entries, linked from the game's end mark; every entry's name, in order, its value 0
+        var at = BitConverter.ToUInt32(bytes, MoreFlagsPatch.Link - FileOffset);
+        var names = new List<string>();
+        var tables = new List<(uint, int)>();
+        while (at != 0)
         {
-            var p = BitConverter.ToUInt32(bytes, MoreFlagsPatch.NewTable - FileOffset + 8 * i);
-            Assert.That(p, Is.EqualTo((uint)(0x001E1328 + 8 * i)));
-            Assert.That(BitConverter.ToUInt32(bytes, MoreFlagsPatch.NewTable - FileOffset + 8 * i + 4), Is.Zero);
+            var start = at;
+            var o = (int)at - FileOffset;
+            var n = 0;
+            for (; BitConverter.ToUInt32(bytes, o) != 0; o += 8, n++)
+            {
+                Assert.That(BitConverter.ToUInt32(bytes, o + 4), Is.Zero);
+                var p = (int)BitConverter.ToUInt32(bytes, o) - FileOffset;
+                names.Add(System.Text.Encoding.ASCII.GetString(bytes, p, Array.IndexOf(bytes, (byte)0, p) - p));
+            }
+
+            tables.Add((start, n));
+            at = BitConverter.ToUInt32(bytes, o + 4);
         }
 
-        Assert.That(BitConverter.ToUInt64(bytes, MoreFlagsPatch.NewTable - FileOffset + 160), Is.Zero, "the end mark");
+        Assert.That(tables, Is.EqualTo(new[] { (0x00207CD0u, 21), (0x002070A4u, 21), (0x00211C24u, 3) }));
+        Assert.That(names, Is.EqualTo(Defaults));
+    }
+
+    // ═══════════════════════════════ flags1, the first version ═══════════════════════════════
+
+    /// <summary>The stock file with flags1's quest01-quest20, as moreflags1.py writes it.</summary>
+    private byte[] StockWithFlags1()
+    {
+        var b = Stock().ToArray();
+        foreach (var (va, _, patched) in MoreFlags1Patch.Hooks) BitConverter.GetBytes(patched).CopyTo(b, va - FileOffset);
+        Convert.FromBase64String(MoreFlags1Patch.CodeABase64).CopyTo(b, MoreFlagsPatch.CodeA - FileOffset);
+        Convert.FromBase64String(MoreFlags1Patch.CodeBBase64).CopyTo(b, MoreFlagsPatch.CodeB - FileOffset);
+        b.AsSpan(MoreFlags1Patch.NewTable - FileOffset, MoreFlags1Patch.NewTableSize).Clear();
+        b.AsSpan(0x001E1328 - FileOffset, 168).Clear();
+        for (var i = 0; i < 20; i++)
+        {
+            BitConverter.GetBytes(0x001E1328u + 8u * (uint)i).CopyTo(b, MoreFlags1Patch.NewTable - FileOffset + 8 * i);
+            System.Text.Encoding.ASCII.GetBytes(Defaults[i]).CopyTo(b, 0x001E1328 - FileOffset + 8 * i);
+        }
+
+        Assert.That(Md5(b), Is.EqualTo(StockWithFlags1Md5), "more-flags-1's file");
+        return b;
+    }
+
+    [Test]
+    public void Flags1_IsRead_BroughtUpToDate_AndTakenOut()
+    {
+        var bytes = StockWithFlags1();
+        var exe = FromBytes(bytes, "flags1");
+        Assert.That(exe.GetMoreFlagsState(out var detail), Is.EqualTo(MoreFlagsState.Outdated), detail);
+        Assert.That(detail, Does.Contain("flags1").And.Contain("20 new story flags"));
+        Assert.That(exe.HasMoreFlags, Is.True);
+        Assert.That(exe.GetMoreFlags(), Is.EqualTo(Defaults.Take(20)));
+        Assert.That(exe.MoreFlagsCantGoIn(), Is.Null);
+        Assert.That(exe.GetStoryFlagNames(), Is.EqualTo(StoryFlags.All));
+
+        exe.SetMoreFlags(Defaults);
+        Assert.That(Md5(exe.ToArray()), Is.EqualTo(StockWithDefaultsMd5), "the same file as a fresh one");
+        Assert.That(exe.GetMoreFlagsState(), Is.EqualTo(MoreFlagsState.On));
+
+        var kept = FromBytes(bytes, "flags1");
+        kept.SetMoreFlags(kept.GetMoreFlags());
+        var fresh = Stock();
+        fresh.SetMoreFlags(Defaults.Take(20).ToList());
+        Assert.That(kept.ToArray(), Is.EqualTo(fresh.ToArray()), "its own names in the present version");
+
+        var gone = FromBytes(bytes, "flags1");
+        gone.RemoveMoreFlags();
+        Assert.That(gone.ToArray(), Is.EqualTo(_stockBytes));
+
+        var refused = FromBytes(bytes, "flags1");
+        Assert.Throws<ArgumentException>(() => refused.SetMoreFlags(new[] { "karneDead" }));
+        Assert.That(refused.ToArray(), Is.EqualTo(bytes), "a refusal leaves flags1 in");
+
+        // damaged, or with the present version's link, it isn't flags1
+        foreach (var va in new[] { MoreFlagsPatch.CodeA + 8, MoreFlagsPatch.CodeB + 8, MoreFlags1Patch.NewTable + 4, 0x00211C24, MoreFlagsPatch.Link })
+        {
+            var b = (byte[])bytes.Clone();
+            b[va - FileOffset] ^= 1;
+            Assert.That(FromBytes(b, "flags1bad").GetMoreFlagsState(), Is.EqualTo(MoreFlagsState.Unrecognized), $"0x{va:X8}");
+        }
+    }
+
+    [Test]
+    public void Flags1_KeepsItsStretches_WhenTheFeatsComeOut()
+    {
+        var exe = FromBytes(StockWithFlags1(), "flags1feats");
+        exe.SetBorrowedSpells(AllSpells(), FeatPatch.EnemyAiParts);
+        exe.SetBorrowedSpells(new Dictionary<BorrowedSpell, BorrowedSpellSettings>(), 0);
+        Assert.That(Md5(exe.ToArray()), Is.EqualTo(StockWithFlags1Md5));
+    }
+
+    // ═══════════════════════════════ the names' room ═══════════════════════════════
+
+    [Test]
+    public void TheNamesRoom_AndNamesThatDontFit()
+    {
+        Assert.That(BgdaExecutable.MoreFlagsNameRoom(Defaults), Is.EqualTo((360, 644)));
+        Assert.That(BgdaExecutable.MoreFlagsNameRoom(Array.Empty<string>()), Is.EqualTo((0, 1028)));
+        var twelve = Enumerable.Range(0, 45).Select(i => $"n{i:00000000000}").ToList(); // 12 characters
+        var exe = Stock();
+        exe.SetMoreFlags(twelve);
+        Assert.That(exe.GetMoreFlags(), Is.EqualTo(twelve));
+        var before = exe.ToArray();
+
+        var fourteen = Enumerable.Range(0, 45).Select(i => $"n{i:0000000000000}").ToList(); // 675 bytes
+        Assert.That(exe.MoreFlagsNamesProblem(fourteen), Does.StartWith("The names take 675 bytes").And.Contain("room for 644"));
+        Assert.Throws<ArgumentException>(() => exe.SetMoreFlags(fourteen));
+
+        // 45 names of 13 characters fit, 630 of the 644 bytes; the last of them 24 long doesn't, though the bytes are there
+        var thirteen = Enumerable.Range(0, 45).Select(i => $"n{i:000000000000}").ToList();
+        Assert.That(exe.MoreFlagsNamesProblem(thirteen), Is.Null);
+        thirteen[44] += "xxxxxxxxxxx";
+        Assert.That(BgdaExecutable.MoreFlagsNameRoom(thirteen), Is.EqualTo((641, 644)));
+        Assert.That(exe.MoreFlagsNamesProblem(thirteen), Does.Contain("in pieces they don't all fit into"));
+        Assert.That(exe.ToArray(), Is.EqualTo(before));
+    }
+
+    [TestCase(1)]
+    [TestCase(21)]
+    [TestCase(22)]
+    [TestCase(42)]
+    [TestCase(43)]
+    public void EveryTableBoundary_ReadsBack_AndComesOut(int count)
+    {
+        var exe = Stock();
+        exe.SetMoreFlags(Defaults.Take(count).ToList());
+        var (back, _) = SaveAndReopen(exe, "boundary");
+        Assert.That(back.GetMoreFlagsState(out var detail), Is.EqualTo(MoreFlagsState.On), detail);
+        Assert.That(back.GetMoreFlags(), Is.EqualTo(Defaults.Take(count)));
+        back.RemoveMoreFlags();
+        Assert.That(back.ToArray(), Is.EqualTo(_stockBytes));
     }
 
     [Test]
@@ -174,16 +301,16 @@ public class BgdaMoreFlagsTests
         exe.SetMoreFlags(names);
         Assert.That(exe.GetMoreFlags(), Is.EqualTo(names));
         var bytes = exe.ToArray();
-        // 32 bytes each: five in each of the first four name stretches, none in the fifth
-        var pointers = Enumerable.Range(0, 20).Select(i => BitConverter.ToUInt32(bytes, MoreFlagsPatch.NewTable - FileOffset + 8 * i)).ToList();
-        Assert.That(pointers.Take(5).All(p => p >= 0x001E1328 && p < 0x001E1328 + 168), Is.True);
-        Assert.That(pointers.Skip(15).All(p => p >= 0x002070A4 && p < 0x002070A4 + 180), Is.True);
-        Assert.That(bytes.AsSpan(0x00211C24 - FileOffset, 172).ToArray(), Is.EqualTo(_stockBytes.AsSpan(0x00211C24 - FileOffset, 172).ToArray()));
+        // 32 bytes each, after the one table of 20: five in each of the next four data stretches, none in the sixth
+        var pointers = Enumerable.Range(0, 20).Select(i => BitConverter.ToUInt32(bytes, 0x00207CD0 - FileOffset + 8 * i)).ToList();
+        Assert.That(pointers.Take(5).All(p => p >= 0x002070A4 && p < 0x002070A4 + 180), Is.True);
+        Assert.That(pointers.Skip(15).All(p => p >= 0x001EE678 && p < 0x001EE678 + 168), Is.True);
+        Assert.That(bytes.AsSpan(0x001F3D24 - FileOffset, 164).ToArray(), Is.EqualTo(_stockBytes.AsSpan(0x001F3D24 - FileOffset, 164).ToArray()));
         exe.RemoveMoreFlags();
         Assert.That(exe.ToArray(), Is.EqualTo(_stockBytes));
     }
 
-    [TestCase("21 names", "")]
+    [TestCase("46 names", "at most 45")]
     [TestCase("karneDead", "the game's own flag")]
     [TestCase("KARNEDEAD", "in other capitals")]
     [TestCase("1abc", "isn't a name")]
@@ -197,7 +324,7 @@ public class BgdaMoreFlagsTests
     [TestCase("abc,ABC", "in other capitals")]
     public void BadNames_AreRefused_AndTheFileIsUntouched(string names, string says)
     {
-        var list = names == "21 names" ? Defaults.Append("quest21").ToList() : names.Split(',').ToList();
+        var list = names == "46 names" ? Defaults.Append("quest46").ToList() : names.Split(',').ToList();
         foreach (var start in new[] { false, true })
         {
             var exe = Stock();
@@ -216,6 +343,7 @@ public class BgdaMoreFlagsTests
         var withFlags = Stock();
         withFlags.SetMoreFlags(Defaults);
         var good = withFlags.ToArray();
+        var name1 = (int)BitConverter.ToUInt32(good, 0x00207CD0 - FileOffset) - FileOffset; // quest01
         var cases = new List<(string Name, byte[] Bytes)>();
         void Case(string name, byte[] source, Action<byte[]> change)
         {
@@ -228,14 +356,18 @@ public class BgdaMoreFlagsTests
         Case("a byte inside the functions", _stockBytes, b => b[0x00189A00 - FileOffset] ^= 1);
         Case("the flag table changed", _stockBytes, b => BitConverter.GetBytes(0x003106A8u).CopyTo(b, MoreFlagsPatch.Table - FileOffset + 80));
         Case("half hooked", good, b => BitConverter.GetBytes(MoreFlagsPatch.Hooks[0].Game).CopyTo(b, MoreFlagsPatch.SetVa - FileOffset));
-        Case("a name that isn't one", good, b => b[0x001E1328 - FileOffset] = (byte)'-');
+        Case("a name that isn't one", good, b => b[name1] = (byte)'-');
         Case("names wiped", good, b => b.AsSpan(0x001E1328 - FileOffset, 168).Clear());
+        Case("the game table's link gone", good, b => b.AsSpan(MoreFlagsPatch.Link - FileOffset, 4).Clear());
+        Case("only the link in", _stockBytes, b => BitConverter.GetBytes(0x00207CD0u).CopyTo(b, MoreFlagsPatch.Link - FileOffset));
+        Case("a table linked back to itself", good, b => BitConverter.GetBytes(0x00207CD0u).CopyTo(b, 0x00207CD0 - FileOffset + 8 * 21 + 4));
+        Case("a table not linked on", good, b => b.AsSpan(0x00207CD0 - FileOffset + 8 * 21 + 4, 4).Clear());
         Case("code changed", good, b => b[MoreFlagsPatch.CodeA - FileOffset + 8] ^= 1);
-        Case("a value in the file's new table", good, b => b[MoreFlagsPatch.NewTable - FileOffset + 4] = 1);
-        Case("an unused stretch taken", good, b => b[0x00211C24 - FileOffset] ^= 0xFF);
+        Case("a value in the file's new table", good, b => b[0x00207CD0 - FileOffset + 4] = 1);
+        Case("an unused stretch taken", good, b => b[0x001F3D24 - FileOffset] ^= 0xFF);
         Case("no end mark", good, b =>
         {
-            for (var i = 0; i < 22; i++) BitConverter.GetBytes(0x001E1328u).CopyTo(b, MoreFlagsPatch.NewTable - FileOffset + 8 * i);
+            for (var i = 0; i < 22; i++) BitConverter.GetBytes(0x001E1328u).CopyTo(b, 0x00207CD0 - FileOffset + 8 * i);
         });
         foreach (var (name, bytes) in cases)
         {
@@ -285,7 +417,7 @@ public class BgdaMoreFlagsTests
         var after = exe.ToArray();
         foreach (var (start, size, _) in MoreFlagsPatch.Stretches)
         {
-            var used = start is MoreFlagsPatch.CodeA or MoreFlagsPatch.CodeB or MoreFlagsPatch.NewTable or 0x001E1328;
+            var used = start != 0x001F3D24; // the names of quest01-quest45 don't need the last
             var expected = used ? _stockBytes : b;
             Assert.That(after.AsSpan(start - FileOffset, size).ToArray(), Is.EqualTo(expected.AsSpan(start - FileOffset, size).ToArray()),
                 $"0x{start:X8}: " + (used ? "the game's bytes, as every patch leaves a stretch it used" : "left as it was"));
@@ -309,7 +441,7 @@ public class BgdaMoreFlagsTests
         }
 
         Assert.That(MoreFlagsPatch.Stretches.Select(s => s.Start).Distinct().Count(), Is.EqualTo(8));
-        Assert.That(MoreFlagsPatch.NameStretches.All(n => MoreFlagsPatch.Stretches.Any(s => s.Start == n.Start && s.Size == n.Size)), Is.True);
+        Assert.That(MoreFlagsPatch.DataStretches.Concat(MoreFlags1Patch.NameStretches).All(n => MoreFlagsPatch.Stretches.Any(s => s.Start == n.Start && s.Size == n.Size)), Is.True);
     }
 
     // ═══════════════════════════════ with the other patches ═══════════════════════════════

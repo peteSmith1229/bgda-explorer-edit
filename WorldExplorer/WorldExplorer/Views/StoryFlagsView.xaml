@@ -42,11 +42,11 @@
             <DockPanel Margin="0,0,0,4">
                 <Button DockPanel.Dock="Left" Content="{Binding DefaultNamesText}" Click="UseDefaults_Click"
                         IsEnabled="{Binding CanEditNames}"
-                        ToolTip="The names the more-flags-1 builds have: a save made with one of them keeps its values." />
+                        ToolTip="The names the more-flags-1 (to quest20) and more-flags-2 builds have: a save made with one of them keeps its values." />
                 <TextBlock Style="{StaticResource Help}" Margin="10,0,0,0" VerticalAlignment="Center" Text="{Binding CountText}" />
             </DockPanel>
             <TextBlock Style="{StaticResource Help}"
-                       Text="One name a line, in the order the save keeps them: letters, digits and _, not starting with a digit, up to 31 characters, none of the game's own." />
+                       Text="One name a line, in the order the save keeps them: letters, digits and _, not starting with a digit, up to 31 characters, none of the game's own. 45 names of up to 12 characters always fit; longer ones while there is room." />
             <TextBox x:Name="namesBox" Text="{Binding NamesText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                      IsEnabled="{Binding CanEditNames}" AcceptsReturn="True" TextWrapping="NoWrap"
                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
