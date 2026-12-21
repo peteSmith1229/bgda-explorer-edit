@@ -28,6 +28,8 @@
   <ItemGroup>
     <!-- the rotate gizmo's arithmetic (WorldExplorer), which uses no WPF -->
     <Compile Include="..\WorldExplorer\YawDragMath.cs" Link="YawDragMath.cs" />
+    <!-- and the Level view's zoom -->
+    <Compile Include="..\WorldExplorer\ZoomMath.cs" Link="ZoomMath.cs" />
   </ItemGroup>
 
   <ItemGroup>

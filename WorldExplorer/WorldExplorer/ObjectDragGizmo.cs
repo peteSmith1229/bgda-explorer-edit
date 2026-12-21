@@ -73,6 +73,9 @@ internal sealed class ObjectDragGizmo
     /// </summary>
     public event Action? ObjectMoved;
 
+    /// <summary>Where the object has been dragged to so far (scene units), or null when it isn't being dragged.</summary>
+    public Vector3D? DragPosition => _dragStarted ? _lastOffset : null;
+
     /// <summary>
     /// Shows the gizmo on <paramref name="target"/>, replacing any current
     /// gizmo.  No-op for objects with no data.
@@ -94,11 +97,9 @@ internal sealed class ObjectDragGizmo
         // Size the gizmo relative to the level so it's grabbable but not huge.
         var scale = App.Settings.Get("Editor.GizmoScale", 1.0);
         var size = 10.0;
-        if (!lvm.WorldBounds.IsEmpty)
+        if (lvm.PieceSpan > 0)
         {
-            var span = Math.Max(lvm.WorldBounds.SizeX,
-                Math.Max(lvm.WorldBounds.SizeY, lvm.WorldBounds.SizeZ));
-            size = Math.Max(2.0, span * 0.08);
+            size = Math.Max(2.0, lvm.PieceSpan * 0.08);
         }
         size *= scale / 2;
  

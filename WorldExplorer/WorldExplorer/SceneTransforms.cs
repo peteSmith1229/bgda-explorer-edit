@@ -103,4 +103,28 @@ public static class SceneTransforms
 
         return transform3DGroup;
     }
+
+    /// <summary>Where <paramref name="element"/> stands in the scene: its placed origin, not the raw Position (which is turned with it).</summary>
+    public static Point3D ElementOrigin(WorldElement element)
+    {
+        var m = BuildElementTransform(element).Value;
+        return new Point3D(m.OffsetX, m.OffsetY, m.OffsetZ);
+    }
+
+    /// <summary>
+    /// What to add to <paramref name="element"/>'s Position to move it by <paramref name="move"/> in the scene: the
+    /// position is turned with the element, so the move is turned back first.
+    /// </summary>
+    public static Vector3D ToPositionChange(WorldElement element, Vector3D move)
+    {
+        var m = BuildElementTransform(element).Value;
+        var rotation = new Matrix3D(
+            m.M11, m.M12, m.M13, 0,
+            m.M21, m.M22, m.M23, 0,
+            m.M31, m.M32, m.M33, 0,
+            0, 0, 0, 1);
+        if (!rotation.HasInverse) return move;
+        rotation.Invert();
+        return rotation.Transform(move);
+    }
 }

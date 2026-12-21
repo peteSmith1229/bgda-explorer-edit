@@ -53,7 +53,7 @@ public partial class ShortcutsWindow : Window
                 new Shortcut("Double middle-click", "Reset the view"),
                 new Shortcut("Ctrl+click", "Select an object or element"),
                 new Shortcut("Drag the gizmo", "Move (arrows) or rotate (rings) the selection"),
-                new Shortcut("Ctrl+C · Ctrl+V", "Copy / paste an object (pastes at the mouse cursor)"),
+                new Shortcut("Ctrl+C · Ctrl+V", "Copy / paste the selected object or element (pastes at the mouse cursor)"),
                 new Shortcut("Ctrl+D", "Duplicate the selection"),
                 new Shortcut("Del", "Delete the selection"),
                 new Shortcut("Ctrl+Z · Ctrl+Y", "Undo / redo"),

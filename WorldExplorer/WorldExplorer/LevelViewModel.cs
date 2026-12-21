@@ -107,6 +107,12 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
 
         /// <summary>What the last commit's collision edits did.</summary>
         public BgdaCollisionEdits.Report? CollisionReport { get; set; }
+
+        /// <summary>
+        /// The element Copy Element took, as it stood then. An element is a record of its own level (its mesh and
+        /// texture are in the level's files), so it can only be pasted there, and is kept with it.
+        /// </summary>
+        public WorldElement? CopiedElement { get; set; }
     }
 
     private LmpFile? _domeLmp;
@@ -116,11 +122,20 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     private WorldElementTreeViewModel? _selectedElement;
     private VisualObjectData? _selectedObject;
     private Rect3D _worldBounds = Rect3D.Empty;
+    private double _pieceSpan;
     private WorldData? _worldData;
     private WorldFileTreeViewModel? _worldNode;
     private LevelSession _session = new();
     private readonly Dictionary<WorldElement, ModelVisual3D> _elementVisuals = new();
+    private readonly Dictionary<ModelVisual3D, WorldElement> _visualElements = new();
 
+    /// <summary>
+    /// The size of the level's pieces: the longest side of the box around all their meshes, each at the origin. The
+    /// gizmos are sized from this, so they suit the pieces however far the level spreads.
+    /// </summary>
+    public double PieceSpan => _pieceSpan;
+
+    /// <summary>The box around the level's elements where they stand (the sky dome and the objects aren't counted).</summary>
     public Rect3D WorldBounds
     {
         get => _worldBounds;
@@ -245,10 +260,12 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     public void RebuildScene()
     {
         _elementVisuals.Clear();
+        _visualElements.Clear();
         List<ModelVisual3D> scene = new();
         AddLights(EnableLevelSpecifiedLights, scene);
 
         var worldBounds = Rect3D.Empty;
+        var pieceBounds = Rect3D.Empty;
         var elementCount = 0;
 
         if (_worldData != null)
@@ -268,8 +285,10 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
                     Transform = SceneTransforms.BuildElementTransform(element)
                 };
 
-                worldBounds.Union(model3D.Bounds);
+                pieceBounds.Union(model3D.Bounds);
+                worldBounds.Union(mv3d.Transform.TransformBounds(model3D.Bounds));
                 _elementVisuals[element] = mv3d;
+                _visualElements[mv3d] = element;
                 scene.Add(mv3d);
                 elementCount++;
             }
@@ -279,6 +298,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
 
         AddSkyDomeModels(scene);
 
+        _pieceSpan = pieceBounds.IsEmpty ? 0 : Math.Max(pieceBounds.SizeX, Math.Max(pieceBounds.SizeY, pieceBounds.SizeZ));
         WorldBounds = worldBounds;
         Scene = scene;
 
@@ -544,30 +564,13 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
             .Select(ObjectClipboard.Clone)
             .ToList();
 
-        var transforms = new Dictionary<int, ElementTransform>();
-        if (_worldData != null)
-        {
-            foreach (var el in _worldData.WorldElements)
-            {
-                transforms[el.ElementIndex] = new ElementTransform
-                {
-                    Position     = el.Position,
-                    BoundingBox  = el.BoundingBox,
-                    NegYaxis     = el.NegYaxis,
-                    SinAlpha     = el.SinAlpha,
-                    CosAlpha     = el.CosAlpha,
-                    UsesRotFlags = el.UsesRotFlags,
-                    XyzRotFlags  = el.XyzRotFlags,
-                    DataInfo     = el.DataInfo,
-                    Texture      = el.Texture,
-                    OwnDataInfo  = el.OwnDataInfo,
-                    OwnTexture   = el.OwnTexture,
-                };
-            }
-        }
+        var elements = _worldData != null
+            ? WorldElementsSnapshot.Capture(_worldData.WorldElements)
+            : WorldElementsSnapshot.Empty;
 
-        return new LevelEditMemento(objects, transforms)
+        return new LevelEditMemento(objects, elements)
         {
+            ElementsDirty = _session.ElementsDirty,
             TextureChunks = _session.TexEdits?.Chunks ?? new Dictionary<(int X, int Y), byte[]>(),
             CollisionEdits = _session.CollisionEdits.Clone(),
         };
@@ -580,25 +583,10 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         ObjectManager.ReplaceAllObjects(
             m.Objects.Select(ObjectClipboard.Clone));
 
-        // Write element transforms back into the live elements.
-        if (_worldData != null)
-        {
-            foreach (var el in _worldData.WorldElements)
-            {
-                if (!m.ElementTransforms.TryGetValue(el.ElementIndex, out var t)) continue;
-                el.Position     = t.Position;
-                el.BoundingBox  = t.BoundingBox;
-                el.NegYaxis     = t.NegYaxis;
-                el.SinAlpha     = t.SinAlpha;
-                el.CosAlpha     = t.CosAlpha;
-                el.UsesRotFlags = t.UsesRotFlags;
-                el.XyzRotFlags  = t.XyzRotFlags;
-                el.DataInfo     = t.DataInfo;
-                el.Texture      = t.Texture;
-                el.OwnDataInfo  = t.OwnDataInfo;
-                el.OwnTexture   = t.OwnTexture;
-            }
-        }
+        // The elements go back to what they were: moved ones to their places, deleted ones
+        // back in the level, copies made since out of it.
+        var elementSetChanged = _worldData != null && m.Elements.Restore(_worldData.WorldElements);
+        _session.ElementsDirty = m.ElementsDirty;
 
         // The elements above got the bitmaps they showed then; the chunks behind them go back too.
         if (_session.TexEdits != null) _session.TexEdits.Chunks = m.TextureChunks;
@@ -615,6 +603,9 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
 
         if (CommitChangesToArchive())
             MainViewModel.MainWindow.UpdateTitle();
+
+        // The explorer lists the level's elements: show the ones that came back, drop the ones that went.
+        if (elementSetChanged) ReloadElementNodes();
     }
 
     /// <summary>
@@ -646,13 +637,56 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     /// </summary>
     public void DuplicateSelectedElement()
     {
-        var src = SelectedElement?.WorldElement;
-        if (_worldData == null || WorldNode == null || src == null || !IsEditable) return;
+        if (SelectedElement?.WorldElement is { } src)
+            AddElementCopy(src, new Vector3D(src.Position.X + 2.0, src.Position.Y + 2.0, src.Position.Z));
+    }
+
+    /// <summary>True when an element of this level has been copied, so it can be pasted.</summary>
+    public bool CanPasteElement => IsEditable && _worldData != null && _session.CopiedElement != null;
+
+    /// <summary>Remembers the selected element as it stands now, to be pasted in this level.</summary>
+    public bool CopySelectedElement()
+    {
+        if (SelectedElement?.WorldElement is not { } src || WorldNode == null) return false;
+        _session.CopiedElement = src.Clone();
+        return true;
+    }
+
+    /// <summary>
+    /// Adds a copy of the copied element and selects it: standing on <paramref name="at"/> (scene units, the middle of
+    /// its underside there), or a little beside where it was copied from when that is null.
+    /// </summary>
+    public bool PasteElement(Point3D? at)
+    {
+        if (!CanPasteElement || _session.CopiedElement is not { } src) return false;
+
+        var position = new Vector3D(src.Position.X + 2.0, src.Position.Y + 2.0, src.Position.Z);
+        if (at is { } target && _worldData!.GetElementModel(src) is { } model)
+        {
+            var bounds = SceneTransforms.BuildElementTransform(src)
+                .TransformBounds(_session.Geometry.Get(model, src.Texture).Bounds);
+            if (!bounds.IsEmpty)
+            {
+                var move = target - new Point3D(bounds.X + bounds.SizeX / 2, bounds.Y + bounds.SizeY / 2, bounds.Z);
+                position = src.Position + SceneTransforms.ToPositionChange(src, move);
+                // The .world keeps sixteenths: show now where it will stand once saved.
+                position = new Vector3D(Math.Round(position.X * 16) / 16, Math.Round(position.Y * 16) / 16,
+                    Math.Round(position.Z * 16) / 16);
+            }
+        }
+
+        AddElementCopy(src, position);
+        return true;
+    }
+
+    private void AddElementCopy(WorldElement src, Vector3D position)
+    {
+        if (_worldData == null || WorldNode == null || !IsEditable) return;
 
         PushUndoSnapshot();
 
         var clone = src.Clone();
-        clone.Position = new Vector3D(src.Position.X + 2.0, src.Position.Y + 2.0, src.Position.Z);
+        clone.Position = position;
         // Prefer a freed (deleted) slot: the file keeps its shape. A stock element
         // with no mesh also reads as deleted, but it is water (flag 0x80, the pools
         // heroes splash in), so it is not free to take.
@@ -682,12 +716,25 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
 
         // Rebuild the tree nodes (now renumbered) and select the new element so
         // its gizmo appears immediately.
-        WorldNode.ReloadChildren();
+        ReloadElementNodes();
         var cloneNode = WorldNode.Children
             .OfType<WorldElementTreeViewModel>()
             .FirstOrDefault(n => ReferenceEquals(n.WorldElement, clone));
-        if (cloneNode != null)
-            cloneNode.IsSelected = true;
+        if (cloneNode == null) return;
+        cloneNode.IsSelected = true;
+        // The explorer only passes that on while it shows the node (the level opened, no filter hiding it).
+        // Without this the element copied stays selected, and Delete would take that one.
+        SelectedObject = null;
+        SelectedElement = cloneNode;
+    }
+
+    /// <summary>After elements were added, deleted or brought back: the explorer's list and the view's count follow.</summary>
+    private void ReloadElementNodes()
+    {
+        if (WorldNode == null || _worldData == null) return;
+        WorldNode.ReloadChildren();
+        MainViewModel.MainWindow.SetViewportText(ContentView.Level, WorldNode.Label,
+            Plural.Of(_worldData.WorldElements.Count(e => !e.IsDeleted), "element"));
     }
 
     /// <summary>
@@ -707,7 +754,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         _session.ElementsDirty = true;
         FinalizeEdit();             // RebuildScene + Rebuild() + renumber + title
 
-        WorldNode.ReloadChildren(); // refresh the tree with renumbered labels
+        ReloadElementNodes();       // refresh the tree with renumbered labels
     }
 
     /// <summary>
@@ -1049,10 +1096,5 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     /// are index-aligned (they diverge whenever an element is hidden, e.g. deleted).
     /// </summary>
     public WorldElement? GetElementForVisual(ModelVisual3D visual)
-    {
-        foreach (var kv in _elementVisuals)
-            if (ReferenceEquals(kv.Value, visual))
-                return kv.Key;
-        return null;
-    }
+        => _visualElements.TryGetValue(visual, out var element) ? element : null;
 }

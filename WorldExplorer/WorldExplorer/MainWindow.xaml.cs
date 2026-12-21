@@ -221,7 +221,11 @@ public partial class MainWindow : Window
                 break;
             }
             case ContentView.Model:
-                FrameModel(ModelView.viewport, ViewModel.TheModelViewModel.VifModel);
+                // An animation can take the model away from where it stands unposed (sitting, lying, walking).
+                if (ViewModel.TheModelViewModel is { AnimData: not null, ShownBounds: { IsEmpty: false } posed })
+                    FrameBounds(ModelView.viewport, posed);
+                else
+                    FrameModel(ModelView.viewport, ViewModel.TheModelViewModel.VifModel);
                 break;
             case ContentView.Skeleton:
             {
@@ -271,7 +275,14 @@ public partial class MainWindow : Window
         var span = Math.Max(bounds.SizeX, Math.Max(bounds.SizeY, bounds.SizeZ));
         if (span < 1) span = 1;
         var distance = span * 2.0;
-        var elevation = span * 0.4;
+        if (cam is PerspectiveCamera { FieldOfView: > 0 and < 180 } perspective && viewport.ActualWidth > 0 && viewport.ActualHeight > 0)
+        {
+            // The field of view is the width's: a wide, low view shows less height, and cut a standing figure's head and feet off.
+            var halfHeight = Math.Tan(perspective.FieldOfView * Math.PI / 360) * viewport.ActualHeight / viewport.ActualWidth;
+            distance = Math.Max(distance, 1.15 * bounds.SizeZ / 2 / halfHeight);
+        }
+
+        var elevation = distance * 0.2;
 
         if (bounds.SizeY * bounds.SizeZ > bounds.SizeX * bounds.SizeZ)
         {
@@ -1594,12 +1605,22 @@ public partial class MainWindow : Window
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Edit → level objects
+    // Edit → level objects and elements
     // ─────────────────────────────────────────────────────────────────────────
 
-    private void Menu_CopyObject_Click(object sender, RoutedEventArgs e) => LevelView.CopySelectedObject();
+    /// <summary>Copy, Paste, Duplicate and Delete name what is selected in the level, as its right-click menu does.</summary>
+    private void MenuEdit_SubmenuOpened(object sender, RoutedEventArgs e)
+    {
+        var items = LevelView.EditItems();
+        MenuCopy.Header = "_" + items.Copy;
+        MenuPaste.Header = "_" + items.Paste;
+        MenuDuplicate.Header = "_Duplicate " + items.Kind;
+        MenuDelete.Header = "De_lete " + items.Kind;
+    }
 
-    private void Menu_PasteObject_Click(object sender, RoutedEventArgs e) => LevelView.PasteObject();
+    private void Menu_Copy_Click(object sender, RoutedEventArgs e) => LevelView.CopySelection();
+
+    private void Menu_Paste_Click(object sender, RoutedEventArgs e) => LevelView.PasteForSelection();
 
     private void Menu_Duplicate_Click(object sender, RoutedEventArgs e) => LevelView.DuplicateSelection();
 

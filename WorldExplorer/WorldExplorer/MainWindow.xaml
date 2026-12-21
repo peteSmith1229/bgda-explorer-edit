@@ -158,7 +158,7 @@
                             <MenuItem Command="{x:Static infra:AppCommands.Exit}" Header="E_xit" />
                         </MenuItem>
 
-                        <MenuItem Header="_Edit">
+                        <MenuItem x:Name="MenuEdit" Header="_Edit" SubmenuOpened="MenuEdit_SubmenuOpened">
                             <MenuItem Command="{x:Static infra:AppCommands.Undo}" Header="_Undo">
                                 <MenuItem.Icon><controls:GeometryIcon Data="{StaticResource Icon.Undo}" /></MenuItem.Icon>
                             </MenuItem>
@@ -166,10 +166,10 @@
                                 <MenuItem.Icon><controls:GeometryIcon Data="{StaticResource Icon.Redo}" /></MenuItem.Icon>
                             </MenuItem>
                             <Separator />
-                            <MenuItem x:Name="MenuCopyObject" Header="_Copy Object" InputGestureText="Ctrl+C" Click="Menu_CopyObject_Click">
+                            <MenuItem x:Name="MenuCopy" Header="_Copy" InputGestureText="Ctrl+C" Click="Menu_Copy_Click">
                                 <MenuItem.Icon><controls:GeometryIcon Data="{StaticResource Icon.Copy}" /></MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem x:Name="MenuPasteObject" Header="_Paste Object" InputGestureText="Ctrl+V" Click="Menu_PasteObject_Click">
+                            <MenuItem x:Name="MenuPaste" Header="_Paste" InputGestureText="Ctrl+V" Click="Menu_Paste_Click">
                                 <MenuItem.Icon><controls:GeometryIcon Data="{StaticResource Icon.Paste}" /></MenuItem.Icon>
                             </MenuItem>
                             <MenuItem x:Name="MenuDuplicate" Header="_Duplicate Selection" InputGestureText="Ctrl+D" Click="Menu_Duplicate_Click">
