@@ -218,7 +218,7 @@ public class BgdaShopExtrasTests
         Assert.That(got.ItemsOf(ShopStock.Branoch),
             Is.EqualTo(new[] { "longsword+2", "dagger", "chainmail+1", "healingpotion", "ring+strength+2" }));
         Assert.That(got.SameAs(s), Is.False, "SameAs compares the order");
-        Assert.That(got.FreshEachVisit, Is.True);
+        Assert.That(got.FreshEachVisit, Is.False, "the same random items every visit unless asked for");
         Assert.That(got.Random, Is.Empty);
     }
 

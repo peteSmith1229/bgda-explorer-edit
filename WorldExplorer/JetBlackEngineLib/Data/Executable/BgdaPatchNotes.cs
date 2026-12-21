@@ -391,7 +391,7 @@ public static class BgdaPatchNotes
                              $"{ra.Weapons}, {ra.Armour}, {ra.Other}";
         }
 
-        if (a.FreshEachVisit != b.FreshEachVisit)
+        if (On(after) && a.FreshEachVisit != b.FreshEachVisit)
             yield return a.FreshEachVisit ? "New random items every visit" : "The same random items every visit";
     }
 

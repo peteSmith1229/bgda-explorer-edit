@@ -26,6 +26,7 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         ThemeManager.Attach(this);
+        FitToScreen();
 
         engineVersionBox.ItemsSource = GameOption.All;
         engineVersionBox.SelectedItem = GameOption.FromSettings();
@@ -60,6 +61,31 @@ public partial class SettingsWindow : Window
                                  "Long dumps take a moment to show.";
         hexDumpLengthError.Text = $"Enter a whole number from {range}.";
         hexDumpLengthBox.Text = App.HexDumpLengthSetting.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Keeps the window within the screen the main window is on: no taller than its work area (the options then scroll)
+    /// and not past its edges. A large display scaling, as 4K screens and TVs use, leaves less height than the options need.
+    /// </summary>
+    private void FitToScreen()
+    {
+        if (System.Windows.Application.Current?.MainWindow is not { } main || ReferenceEquals(main, this)) return;
+        var handle = new System.Windows.Interop.WindowInteropHelper(main).Handle;
+        if (handle == IntPtr.Zero) return;
+
+        const double gap = 12;
+        var area = Screen.FromHandle(handle).WorkingArea;       // in pixels
+        var dpi = Media.VisualTreeHelper.GetDpi(main);
+        double top = area.Top / dpi.DpiScaleY, bottom = area.Bottom / dpi.DpiScaleY;
+        double left = area.Left / dpi.DpiScaleX, right = area.Right / dpi.DpiScaleX;
+        MaxHeight = Math.Max(240, bottom - top - 2 * gap);
+
+        // Centred on the main window, it can still reach past an edge.
+        Loaded += (_, _) =>
+        {
+            Top = Math.Max(top + gap, Math.Min(Top, bottom - gap - ActualHeight));
+            Left = Math.Max(left + gap, Math.Min(Left, right - gap - ActualWidth));
+        };
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)

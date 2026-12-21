@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:WorldExplorer.Controls"
         Style="{StaticResource Window.Dialog}" WindowStartupLocation="CenterOwner"
-        Title="About WorldExplorer" Width="480" SizeToContent="Height" ResizeMode="NoResize"
+        Title="About WorldExplorer" Width="560" SizeToContent="Height" ResizeMode="NoResize"
         FocusManager.FocusedElement="{Binding ElementName=CloseButton}">
     <StackPanel Margin="24,22,24,18">
         <StackPanel Orientation="Horizontal">
@@ -22,10 +22,12 @@
 
         <TextBlock Text="CREDITS" Style="{StaticResource Text.Section}" FontSize="11" Margin="0,18,0,6" />
         <TextBlock TextWrapping="Wrap" LineHeight="20">
-            <Run FontWeight="SemiBold" Text="Ian Brown (bigianb)" /><Run Foreground="{DynamicResource Brush.TextSecondary}" Text=" — author and progenitor of bgda-explorer" /><LineBreak />
-            <Run FontWeight="SemiBold" Text="Bryce Barbara (BryceBarbara)" /><Run Foreground="{DynamicResource Brush.TextSecondary}" Text=" — contributor" /><LineBreak />
-            <Run FontWeight="SemiBold" Text="Kran (kran27)" /><Run Foreground="{DynamicResource Brush.TextSecondary}" Text=" — contributor" /><LineBreak />
-            <Run FontWeight="SemiBold" Text="Claude (Anthropic AI)" /><Run Foreground="{DynamicResource Brush.TextSecondary}" Text=" — reverse engineering; turned the viewer into a world editor" />
+            <!-- The same people, in the same order, as Credits in the repository's README.md. -->
+            <Run FontWeight="SemiBold" Text="Ian Brown (bigianb)" /><Run Foreground="{DynamicResource Brush.TextSecondary}" Text=" — author and progenitor of the bgda-explorer tool" /><LineBreak />
+            <Run FontWeight="SemiBold" Text="Claude (Anthropic AI)" /><Run Foreground="{DynamicResource Brush.TextSecondary}" Text=" — contributor to the reverse-engineering of the bgda-explorer tool, converting the original viewer into a World editor" /><LineBreak />
+            <Run FontWeight="SemiBold" Text="hughmcg786 (hughmcg786-spec)" /><Run Foreground="{DynamicResource Brush.TextSecondary}" Text=" — instigator for Baldur's Gate Dark Alliance 2" /><LineBreak />
+            <Run FontWeight="SemiBold" Text="adyboi786" /><Run Foreground="{DynamicResource Brush.TextSecondary}" Text=" — reviewer and tester of the new WorldExplorer tool" /><LineBreak />
+            <Run FontWeight="SemiBold" Text="Pete Smith (peteSmith1229)" /><Run Foreground="{DynamicResource Brush.TextSecondary}" Text=" — instigator for Baldur's Gate Dark Alliance 1" />
         </TextBlock>
 
         <TextBlock Style="{StaticResource Text.Caption}" Margin="0,18,0,0" TextWrapping="Wrap"

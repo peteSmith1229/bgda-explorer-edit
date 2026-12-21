@@ -12,11 +12,17 @@ Alliance II files are read with the Dark Alliance formats for now.
 - **View** the selection: only the views that apply to it are offered, e.g. a `.world` opens in the Level
   editor, a `.vif` offers Model, Texture and Details, an archive shows an Overview. Switch with the buttons
   above the content or Ctrl+1…6; the app remembers which view you prefer for each kind of item.
+- **Animations**: an `.anm` plays on the model it is for, found among the models of its own archive (the Skeleton
+  view has its bones alone). To see it on another of them, select that `.vif` first.
 - **Overview**: a GOB's or archive's Overview has its Contents beside the facts at the top: the files as a tree,
   grouped by kind (Animation, Texture, Model…) with how many and their size. Open a group to see its files (on a
   GOB, each with the archive it is in) and click one to open it, just as clicking it in the explorer does.
 - **Edit levels**: Ctrl+click an object or element, then drag the gizmo or type values in the properties panel
-  (Enter applies). Copy, paste, duplicate, delete, undo and redo are in the Edit menu. To turn something, drag the
+  (Enter applies). Copy, paste, duplicate, delete, undo and redo are in the Edit menu, and all but the last two in
+  the right-click menu, for elements as for objects. A copy is pasted where the mouse is; an element's only in the
+  level it is from. The box at the bottom right has the X, Y and Z of the point under the mouse and of the
+  selection, in the units objects use. The wheel (or PgUp and PgDn) moves the camera towards what is in the middle of
+  the view, and on through it: there is no point where zooming in stops. To turn something, drag the
   gold ring round with the left or right mouse button: it follows the cursor round its centre from any view, zoomed
   in or out. An object faces one of 16 directions, 22.5° apart: the properties panel's Facing box picks one (or its
   two buttons turn it a step either way), and the object turns straight away.
@@ -324,10 +330,11 @@ Alliance II files are read with the Dark Alliance formats for now.
     story flag, run a script function, go to a level, play a cutscene, switch objects on or off, show a message
     box) and the line it leads to. The flag list has the game's 115 story flags, the free ones first: only
     `BART_TheifComment` and `mine3Clear` are left that nothing in the game (or Lortimer's quest) uses.
-  - Drag a box by its header to move it, and a reply's dot onto a line to link it there, or onto empty space for
-    a new line it leads to. Double-click empty space for a new line; Del deletes the selected reply or line (the
-    replies that led to a deleted line end the conversation instead); Arrange lays the lines out again;
-    Ctrl+wheel zooms. Where the boxes are is kept in the settings, per tree: the game doesn't use it.
+  - Drag a box by its header to move it, and a reply's dot onto a line to link it there, or onto empty space for a new
+    line it leads to. Double-click empty space for a new line; Del deletes the selected reply or line (the replies
+    that led to a deleted line end the conversation instead); Arrange lays the lines out again; Drag empty space, or
+    anywhere with the middle button, to move about the tree; Ctrl+wheel zooms. Where the boxes are is kept in the
+    settings, per tree: the game doesn't use it.
   - Preview plays the conversation as the game does, from any line: tick the story flags and script functions
     to try each branch, and an action's flags tick themselves as it runs.
   - Changes go into the tree and the level's text files together, as one step: Ctrl+Z undoes both and Ctrl+S
@@ -414,14 +421,14 @@ Alliance II files are read with the Dark Alliance formats for now.
   three-player executable Add item puts about 90 more after the game's 81 (the three-player patch frees the room
   after the item table). The names the game shows come from `GTEXT.LMP` (found next to the executable or in the
   data folder of Settings) and are saved to it after the executable.
-- **Sell more in the shops** on the Items tab's Shops page (More items). A shop's weapons, armour and other lists
-  each hold 64 items, but the game fills far fewer (Bartley 17, 17 and 5). Give each shop (Bartley in the tavern,
-  Branoch in the mine camp, Sleyvas everywhere else, and every shop on Extreme) extra items, as item text, and a
-  number of random items for each list, which the game's random loot picks over the price range of that shop's
-  Extreme stock, new every visit or the same every time. The page says how many more each list has room for. The
-  patch goes in the executable when it is saved with any of them, in the fourth pool, and a full inventory tab then
-  refuses to buy instead of taking the gold; with none left it comes out again. Every player's panel sells the same,
-  with or without three players.
+- **Sell more in the shops** on the Items tab's Shops page (More items). A shop's weapons, armour and other lists each
+  hold 64 items, but the game fills far fewer (Bartley 17, 17 and 5). Give each shop (Bartley in the tavern, Branoch
+  in the mine camp, Sleyvas everywhere else, and every shop on Extreme) extra items, as item text, and a number of
+  random items for each list, which the game's random loot picks over the price range of that shop's Extreme stock,
+  the same every time or (New random items every visit) picked anew. The page says how many more each list has room
+  for. The patch goes in the executable when it is saved with any of them, in the fourth pool, and a full inventory
+  tab then refuses to buy instead of taking the gold; with none left it comes out again. Every player's panel sells
+  the same, with or without three players.
 - **Give items their own enchant glow** on the Items tab's Glow tab. Glow styles replace the game's glow
   function: 16 styles (a halo and a core colour, each with a strength), up to 16 rules that give items with
   some modifiers a style or no glow (Frost icy blue, Keen silver, of Defence none …), and a setting for each item

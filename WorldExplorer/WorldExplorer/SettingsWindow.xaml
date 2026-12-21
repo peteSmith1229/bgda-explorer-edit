@@ -15,14 +15,17 @@
         </Style>
     </Window.Resources>
 
-    <DockPanel Margin="24,8,24,18">
-        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+    <!-- The options scroll when the window can't be tall enough for them all (SettingsWindow.xaml.cs keeps it on the
+         screen); Save and Cancel stay in view below. -->
+    <DockPanel>
+        <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="24,14,24,18">
             <Button x:Name="SaveButton" Content="Save" IsDefault="True" MinWidth="90"
                     Style="{StaticResource Button.Accent}" Click="SaveButton_Click" />
             <Button Content="Cancel" IsCancel="True" MinWidth="90" Margin="8,0,0,0" Click="CancelButton_Click" />
         </StackPanel>
 
-        <StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24,8,24,8">
             <!-- ── Game ── -->
             <TextBlock Text="GAME" Style="{StaticResource Heading}" />
             <ComboBox x:Name="engineVersionBox" DisplayMemberPath="Name" SelectionChanged="EngineVersionBox_SelectionChanged" />
@@ -113,5 +116,6 @@
                            Foreground="{DynamicResource Brush.Danger}" />
             </Grid>
         </StackPanel>
+        </ScrollViewer>
     </DockPanel>
 </Window>
