@@ -5,7 +5,7 @@ namespace WorldExplorer.Views;
 
 /// <summary>
 /// The Story Flags tab of Executable Tuning (DataContext: StoryFlagsModel). Everything is edited in the model; this only passes the
-/// "Use quest01 to quest20" button on to it.
+/// "Use quest01 to quest45" button on to it.
 /// </summary>
 public partial class StoryFlagsView : UserControl
 {

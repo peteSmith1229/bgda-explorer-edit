@@ -53,7 +53,7 @@
 // the act lists are placed in what the other tabs have left, and are checked against the file the others have made. A group the
 // file's bytes don't match is shown as such and left alone.
 //
-// Story Flags (Views/StoryFlagsView, StoryFlagsModel): more story flags (BgdaExecutable.MoreFlags.cs, moreflags.py "flags1"), up to 20
+// Story Flags (Views/StoryFlagsView, StoryFlagsModel): more story flags (BgdaExecutable.MoreFlags.cs, moreflags.py "flags2"), up to 45
 // with names of their own after the game's 115, kept in the save. StoryFlagsModel.Read checks the names before the file name is asked
 // for; Apply writes them once it is chosen, after the Enhancements tab's feats (which leave its eight stretches of the feats pool
 // alone while it is in). The level check, the dialogue editor and the Code view read the names from the file saved here.

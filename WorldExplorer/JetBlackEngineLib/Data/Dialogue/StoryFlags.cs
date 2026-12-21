@@ -9,7 +9,7 @@
 // No shipped script, dialogue, object or executable code uses six of them. Lortimer's quest (the Abode of
 // Shells) took four (cryptKey1, gotGariksMessage, mine1Clear, mine2Clear), so two are left.
 //
-// More story flags (Executable Tuning: Story Flags; BgdaExecutable.MoreFlags.cs) adds up to 20 with names of their own,
+// More story flags (Executable Tuning: Story Flags; BgdaExecutable.MoreFlags.cs) adds up to 45 with names of their own,
 // kept in the save like the game's. They are only flags with the executable that has them, so every check here takes
 // the names the executable adds as "added" (null or empty: the game's 115 only). The game finds a flag by its exact
 // name (strcmp): Quest01 is not quest01.

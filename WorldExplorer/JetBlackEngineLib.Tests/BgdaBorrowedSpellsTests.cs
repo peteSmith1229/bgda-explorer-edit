@@ -2214,7 +2214,9 @@ public class BgdaBorrowedSpellsTests
         return BgdaExecutable.Open(path);
     }
 
-    private static string Md5(byte[] data) => Convert.ToHexString(MD5.HashData(data)).ToLowerInvariant();
+    /// <summary>The MD5 without the "Next Level" lines (BgdaFeatPreviewTests), which featpatch.py doesn't write.</summary>
+    private static string Md5(byte[] data) =>
+        Convert.ToHexString(MD5.HashData(BgdaFeatPreviewTests.WithoutPreview(data))).ToLowerInvariant();
 
     private void RequireStock()
     {
@@ -5007,7 +5009,7 @@ public class BgdaBorrowedSpellsTests
         RequireStock();
         var exe = Stock();
         exe.SetBorrowedSpells(Defaults(BorrowedSpells.All));
-        var bytes = Bytes(exe, "where");
+        var bytes = BgdaFeatPreviewTests.WithoutPreview(Bytes(exe, "where"));
         var changed = Enumerable.Range(0, bytes.Length).Where(i => bytes[i] != _stockBytes[i]).Select(i => i + VaToFile).ToList();
         bool Hook(int va) => Hooks.Any(h => h <= va && va < h + 4);
         Assert.That(changed.All(va => Hook(va) || Used.Any(u => u.Start <= va && va < u.End)), Is.True);
@@ -5025,7 +5027,7 @@ public class BgdaBorrowedSpellsTests
         // with Improved Enemy AI too: its eight words as well, and nothing else outside the same stretches
         exe = Stock();
         exe.SetBorrowedSpells(Defaults(BorrowedSpells.All), FeatPatch.EnemyAiParts);
-        bytes = Bytes(exe, "where-ai");
+        bytes = BgdaFeatPreviewTests.WithoutPreview(Bytes(exe, "where-ai"));
         changed = Enumerable.Range(0, bytes.Length).Where(i => bytes[i] != _stockBytes[i]).Select(i => i + VaToFile).ToList();
         Assert.That(changed.All(va => Hook(va) || EnemyAiHooks.Any(h => h <= va && va < h + 4) || Used.Any(u => u.Start <= va && va < u.End)), Is.True);
         Assert.That(Hooks.Concat(EnemyAiHooks).All(va => BitConverter.ToUInt32(bytes, va - VaToFile) != BitConverter.ToUInt32(_stockBytes, va - VaToFile)),
@@ -5047,7 +5049,7 @@ public class BgdaBorrowedSpellsTests
         // Xantam's Orbs alone: nine hooks, and the same stretches of the pool as all fifteen
         exe = Stock();
         exe.SetBorrowedSpells(Defaults(new[] { BorrowedSpell.XantamOrbs }));
-        bytes = Bytes(exe, "where-orbs");
+        bytes = BgdaFeatPreviewTests.WithoutPreview(Bytes(exe, "where-orbs"));
         Assert.That(Hooks.Where(va => BitConverter.ToUInt32(bytes, va - VaToFile) != BitConverter.ToUInt32(_stockBytes, va - VaToFile)), Is.EqualTo(OrbsHooks));
         changed = Enumerable.Range(0, bytes.Length).Where(i => bytes[i] != _stockBytes[i]).Select(i => i + VaToFile).ToList();
         Assert.That(changed.All(va => Hook(va) || Used.Any(u => u.Start <= va && va < u.End)), Is.True);

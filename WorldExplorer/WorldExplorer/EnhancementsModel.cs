@@ -1493,12 +1493,16 @@ public sealed class EnhancementsModel : ObservableObject
     /// <summary>The mana in the game's Power Attack record as the executable has it (null when it can't be read).</summary>
     internal float? PowerAttackMana { get; private set; }
 
+    /// <summary>The spells in the file have no "Next Level" lines on the level-up screen yet: saving adds them.</summary>
+    private bool _needsPreview;
+
     /// <summary>Reads the state and the spells from the executable again (on opening, and after saving).</summary>
     public void Reload()
     {
         _state = _exe.GetBorrowedSpellsState(out _detail);
         Loaded = _exe.GetBorrowedSpells();
         LoadedEnemyAi = _exe.GetEnemyAi();
+        _needsPreview = _exe.NeedsFeatPreview;
         foreach (var card in EnemyAiCards) card.Load();
         MiniBeholders.Load(_exe);
         Spiders.Load(_exe);
@@ -1525,7 +1529,8 @@ public sealed class EnhancementsModel : ObservableObject
     {
         BorrowedSpellsState.Unrecognized => _detail + " The borrowed spells can't be put in or taken out here.",
         BorrowedSpellsState.Outdated => _detail,
-        BorrowedSpellsState.On => $"{_detail} Saving writes the cards' settings; an unticked one is taken out.",
+        BorrowedSpellsState.On => $"{_detail} Saving writes the cards' settings; an unticked one is taken out." +
+                                  (_needsPreview ? " It also adds the new feats' missing \"Next Level\" text to the level-up screen." : ""),
         _ => "None of them is in this executable yet. Tick the ones to give the heroes: each goes in by itself, and they work " +
              "with or without three players."
     };
@@ -1537,7 +1542,7 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>True when saving changes the executable's spells or Improved Enemy AI (the feats patch).</summary>
     private bool FeatsChanged => Usable && (Spells.Any(c => c.Changed) || EnemyAiCards.Any(c => c.Changed) ||
-                                            _state == BorrowedSpellsState.Outdated);
+                                            _state == BorrowedSpellsState.Outdated || _needsPreview);
 
     private List<SpellCard> WillBeIn => Spells.Where(c => c.WillBeIn).ToList();
 
@@ -1726,7 +1731,7 @@ public sealed class EnhancementsModel : ObservableObject
             var shops = _exe.ShopExtrasBytes;
             var rows = _exe.LevelRowsBytes;
             var acts = _exe.ActListsBytes;
-            var flags = _exe.GetMoreFlagsState() == MoreFlagsState.On ? BgdaExecutable.MoreFlagsBytes : 0;
+            var flags = _exe.HasMoreFlags ? BgdaExecutable.MoreFlagsBytes : 0;
             return $"New feats, the Enemy AI cards and Mini Beholders go into game code that nothing ever runs: " +
                    $"{BgdaExecutable.FeatPoolStretches} stretches, {BgdaExecutable.FeatPoolBytes:N0} bytes, the same in the stock " +
                    "executable and every three-player build. " +
