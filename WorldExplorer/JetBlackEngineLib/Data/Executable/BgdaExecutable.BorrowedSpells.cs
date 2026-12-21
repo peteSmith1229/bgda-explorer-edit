@@ -1925,6 +1925,7 @@ public partial class BgdaExecutable
         FeatCastTable(spells.Keys).CopyTo(_data, FileOffset(FeatPatch.CastTableVa));
         var mask = FeatMask(spells.Keys) | (enemyAi != 0 ? FeatPatch.EnemyAiMask : 0);
         foreach (var (va, game, patched, need) in FeatPatch.Hooks) WriteInt(FileOffset(va), (int)((need & mask) != 0 ? patched : game));
+        SetFeatPreview(spells.Count > 0);
     }
 
     /// <summary>
@@ -2265,11 +2266,13 @@ public partial class BgdaExecutable
                 throw new InvalidOperationException("The borrowed spells can't be taken out: " + detail);
             case BorrowedSpellsState.Outdated:
                 RemoveOutdated();
+                SetFeatPreview(false);
                 return;
         }
 
         foreach (var (va, game, _, _) in FeatPatch.Hooks) WriteInt(FileOffset(va), (int)game);
         RestorePool();
+        SetFeatPreview(false);
     }
 
     /// <summary>The game's own code back in the pool: in every stretch but the mini beholders', the Wisdom &amp; Charisma patch's, the "who may use it" patch's and more story flags', while they are in.</summary>

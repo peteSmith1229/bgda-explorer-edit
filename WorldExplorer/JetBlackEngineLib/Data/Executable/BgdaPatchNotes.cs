@@ -193,6 +193,7 @@ public static class BgdaPatchNotes
         Add("Items lying in levels (ItemProp fix)", e => State(e.GetItemPropFixState()));
         Add("More item models", e => State(e.GetModelTableState()));
         Add("Borrowed spells and feats", e => State(e.GetBorrowedSpellsState()));
+        Add("The new feats' \"Next Level\" lines", e => State(e.GetFeatPreviewState()));
         Add("Smarter Enemies", e => AiState(e, BgdaExecutable.EnemyAiSmarter));
         Add("Enemies Use Feats", e => AiState(e, BgdaExecutable.EnemyAiFeats));
         Add("Aggressive Bosses", e => AiState(e, BgdaExecutable.EnemyAiBosses));

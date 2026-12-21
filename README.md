@@ -667,6 +667,10 @@ Alliance II files are read with the Dark Alliance formats for now.
   Gas Arrow, Dimension Door, Expert Focus, Phase Axe, Shatter, or Improved Enemy AI's) is brought up to date when it is
   saved, every spell keeping its settings.
 
+  With any of the new feats in, the level-up screen's "Next Level" line says what each one's next rank gives, from the
+  tab's own settings (the damage, how many orbs, vines or swarms, the seconds, the distance); it was blank for them. The
+  game's own feats read as before. A file saved before this gets the text the next time it is saved.
+
   A fourth pool of unused game code and data (33 stretches, 5,652 bytes, the largest 792; the leftovers of three
   classes the game never builds, among them a cut shop restocker, and functions nothing calls) is kept for the next new
   enemies and features. It was played through in the game with a tripwire in every stretch (room test 3). The
