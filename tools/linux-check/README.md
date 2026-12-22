@@ -22,7 +22,19 @@ python3 tools/linux-check/we_linux.py doctor
 python3 tools/linux-check/we_linux.py
 ```
 
-Run either script from anywhere inside a clone of the repository. Nothing needs downloading for the checks except
+Then check the application's types, which needs only GitHub:
+
+```
+python3 tools/linux-check/we_types.py
+```
+
+It compiles the whole library and application against Microsoft's own WPF reference sources and HelixToolkit's sources
+(fetched from GitHub, about 9 MB, kept in `/tmp/we-types`), and checks every XAML file against the real types: elements,
+attributes, enum and number values, event handlers, resource keys and the `TargetType` of styles. It finds nearly every
+error the real build would, in about 30 seconds. It can't run anything, doesn't check bindings, and leaves
+`VifGltfExporter.cs` out (it needs SharpGLTF).
+
+Run any of the scripts from anywhere inside a clone of the repository. Nothing needs downloading for the checks except
 the .NET SDK, which `we_linux.py` installs with `apt` if it is missing.
 
 ## What it checks, and what a pass means
@@ -43,8 +55,9 @@ wasn't expected to (read the report: it is usually a real compile error).
 ### What is not checked
 
 - **The WPF application's types.** `app` finds a missing `;` but not a misspelt member, a missing `using`, a wrong
-  argument or a broken binding. Anything changed under `WorldExplorer/WorldExplorer` is unverified until it is
-  built: with `full` where NuGet can be reached, otherwise by Pete. Say which when handing work over.
+  argument or a broken binding. `we_types.py` finds all of those but the bindings. Anything changed under
+  `WorldExplorer/WorldExplorer` is unverified until it is built: with `full` where NuGet can be reached, otherwise by
+  Pete. Say which when handing work over.
 - **The library files in `wpf-only.txt`** (25 of 202 when this was written: models, animation, the WPF texture
   decoders, level decoding into WPF models) and **the tests in `tests-not-on-linux.txt`** (2 of 66).
 - **Running anything.** Without NuGet no window ever opens here; with it, see [Running it under Wine](#running-it-under-wine).

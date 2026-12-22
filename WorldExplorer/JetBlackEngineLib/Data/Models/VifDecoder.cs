@@ -68,6 +68,7 @@ public class VifDecoder
             var offsetEndVerts = DataUtil.GetLeInt(data, meshBlockOffset + 4 + (meshNum * 4));
             var chunks = ReadVerts(log, data.Slice(offsetVerts, offsetEndVerts - offsetVerts));
             var mesh = ChunksToMesh(chunks, texturePixelWidth, texturePixelHeight);
+            mesh.NormalsFaceOut = sig != 0x30332E31;
             meshes.Add(mesh);
             totalNumChunks += chunks.Count;
         }
