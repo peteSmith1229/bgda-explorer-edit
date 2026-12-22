@@ -152,6 +152,7 @@ internal partial class FileTreeViewContextManager
                 if (editable)
                 {
                     Add("Import PNG…", "Icon.Import", () => ImportTexture(entry));
+                    BuildAppearanceItem(entry); // a character's hair, skin and clothes
                     if (IsLogoTexture(entry))
                     {
                         Add("Edit Title Text…", "Icon.Kind.Text", () => EditLogoText(entry));
@@ -162,6 +163,7 @@ internal partial class FileTreeViewContextManager
             case NodeKind.Model:
                 Add("Export Model (glTF / OBJ)…", "Icon.Export", () => ExportModel(entry));
                 Add("Save Parsed VIF Data…", "Icon.Save", () => SaveParsedVifData(entry));
+                if (editable) BuildAppearanceItem(entry); // a character's hair, skin and clothes
                 AddSeparator();
                 if (editable) BuildHeldItems(entry); // EQUIPMNT.LMP's weapons, shields and pickups
                 break;

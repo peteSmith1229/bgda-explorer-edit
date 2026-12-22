@@ -398,6 +398,17 @@ Alliance II files are read with the Dark Alliance formats for now.
   with its effect points following, and turns its 16-colour texture's hues, vividness and brightness, with a live
   3D preview on its own or in a hero's hand. Copy as a New Model adds a copy with its own texture; add it to the
   model table in Executable Tuning › Items › Models and point an item at it.
+- **Edit a character's appearance** (Dark Alliance): right-click a character's model or texture (`drunk.vif`,
+  `bartender.tex`, a costume such as `bp_costume2.tex`) and pick Edit Appearance. WorldExplorer finds the colour areas of
+  the texture itself (skin, hair or hat, each piece of clothing) and lists them; a slider asks for more or fewer. Click a
+  part of the character, or the texture, to pick its area (Ctrl-click for several), and give it a new gradient: a
+  ready-made one for hair, clothes or skin, one colour with its shadows and highlights made to match, or a colour each
+  for the shadows, the middle and the highlights; then turn its hue, vividness and brightness, and choose how much of its
+  own pattern stays. Folds, strands and shine stay where they were, and the areas that aren't picked keep their colours
+  (when the texture's 256 colours run out, the nearest ones share, and the window says how far any of the others moved).
+  The live 3D preview is what will be written. A character with a low copy, which the game draws from further away
+  (`lowdrunk`), gets the same colours on that too. The new look goes in place of the old one, or in the archive as a new
+  costume for model props. Monsters work the same way, and the files stay the same size.
 - **Tools** for the selected game are in the Tools menu, the Tools drop-down on the toolbar and the start page. For
   Dark Alliance: Executable Tuning (the XP each of the 40 levels needs, starting stats, feats and spells, items,
   monster HP, three-player co-op and difficulty scaling, enhancements, settings and saved state for new levels,
