@@ -26,7 +26,7 @@ namespace JetBlackEngineLib.Data.World;
 /// PAL build) reads a chunk in 128 KB pieces that need not sit together in
 /// memory, so nothing may lie across a 128 KB line of its chunk.
 /// </summary>
-public static class BgdaWorldTex
+public static partial class BgdaWorldTex
 {
     /// <summary>The game holds a chunk in pieces of this size; the level's <c>+0x60</c> is how many it sets aside.</summary>
     public const int PoolBlock = 0x20000;

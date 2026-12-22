@@ -34,9 +34,9 @@
                 <hvd:HelixViewport3D ClipToBounds="True" Name="viewport" IsChangeFieldOfViewEnabled="False"
                                      IsInertiaEnabled="False" UpDownPanSensitivity="10"
                                      LeftRightPanSensitivity="10" RotateAroundMouseDownPoint="True"
-                                     ShowCoordinateSystem="True" ShowViewCube="False" CalculateCursorPosition="True">
+                                     ShowCoordinateSystem="True" ShowViewCube="False">
                     <hvd:HelixViewport3D.DefaultCamera>
-                        <PerspectiveCamera Position="-106,79,89" LookDirection="1,0,1" UpDirection="0,0,1" FieldOfView="50"
+                        <PerspectiveCamera Position="-106,79,89" LookDirection="1,0,-1" UpDirection="0,0,1" FieldOfView="50"
                                            NearPlaneDistance="0.001" />
                     </hvd:HelixViewport3D.DefaultCamera>
                     <local:SceneVisual3D Scene="{Binding Scene}" />
@@ -103,7 +103,7 @@
                     <Border Grid.Row="6" Style="{StaticResource HelpKey}"><TextBlock Text="Drag gizmo" FontSize="11" /></Border>
                     <TextBlock Grid.Row="6" Grid.Column="1" Style="{StaticResource HelpText}" Text="Move (arrows) / rotate (rings)" />
                     <Border Grid.Row="7" Style="{StaticResource HelpKey}"><TextBlock Text="Ctrl+C · Ctrl+V" FontSize="11" /></Border>
-                    <TextBlock Grid.Row="7" Grid.Column="1" Style="{StaticResource HelpText}" Text="Copy / paste object (at the cursor)" />
+                    <TextBlock Grid.Row="7" Grid.Column="1" Style="{StaticResource HelpText}" Text="Copy / paste the selection (at the cursor)" />
                     <Border Grid.Row="8" Style="{StaticResource HelpKey}"><TextBlock Text="Ctrl+D · Del" FontSize="11" /></Border>
                     <TextBlock Grid.Row="8" Grid.Column="1" Style="{StaticResource HelpText}" Text="Duplicate / delete selection" />
                     <Border Grid.Row="9" Style="{StaticResource HelpKey}"><TextBlock Text="Ctrl+Z · Ctrl+Y" FontSize="11" /></Border>
@@ -113,11 +113,73 @@
                 </Grid>
             </Border>
 
-            <!-- Level summary -->
-            <Border Style="{StaticResource OverlayPanel}" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="12"
-                    Padding="10,5" Visibility="{Binding InfoText, Converter={StaticResource NullToVisibility}}">
-                <TextBlock Text="{Binding InfoText}" FontSize="12" Foreground="{DynamicResource Brush.TextSecondary}" />
-            </Border>
+            <Grid VerticalAlignment="Bottom" Margin="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Level summary -->
+                <Border Style="{StaticResource OverlayPanel}" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                        Padding="10,5" Visibility="{Binding InfoText, Converter={StaticResource NullToVisibility}}">
+                    <TextBlock Text="{Binding InfoText}" FontSize="12" Foreground="{DynamicResource Brush.TextSecondary}"
+                               TextTrimming="CharacterEllipsis" />
+                </Border>
+
+                <!-- Coordinates in the game's units: of the point under the mouse, and of the selection -->
+                <Border x:Name="CoordinatesPanel" Grid.Column="1" Style="{StaticResource OverlayPanel}" Padding="10,5" Margin="12,0,0,0"
+                        VerticalAlignment="Bottom" Visibility="{Binding InfoText, Converter={StaticResource NullToVisibility}}"
+                        ToolTip="In the game's units, as the X, Y and Z of the level's objects.&#x0a;Cursor: the point of the level under the mouse.&#x0a;Object: where the selected object stands.&#x0a;Element: the middle of the selected element's underside.">
+                    <Grid>
+                        <Grid.Resources>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="FontSize" Value="12" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+                            </Style>
+                            <Style x:Key="Coordinate" TargetType="TextBlock">
+                                <Setter Property="FontSize" Value="12" />
+                                <Setter Property="FontFamily" Value="{StaticResource Font.Mono}" />
+                                <Setter Property="MinWidth" Value="56" />
+                                <Setter Property="TextAlignment" Value="Right" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Text}" />
+                            </Style>
+                            <!-- the axes' colours, as on the gizmo -->
+                            <Style x:Key="Axis" TargetType="TextBlock">
+                                <Setter Property="FontSize" Value="12" />
+                                <Setter Property="FontWeight" Value="Bold" />
+                                <Setter Property="Margin" Value="12,0,2,0" />
+                            </Style>
+                        </Grid.Resources>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Text="Cursor" />
+                        <TextBlock Grid.Column="1" Text="X" Style="{StaticResource Axis}" Foreground="#E5534B" />
+                        <TextBlock Grid.Column="2" x:Name="CursorX" Style="{StaticResource Coordinate}" />
+                        <TextBlock Grid.Column="3" Text="Y" Style="{StaticResource Axis}" Foreground="#4CA653" />
+                        <TextBlock Grid.Column="4" x:Name="CursorY" Style="{StaticResource Coordinate}" />
+                        <TextBlock Grid.Column="5" Text="Z" Style="{StaticResource Axis}" Foreground="#4D8DF0" />
+                        <TextBlock Grid.Column="6" x:Name="CursorZ" Style="{StaticResource Coordinate}" />
+                        <TextBlock Grid.Row="1" x:Name="SelectedKind" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" x:Name="SelectedAxisX" Text="X" Style="{StaticResource Axis}" Foreground="#E5534B" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" x:Name="SelectedX" Style="{StaticResource Coordinate}" />
+                        <TextBlock Grid.Row="1" Grid.Column="3" x:Name="SelectedAxisY" Text="Y" Style="{StaticResource Axis}" Foreground="#4CA653" />
+                        <TextBlock Grid.Row="1" Grid.Column="4" x:Name="SelectedY" Style="{StaticResource Coordinate}" />
+                        <TextBlock Grid.Row="1" Grid.Column="5" x:Name="SelectedAxisZ" Text="Z" Style="{StaticResource Axis}" Foreground="#4D8DF0" />
+                        <TextBlock Grid.Row="1" Grid.Column="6" x:Name="SelectedZ" Style="{StaticResource Coordinate}" />
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
 
         <!-- ── Properties panel ── -->

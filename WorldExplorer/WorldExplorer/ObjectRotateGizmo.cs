@@ -139,11 +139,9 @@ internal sealed class ObjectRotateGizmo
     {
         var scale = App.Settings.Get("Editor.GizmoScale", 1.0);
         var size = 10.0;
-        if (!lvm.WorldBounds.IsEmpty)
+        if (lvm.PieceSpan > 0)
         {
-            var span = Math.Max(lvm.WorldBounds.SizeX,
-                Math.Max(lvm.WorldBounds.SizeY, lvm.WorldBounds.SizeZ));
-            size = Math.Max(2.0, span * 0.08);
+            size = Math.Max(2.0, lvm.PieceSpan * 0.08);
         }
         return size * scale;
     }

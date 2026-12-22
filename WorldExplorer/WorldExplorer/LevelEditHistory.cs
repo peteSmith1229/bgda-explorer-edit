@@ -16,46 +16,13 @@
 
 using JetBlackEngineLib.Data.World;
 using System.Collections.Generic;
-using System.Windows.Media.Imaging;
-using System.Windows.Media.Media3D;
 
 namespace WorldExplorer.WorldDefs;
 
 /// <summary>
-/// Immutable snapshot of one world element's editable transform — exactly the
-/// fields <c>ApplyChangesClicked</c> can modify and that
-/// <see cref="WorldElementPatcher"/> writes back to disk.
-/// </summary>
-public readonly struct ElementTransform
-{
-    public Vector3D Position { get; init; }
-
-    /// <summary>
-    /// World-space bounds. Dragging moves these with the element (they drive
-    /// in-game culling), so undo must restore them too.
-    /// </summary>
-    public Rect3D BoundingBox { get; init; }
-
-    public bool NegYaxis { get; init; }
-    public double SinAlpha { get; init; }
-    public double CosAlpha { get; init; }
-    public bool UsesRotFlags { get; init; }
-    public int XyzRotFlags { get; init; }
-
-    /// <summary>
-    /// Which texture the element shows, and (while it shows another copy's, see
-    /// <see cref="BgdaWorldTextures"/>) the one it was decoded with: undo puts a
-    /// borrowed texture back.
-    /// </summary>
-    public WorldElementDataInfo? DataInfo { get; init; }
-    public WriteableBitmap? Texture { get; init; }
-    public WorldElementDataInfo? OwnDataInfo { get; init; }
-    public WriteableBitmap? OwnTexture { get; init; }
-}
-
-/// <summary>
-/// A complete snapshot of a level's editable state: the object list plus every
-/// world element's transform.  Used by <see cref="LevelEditHistory"/>.
+/// A complete snapshot of a level's editable state: the object list plus the
+/// world elements (which there are, and how each stands).  Used by
+/// <see cref="LevelEditHistory"/>.
 ///
 /// <para>
 /// The <see cref="ObjectData"/> instances held here are <b>private clones</b>.
@@ -67,7 +34,13 @@ public readonly struct ElementTransform
 public sealed class LevelEditMemento
 {
     public IReadOnlyList<ObjectData> Objects { get; }
-    public IReadOnlyDictionary<int, ElementTransform> ElementTransforms { get; }
+    public WorldElementsSnapshot Elements { get; }
+
+    /// <summary>
+    /// Whether an element had been added or deleted by then (LevelViewModel's LevelSession.ElementsDirty): with every
+    /// deletion and copy undone, the level is written in place again, as if they had never happened.
+    /// </summary>
+    public bool ElementsDirty { get; init; }
 
     /// <summary>
     /// The level's changed texture chunks by texture cell (BgdaWorldTexEdits.Chunks). A set is never
@@ -79,11 +52,10 @@ public sealed class LevelEditMemento
     /// <summary>The level's collision changes then (a copy of its own).</summary>
     public BgdaCollisionEdits? CollisionEdits { get; init; }
 
-    public LevelEditMemento(IReadOnlyList<ObjectData> objects,
-                            IReadOnlyDictionary<int, ElementTransform> elementTransforms)
+    public LevelEditMemento(IReadOnlyList<ObjectData> objects, WorldElementsSnapshot elements)
     {
         Objects = objects;
-        ElementTransforms = elementTransforms;
+        Elements = elements;
     }
 }
 

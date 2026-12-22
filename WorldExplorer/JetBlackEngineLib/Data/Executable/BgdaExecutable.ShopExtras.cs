@@ -46,8 +46,8 @@ public sealed class ShopExtrasSettings
     /// <summary>How many random items each shop adds to each list (none when left out).</summary>
     public Dictionary<ShopStock, ShopRandomCounts> Random { get; } = new();
 
-    /// <summary>New random items every time a shop opens (true) or the same ones every visit (false).</summary>
-    public bool FreshEachVisit { get; set; } = true;
+    /// <summary>New random items every time a shop opens (true) or the same ones every visit (false, the default).</summary>
+    public bool FreshEachVisit { get; set; }
 
     public bool IsEmpty => Items.Values.All(l => l.Count == 0) && Random.Values.All(r => r.IsZero);
 

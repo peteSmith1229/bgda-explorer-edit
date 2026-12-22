@@ -249,7 +249,7 @@
             <Grid>
                 <TextBlock Style="{StaticResource Text.Caption}" TextTrimming="CharacterEllipsis"
                            Visibility="{Binding HasError, Converter={StaticResource InverseBoolToVisibility}}"
-                           Text="Click a line or reply to edit it. Drag a reply's dot onto a line to link it, or onto empty space for a new line. Changes go into the open file: save (Ctrl+S), or undo with Ctrl+Z." />
+                           Text="Click a line or reply to edit it. Drag a reply's dot onto a line to link it, or onto empty space for a new line. Drag empty space or the middle button to move about. Changes go into the open file: save (Ctrl+S), or undo with Ctrl+Z." />
                 <StackPanel Orientation="Horizontal"
                             Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
                     <controls:GeometryIcon Data="{StaticResource Icon.Error}" Width="14" Height="14" Margin="0,0,7,0"
@@ -276,6 +276,8 @@
             <!-- The graph -->
             <ScrollViewer x:Name="GraphScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
                           Background="{DynamicResource Brush.Window}" PreviewMouseWheel="GraphScroll_PreviewMouseWheel"
+                          PreviewMouseDown="GraphScroll_PreviewMouseDown" PreviewMouseMove="GraphScroll_PreviewMouseMove"
+                          PreviewMouseUp="GraphScroll_PreviewMouseUp" LostMouseCapture="GraphScroll_LostMouseCapture"
                           Focusable="True" KeyDown="Graph_KeyDown">
                 <Grid x:Name="GraphRoot" Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}"
                       HorizontalAlignment="Left" VerticalAlignment="Top" Background="Transparent"

@@ -46,7 +46,7 @@ wasn't expected to (read the report: it is usually a real compile error).
   argument or a broken binding. Anything changed under `WorldExplorer/WorldExplorer` is unverified until it is
   built: with `full` where NuGet can be reached, otherwise by Pete. Say which when handing work over.
 - **The library files in `wpf-only.txt`** (25 of 202 when this was written: models, animation, the WPF texture
-  decoders, level decoding into WPF models) and **the tests in `tests-not-on-linux.txt`** (3 of 59).
+  decoders, level decoding into WPF models) and **the tests in `tests-not-on-linux.txt`** (2 of 66).
 - **Running anything.** Without NuGet no window ever opens here; with it, see [Running it under Wine](#running-it-under-wine).
 
 So: put logic in `JetBlackEngineLib` in files that don't need WPF, with tests, and keep what goes into the WPF
@@ -100,7 +100,8 @@ All in this folder; none of it is part of the real build.
 - **A test uses a part of NUnit the stand-in lacks**: it shows up as a test file with errors of its own
   (`'Is' does not contain a definition for ...`). Add the member to `nunit/NUnitStandIn.cs` with NUnit's meaning,
   and a line to its `SelfTest`. Do not rewrite the test to suit the stand-in.
-- **A test file needs WPF or the application project**: add it to `tests-not-on-linux.txt`.
+- **A test file needs WPF**: add it to `tests-not-on-linux.txt`. Tests of the application's own arithmetic run here
+  when the file they test uses no WPF and the test project links it (`YawDragMath.cs`, `ZoomMath.cs`).
 
 ## Why it is built this way
 

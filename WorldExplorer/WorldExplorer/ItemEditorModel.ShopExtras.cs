@@ -24,7 +24,7 @@ public sealed partial class ItemEditorModel
     private ShopExtrasSettings _extrasLoaded = new();
     private readonly List<ShopExtraRow> _allExtras = new();
     private readonly Dictionary<ShopStock, ShopRandomRow[]> _random = new();
-    private bool _extrasFresh = true;
+    private bool _extrasFresh;
     private ShopExtraRow? _selectedShopExtra;
 
     /// <summary>Whether the executable has the patch, as loaded.</summary>
@@ -54,7 +54,7 @@ public sealed partial class ItemEditorModel
             _extrasLoaded = new ShopExtrasSettings();
         }
 
-        _extrasFresh = ShopExtrasState == ShopExtrasState.On ? _extrasLoaded.FreshEachVisit : true;
+        _extrasFresh = _extrasLoaded.FreshEachVisit;   // off unless the executable has the patch with it on
         foreach (var stock in Enum.GetValues<ShopStock>())
         {
             foreach (var text in _extrasLoaded.ItemsOf(stock)) _allExtras.Add(new ShopExtraRow(this, stock, text));

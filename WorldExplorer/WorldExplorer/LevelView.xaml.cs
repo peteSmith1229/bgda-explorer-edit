@@ -14,19 +14,23 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
+using HelixToolkit.Wpf;
 using JetBlackEngineLib;
 using JetBlackEngineLib.Data.World;
 using System;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
+using System.Windows.Threading;
 using WorldExplorer.Controls;
 using WorldExplorer.Infrastructure;
 using WorldExplorer.TreeView;
+using WorldExplorer.Win3D;
 using WorldExplorer.WorldDefs;
 
 namespace WorldExplorer;
@@ -50,16 +54,24 @@ public partial class LevelView
     {
         InitializeComponent();
         DataContextChanged += LevelView_DataContextChanged;
-        viewport.MouseUp += viewport_MouseUp;
+        viewport.PreviewMouseLeftButtonDown += Viewport_PreviewMouseLeftButtonDown;
+        viewport.PreviewMouseLeftButtonUp += Viewport_PreviewMouseLeftButtonUp;
+        viewport.PreviewMouseRightButtonDown += (_, e) => MoveCursor(e, now: true);
+        viewport.PreviewMouseMove += Viewport_PreviewMouseMove;
+        viewport.PreviewMouseWheel += Viewport_PreviewMouseWheel;
         viewport.PreviewKeyDown += Viewport_KeyDown;
 
-        viewport.CalculateCursorPosition = true;
         viewport.ContextMenu = BuildViewportContextMenu();
 
         _gizmo = new ObjectDragGizmo(viewport);
         _elementGizmo = new ElementDragGizmo(viewport);
-        _gizmo.ObjectMoved += () => propertiesArea.RefreshObjectFields();
+        _gizmo.ObjectMoved += () =>
+        {
+            propertiesArea.RefreshObjectFields();
+            ShowSelectedCoordinates();
+        };
         _elementGizmo.ElementMoved += () => propertiesArea.RefreshElementFields();
+        propertiesArea.ChangesApplied += (_, _) => ShowSelectedCoordinates();
 
         _objectRotateGizmo = new ObjectRotateGizmo(viewport);
         _elementRotateGizmo = new ElementRotateGizmo(viewport);
@@ -73,6 +85,8 @@ public partial class LevelView
             handledEventsToo: true);
 
         ElementSelected(null);
+        ShowCursorCoordinates();
+        ShowSelectedCoordinates();
     }
 
     private NotificationService? Notifications => _lvm?.MainViewModel.Notifications;
@@ -114,12 +128,22 @@ public partial class LevelView
                 break;
 
             case Key.C when ctrl:
-                CopySelectedObject();
+                CopySelection();
                 e.Handled = true;
                 break;
 
             case Key.V when ctrl:
-                PasteObject();
+                Paste();
+                e.Handled = true;
+                break;
+
+            case Key.PageUp:
+                ZoomBy(1);
+                e.Handled = true;
+                break;
+
+            case Key.PageDown:
+                ZoomBy(-1);
                 e.Handled = true;
                 break;
 
@@ -140,6 +164,7 @@ public partial class LevelView
         // Stop listening to the previous view-model.
         if (_lvm != null)
             _lvm.PropertyChanged -= Lvm_PropertyChanged;
+        ForgetCursor();
 
         if (DataContext is not LevelViewModel lvm)
         {
@@ -167,6 +192,14 @@ public partial class LevelView
             or nameof(LevelViewModel.IsEditable))
         {
             SyncGizmosToSelection();
+        }
+        else if (e.PropertyName == nameof(LevelViewModel.WorldData))
+        {
+            ForgetCursor();   // another level
+        }
+        else if (e.PropertyName == nameof(LevelViewModel.Scene))
+        {
+            ShowSelectedCoordinates();
         }
     }
 
@@ -204,52 +237,243 @@ public partial class LevelView
             _elementRotateGizmo?.Detach();
         }
 
+        ShowSelectedCoordinates();
+
         // Open the Properties panel when something is selected (any source).
         if ((obj != null || ele != null) && PropertiesToggle.IsChecked != true)
             PropertiesToggle.IsChecked = true;
     }
 
-    private void viewport_MouseUp(object sender, MouseButtonEventArgs e)
+    // ─────────────────────────────────────────────────────────────────────────
+    // Picking with the mouse
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>A thing of the level found under the mouse: an object or an element, and the point of it hit.</summary>
+    private readonly record struct Picked(VisualObjectData? Object, WorldElement? Element, Point3D Position, double Distance);
+
+    /// <summary>
+    /// The nearest object or element at <paramref name="at"/> (a point of the 3D control), or null. The gizmos and the
+    /// sky are looked through: zoomed in, a gizmo can cover the whole view.
+    /// </summary>
+    private Picked? Pick(Point at)
     {
-        if (e.ChangedButton == MouseButton.Left &&
-            (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        if (_lvm == null) return null;
+        foreach (var hit in viewport.Viewport.FindHits(at))   // the nearest first
         {
-            var hitResult = GetHitTestResult(e.GetPosition(viewport));
-
-            if (hitResult == null || _lvm == null) return;
-
-            var worldNode = _lvm.WorldNode;
-
-            WorldElementTreeViewModel? selectedElement = null;
-
-            if (worldNode == null)
-            {
-                ElementSelected(null);
-                return;
-            }
-
-            var vod = _lvm.ObjectManager.HitTest(hitResult);
-
-            if (vod != null)
-            {
-                ObjectSelected(vod);
-                return;
-            }
-
-            if (_lvm.Scene != null)
-            {
-                var hitElement = _lvm.GetElementForVisual(hitResult);
-                if (hitElement != null)
-                {
-                    if (worldNode.HasDummyChild) worldNode.ForceLoadChildren();
-                    selectedElement = worldNode.Children
-                        .OfType<WorldElementTreeViewModel>()
-                        .FirstOrDefault(n => ReferenceEquals(n.WorldElement, hitElement));
-                }
-            }
-
-            ElementSelected(selectedElement);
+            if (hit.Visual is not ModelVisual3D visual) continue;
+            if (_lvm.ObjectManager.HitTest(visual) is { } obj) return new Picked(obj, null, hit.Position, hit.Distance);
+            if (_lvm.GetElementForVisual(visual) is { } element) return new Picked(null, element, hit.Position, hit.Distance);
         }
+
+        return null;
+    }
+
+    private bool _selecting;   // Ctrl+click under way
+
+    /// <summary>
+    /// Ctrl+click selects, whatever is in front: it is taken before the gizmos see it, or one that fills the view when
+    /// zoomed in would swallow every click.
+    /// </summary>
+    private void Viewport_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _selecting = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+        if (!_selecting) return;
+        viewport.CameraController?.Focus();   // so the keys go to the view, as after any other click
+        e.Handled = true;
+    }
+
+    private void Viewport_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (!_selecting) return;
+        _selecting = false;
+        e.Handled = true;
+        if (_lvm?.WorldNode is not { } worldNode)
+        {
+            ElementSelected(null);
+            return;
+        }
+
+        var picked = Pick(e.GetPosition(viewport.Viewport));
+        if (picked?.Object is { } obj)
+        {
+            ObjectSelected(obj);
+            return;
+        }
+
+        WorldElementTreeViewModel? node = null;
+        if (picked?.Element is { } element)
+        {
+            if (worldNode.HasDummyChild) worldNode.ForceLoadChildren();
+            node = worldNode.Children
+                .OfType<WorldElementTreeViewModel>()
+                .FirstOrDefault(n => ReferenceEquals(n.WorldElement, element));
+        }
+
+        ElementSelected(node);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Coordinates
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>The game's units are 4 to one of the scene's (ObjectManager puts an object at Floats / 4).</summary>
+    private const double GameUnits = 4;
+
+    private Point? _cursorAt;          // where the mouse last was over the view
+    private Point3D? _cursorWorld;     // the point there, in scene units; null when not worked out or off the ground
+    private bool _cursorOnLevel;       // that point is on the level, not on the plane z = 0 beside it
+    private bool _cursorStale;         // _cursorWorld is behind _cursorAt
+    private bool _cursorPosted;        // UpdateCursor is waiting to run
+
+    private void Viewport_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton == MouseButtonState.Pressed || e.MiddleButton == MouseButtonState.Pressed)
+        {
+            // Turning, panning or dragging a gizmo: only the selection's place can change.
+            if (_lvm?.HasSelection == true) ShowSelectedCoordinates();
+            _cursorAt = e.GetPosition(viewport.Viewport);
+            _cursorStale = true;
+            return;
+        }
+
+        MoveCursor(e, now: false);
+    }
+
+    /// <summary>
+    /// Notes where the mouse is. The point of the level there is worked out once the input waiting has been dealt with
+    /// (in a big level that takes a moment, and only the last place matters), or straight away.
+    /// </summary>
+    private void MoveCursor(MouseEventArgs e, bool now)
+    {
+        _cursorAt = e.GetPosition(viewport.Viewport);
+        FindCursor(now);
+    }
+
+    private void FindCursor(bool now)
+    {
+        _cursorStale = true;
+        if (now)
+        {
+            UpdateCursor();
+        }
+        else if (!_cursorPosted)
+        {
+            _cursorPosted = true;
+            Dispatcher.BeginInvoke(() =>
+            {
+                _cursorPosted = false;
+                UpdateCursor();
+            }, DispatcherPriority.Background);
+        }
+    }
+
+    private void UpdateCursor()
+    {
+        if (!_cursorStale) return;
+        _cursorStale = false;
+        if (_cursorAt is not { } at || _lvm?.Scene == null) return;
+
+        var picked = Pick(at);
+        _cursorOnLevel = picked != null;
+        _cursorWorld = picked?.Position ?? viewport.Viewport.UnProject(at, new Point3D(0, 0, 0), new Vector3D(0, 0, 1));
+        ShowCursorCoordinates();
+    }
+
+    /// <summary>
+    /// Where the mouse last was over the level (scene units): what is pasted or added goes there. Beside the level it is
+    /// the point on the plane z = 0; null when it hasn't been over the view.
+    /// </summary>
+    private Point3D? CursorWorld()
+    {
+        UpdateCursor();
+        return _cursorWorld;
+    }
+
+    private void ForgetCursor()
+    {
+        _cursorAt = null;
+        _cursorWorld = null;
+        _cursorOnLevel = _cursorStale = false;
+        ShowCursorCoordinates();
+        ShowSelectedCoordinates();
+    }
+
+    private static string Coordinate(double scene) =>
+        (Math.Round(scene * GameUnits, 1) + 0.0).ToString("0.0", CultureInfo.InvariantCulture);   // + 0.0: no "-0.0"
+
+    private void ShowCursorCoordinates()
+    {
+        var at = _cursorOnLevel ? _cursorWorld : null;
+        CursorX.Text = at is { } x ? Coordinate(x.X) : "–";
+        CursorY.Text = at is { } y ? Coordinate(y.Y) : "–";
+        CursorZ.Text = at is { } z ? Coordinate(z.Z) : "–";
+    }
+
+    /// <summary>Where the selection stands (the second row; hidden when nothing is selected).</summary>
+    private void ShowSelectedCoordinates()
+    {
+        Point3D? at = null;
+        if (_lvm?.SelectedObject?.ObjectData is { } data)
+        {
+            at = _gizmo?.DragPosition is { } dragged
+                ? (Point3D)dragged
+                : new Point3D(data.Floats[0] / GameUnits, data.Floats[1] / GameUnits, data.Floats[2] / GameUnits);
+            SelectedKind.Text = "Object";
+        }
+        else if (_lvm?.SelectedElement?.WorldElement is { } element &&
+                 _lvm.GetElementVisual(element) is { Content: { } content } visual)
+        {
+            // Many pieces have their place in the mesh itself, all with the same Position: the box they fill says where they are.
+            var box = visual.Transform.TransformBounds(content.Bounds);
+            if (!box.IsEmpty) at = new Point3D(box.X + box.SizeX / 2, box.Y + box.SizeY / 2, box.Z);
+            SelectedKind.Text = "Element";
+        }
+
+        if (at is { } p)
+        {
+            SelectedX.Text = Coordinate(p.X);
+            SelectedY.Text = Coordinate(p.Y);
+            SelectedZ.Text = Coordinate(p.Z);
+        }
+
+        var shown = at != null ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var part in new[] { SelectedKind, SelectedAxisX, SelectedX, SelectedAxisY, SelectedY, SelectedAxisZ, SelectedZ })
+            part.Visibility = shown;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Zoom
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>The closest the point the camera looks at comes to it, in scene units: about a hero's height.</summary>
+    private const double NearestTarget = 4;
+
+    private void Viewport_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        ZoomBy(e.Delta / 120.0);
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// Moves the camera along its view, by a share of the distance to what is in the middle of it (<see cref="ZoomMath"/>):
+    /// there is no point it can't be moved past.
+    /// </summary>
+    private void ZoomBy(double notches)
+    {
+        if (viewport.Camera is not PerspectiveCamera camera || camera.IsFrozen) return;
+        var look = camera.LookDirection;
+        var distance = look.Length;
+        if (notches == 0 || distance <= 0 || double.IsNaN(distance)) return;
+        look.Normalize();
+
+        var view = viewport.Viewport;
+        double? depth = notches > 0 ? Pick(new Point(view.ActualWidth / 2, view.ActualHeight / 2))?.Distance : null;
+        var level = _lvm?.WorldBounds ?? Rect3D.Empty;
+        var farthest = level.IsEmpty ? double.PositiveInfinity : Math.Max(1000, 5 * ((Vector3D)level.Size).Length);
+        var (move, ahead) = ZoomMath.Zoom(distance, depth, notches, NearestTarget, farthest);
+        camera.Position += look * move;
+        camera.LookDirection = look * ahead;
+        if (_cursorAt != null) FindCursor(now: false);   // another point is under the mouse now
     }
 
     private void ElementSelected(WorldElementTreeViewModel? ele)
@@ -276,17 +500,6 @@ public partial class LevelView
         SyncGizmosToSelection();
     }
 
-    private ModelVisual3D? GetHitTestResult(Point location)
-    {
-        var result = VisualTreeHelper.HitTest(viewport, location);
-        if (result is { VisualHit: ModelVisual3D visual })
-        {
-            return visual;
-        }
-
-        return null;
-    }
-
     private void Frame_Click(object sender, RoutedEventArgs e)
     {
         (Window.GetWindow(this) as MainWindow)?.ResetCamera(ContentView.Level, animate: true);
@@ -301,18 +514,71 @@ public partial class LevelView
     // Selection actions (also used by the Edit menu)
     // ─────────────────────────────────────────────────────────────────────────
 
-    /// <summary>Copies the selected object to the system clipboard as JSON.</summary>
-    public void CopySelectedObject()
+    /// <summary>
+    /// Copies the selected object to the system clipboard as JSON, or remembers the selected element for this level.
+    /// </summary>
+    public void CopySelection()
     {
-        var selected = _lvm?.SelectedObject;
-        if (selected?.ObjectData == null)
+        if (_lvm?.SelectedObject?.ObjectData is { } data)
         {
-            Notifications?.Info("Select an object to copy", "Ctrl+click an object in the Level view.");
+            ObjectClipboard.Copy(data);
+            Notifications?.Info($"Copied '{data.Name}'");
             return;
         }
 
-        ObjectClipboard.Copy(selected.ObjectData);
-        Notifications?.Info($"Copied '{selected.ObjectData.Name}'");
+        if (_lvm?.SelectedElement is { } element && _lvm.CopySelectedElement())
+        {
+            try
+            {
+                // In place of an object copied before, so Ctrl+V pastes what was copied last.
+                Clipboard.SetText($"{element.Label} of {_lvm.WorldNode?.Label}");
+            }
+            catch (Exception)
+            {
+                // Another program has the clipboard: the menu's Paste Element still works.
+            }
+
+            Notifications?.Info($"Copied {element.Label}", "Paste puts a copy of it at the mouse, in this level.");
+            return;
+        }
+
+        Notifications?.Info("Nothing to copy", "Ctrl+click an object or element in the Level view first.");
+    }
+
+    /// <summary>What Ctrl+V pastes: the object on the clipboard, else the element copied in this level.</summary>
+    private bool PastesElement => _lvm?.CanPasteElement == true && !ObjectClipboard.HasObject();
+
+    /// <summary>Pastes what was copied last: an object or an element.</summary>
+    public void Paste()
+    {
+        if (PastesElement) PasteElement();
+        else PasteObject();
+    }
+
+    /// <summary>Pastes the copied element where the mouse is over the level, and selects it.</summary>
+    private void PasteElement() => _lvm?.PasteElement(CursorWorld());
+
+    /// <summary>
+    /// The copy and paste items' texts and whether they can be used now, for the selection: an element's when one is
+    /// selected, an object's when one is, otherwise for what would be pasted.
+    /// </summary>
+    public (string Copy, bool CanCopy, string Paste, bool CanPaste, string Kind) EditItems()
+    {
+        var editable = _lvm?.IsEditable == true;
+        if (_lvm?.SelectedObject != null)
+            return ("Copy Object", true, "Paste Object", editable && ObjectClipboard.HasObject(), "Object");
+        if (_lvm?.SelectedElement != null)
+            return ("Copy Element", editable, "Paste Element", _lvm.CanPasteElement, "Element");
+        return ("Copy", false, PastesElement ? "Paste Element" : "Paste Object",
+            PastesElement || (editable && ObjectClipboard.HasObject()), "Selection");
+    }
+
+    /// <summary>The menus' Paste: an element while one is selected, an object while one is, else what was copied last.</summary>
+    public void PasteForSelection()
+    {
+        if (_lvm?.SelectedObject != null) PasteObject();
+        else if (_lvm?.SelectedElement != null) PasteElement();
+        else Paste();
     }
 
     /// <summary>
@@ -323,14 +589,14 @@ public partial class LevelView
     /// Remember: ObjectData.Floats are 4× the displayed world offset
     /// (ObjectManager computes Offset = Floats / 4).
     /// </summary>
-    public void PasteObject()
+    private void PasteObject()
     {
         if (_lvm == null || !_lvm.IsEditable) return;
 
         if (!ObjectClipboard.HasObject())
         {
             Notifications?.Info("Nothing to paste",
-                "Select an object (Ctrl+click) and press Ctrl+C first.");
+                "Select an object or element (Ctrl+click) and press Ctrl+C first. An element can only be pasted in the level it is from.");
             return;
         }
 
@@ -341,7 +607,7 @@ public partial class LevelView
             return;
         }
 
-        var cursor = viewport.CursorPosition;
+        var cursor = CursorWorld();
         if (cursor.HasValue)
         {
             pasted.Floats[0] = (float)(cursor.Value.X * 4.0);
@@ -473,7 +739,7 @@ public partial class LevelView
     private ((float X, float Y, float Z) Position, double Facing, string Hint) NewObjectPlacement()
     {
         var objects = _lvm?.ObjectManager.Objects ?? Array.Empty<ObjectData>();
-        var cursor = viewport.CursorPosition;
+        var cursor = CursorWorld();
         if (cursor.HasValue)
         {
             // From above, the mouse is often over a roof: stand it as high as the nearest character instead.
@@ -561,8 +827,8 @@ public partial class LevelView
 
     /// <summary>
     /// Builds the viewport right-click menu. Item visibility/enablement is
-    /// refreshed each time the menu opens: object actions when an object is
-    /// selected, element actions when an element is selected.
+    /// refreshed each time the menu opens: it says Object while an object is
+    /// selected and Element while an element is.
     /// </summary>
     private ContextMenu BuildViewportContextMenu()
     {
@@ -579,8 +845,8 @@ public partial class LevelView
         }
 
         var addItem = Item("Add Object…", "", "Icon.Add", () => AddObject());
-        var copyItem = Item("Copy Object", "Ctrl+C", "Icon.Copy", CopySelectedObject);
-        var pasteItem = Item("Paste Object", "Ctrl+V", "Icon.Paste", PasteObject);
+        var copyItem = Item("Copy", "Ctrl+C", "Icon.Copy", CopySelection);
+        var pasteItem = Item("Paste", "Ctrl+V", "Icon.Paste", PasteForSelection);
         var duplicateItem = Item("Duplicate", "Ctrl+D", "Icon.Duplicate", DuplicateSelection);
         var deleteItem = Item("Delete", "Del", "Icon.Delete", DeleteSelection);
         var frameItem = Item("Frame Level", "Ctrl+Home", "Icon.Frame",
@@ -600,16 +866,20 @@ public partial class LevelView
         menu.Opened += (_, _) =>
         {
             var editable = _lvm?.IsEditable == true;
-            var hasObject = _lvm?.SelectedObject != null;
-            var hasSelection = hasObject || _lvm?.SelectedElement != null;
+            var hasSelection = _lvm?.HasSelection == true;
+            var items = EditItems();
 
             addItem.IsEnabled = editable && _lvm?.MainViewModel.EngineVersion == EngineVersion.DarkAlliance;
-            copyItem.IsEnabled = hasObject;
-            pasteItem.IsEnabled = editable && ObjectClipboard.HasObject();
+            copyItem.Header = items.Copy;
+            copyItem.IsEnabled = items.CanCopy;
+            pasteItem.Header = items.Paste;
+            pasteItem.IsEnabled = items.CanPaste;
+            // Ctrl+V pastes what was copied last, which needn't be the kind selected.
+            pasteItem.InputGestureText = items.Paste == "Paste Element" == PastesElement ? "Ctrl+V" : "";
             duplicateItem.IsEnabled = editable && hasSelection;
             deleteItem.IsEnabled = editable && hasSelection;
-            duplicateItem.Header = hasObject ? "Duplicate Object" : "Duplicate Element";
-            deleteItem.Header = hasObject ? "Delete Object" : "Delete Element";
+            duplicateItem.Header = "Duplicate " + items.Kind;
+            deleteItem.Header = "Delete " + items.Kind;
         };
 
         return menu;

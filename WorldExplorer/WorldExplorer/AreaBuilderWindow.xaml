@@ -1,0 +1,284 @@
+<Window x:Class="WorldExplorer.AreaBuilderWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:WorldExplorer.Controls"
+        Style="{StaticResource Window.Dialog}" WindowStartupLocation="CenterOwner"
+        Title="Build Area" Height="820" Width="1040" MinHeight="620" MinWidth="820"
+        Closing="Window_Closing">
+    <Window.Resources>
+        <Style x:Key="Help" TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+            <Setter Property="Foreground" Value="{DynamicResource Brush.TextSecondary}" />
+        </Style>
+        <Style x:Key="Field" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Margin" Value="0,3,14,3" />
+            <Setter Property="MinWidth" Value="70" />
+        </Style>
+        <Style x:Key="Go" TargetType="Button" BasedOn="{StaticResource Button.Accent}">
+            <Setter Property="MinWidth" Value="130" />
+            <Setter Property="Margin" Value="0,8,0,0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="20,14,20,16">
+        <Border DockPanel.Dock="Top" Style="{StaticResource Callout}" Margin="0,0,0,10">
+            <DockPanel>
+                <controls:GeometryIcon Data="{StaticResource Icon.Info}" Margin="0,1,10,0" VerticalAlignment="Top"
+                                       Fill="{DynamicResource Brush.Accent}" />
+                <TextBlock TextWrapping="Wrap" FontSize="12"
+                           Text="Makes new levels and builds on them: a level starts as a copy of another or as an empty floor, takes pieces from any level, gets a way to and from another level, holes in its floor, and a floor repainted for its furniture. Levels are named as their files are (tavern is TAVERN.GOB and TAVERN.TEX). Everything is written to the work folder; the game's own folder is only read. A new level's two files must also be added to the disc image's folder listing, or the game stops when the level is entered." />
+            </DockPanel>
+        </Border>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
+            <Button x:Name="closeButton" DockPanel.Dock="Right" Content="Close" MinWidth="90" Margin="8,0,0,0" IsCancel="True" />
+            <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                <TextBlock x:Name="statusText" Style="{StaticResource Text.Caption}" TextTrimming="CharacterEllipsis" />
+                <ProgressBar x:Name="progressBar" Height="6" Margin="0,4,0,0" IsIndeterminate="True" Visibility="Hidden" />
+            </StackPanel>
+        </DockPanel>
+
+        <Grid DockPanel.Dock="Top">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="Game folder" />
+            <TextBox Grid.Row="0" Grid.Column="1" x:Name="gameBox" Margin="0,3,8,3"
+                     ToolTip="The folder of the game's level files (BG\DATA): only read, unless it is the work folder too" />
+            <Button Grid.Row="0" Grid.Column="2" Content="Browse…" MinWidth="100" Margin="0,3,0,3" Click="BrowseGame_Click" />
+            <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="Work folder" />
+            <TextBox Grid.Row="1" Grid.Column="1" x:Name="workBox" Margin="0,3,8,3"
+                     ToolTip="Where the levels being built are kept and written. A level is looked for here first, then in the game folder" />
+            <Button Grid.Row="1" Grid.Column="2" Content="Browse…" MinWidth="100" Margin="0,3,0,3" Click="BrowseWork_Click" />
+        </Grid>
+
+        <TabControl DockPanel.Dock="Top" x:Name="tabs" Margin="0,10,0,0">
+            <TabItem Header="New Area">
+                <StackPanel Margin="14,12,14,12">
+                    <TextBlock Style="{StaticResource Help}"
+                               Text="A level's name is up to 8 lower-case letters, digits and _. A name with a stock level's name in it takes that level's settings: tavern2 is peaceful and in Act 1 as the Tavern is. Any other name gets the default settings until it is given a row in Executable Tuning, New Areas." />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Name of the new level" />
+                        <TextBox x:Name="newNameBox" Style="{StaticResource Field}" Width="120" MaxLength="8" />
+                    </StackPanel>
+                    <RadioButton x:Name="copyRadio" GroupName="start" Content="A copy of a level" IsChecked="True" Margin="0,10,0,4" />
+                    <StackPanel Orientation="Horizontal" Margin="22,0,0,0">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Level" />
+                        <TextBox x:Name="copyFromBox" Style="{StaticResource Field}" Width="120" />
+                        <RadioButton x:Name="shellRadio" GroupName="keep" Content="The building alone" IsChecked="True" VerticalAlignment="Center" Margin="0,0,14,0"
+                                     ToolTip="Its pieces, collision and textures, its lights, torches, doors and blockers, and one place for the heroes to arrive. No characters, monsters, treasure, script or text" />
+                        <RadioButton x:Name="everythingRadio" GroupName="keep" Content="Everything" VerticalAlignment="Center"
+                                     ToolTip="All its archives, objects, script, talk and text: the level again under another name" />
+                    </StackPanel>
+                    <RadioButton x:Name="emptyRadio" GroupName="start" Content="An empty floor" Margin="0,12,0,4" />
+                    <StackPanel Orientation="Horizontal" Margin="22,0,0,0">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Floor piece from level" />
+                        <TextBox x:Name="floorLevelBox" Style="{StaticResource Field}" Width="120" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="piece" />
+                        <TextBox x:Name="floorPieceBox" Style="{StaticResource Field}" Width="70" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="laid" />
+                        <TextBox x:Name="floorColumnsBox" Style="{StaticResource Field}" Width="50" Text="8" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="by" />
+                        <TextBox x:Name="floorRowsBox" Style="{StaticResource Field}" Width="50" Text="6" />
+                        <Button Content="Find Floor Pieces" Style="{StaticResource Button.Subtle}" Padding="10,2" Click="FindFloor_Click"
+                                ToolTip="Lists that level's plain square floor pieces in the log, the most evenly lit first" />
+                    </StackPanel>
+                    <Button x:Name="createButton" Style="{StaticResource Go}" Content="Create" Click="Create_Click" />
+                </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Pieces">
+                <StackPanel Margin="14,12,14,12">
+                    <TextBlock Style="{StaticResource Help}"
+                               Text="Pieces are named by the numbers the Level view shows (10, 11 or 16-18). Pieces given together are set down as one group, keeping their places to each other: a bed frame and its bedding, a bookshelf and its books. Afterwards the Level view moves and turns them like any other piece." />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Level being built" />
+                        <TextBox x:Name="pieceLevelBox" Style="{StaticResource Field}" Width="120" />
+                    </StackPanel>
+                    <TextBlock Text="SET DOWN" Style="{StaticResource Text.Section}" FontSize="11" Margin="0,10,0,4" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="From level" />
+                        <TextBox x:Name="pieceFromBox" Style="{StaticResource Field}" Width="120" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="pieces" />
+                        <TextBox x:Name="piecesBox" Style="{StaticResource Field}" Width="200" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Middle at x" />
+                        <TextBox x:Name="pieceXBox" Style="{StaticResource Field}" Width="70" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="y" />
+                        <TextBox x:Name="pieceYBox" Style="{StaticResource Field}" Width="70" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="foot at height" />
+                        <TextBox x:Name="pieceZBox" Style="{StaticResource Field}" Width="70" Text="0"
+                                 ToolTip="The height of the group's lowest point. Empty: the height it had in its own level" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="turned" />
+                        <ComboBox x:Name="pieceTurnBox" SelectedIndex="0" Width="90" Margin="0,3,14,3">
+                            <ComboBoxItem Content="not" />
+                            <ComboBoxItem Content="90°" />
+                            <ComboBoxItem Content="180°" />
+                            <ComboBoxItem Content="270°" />
+                        </ComboBox>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="It stops the heroes" />
+                        <ComboBox x:Name="pieceCollisionBox" SelectedIndex="0" Width="230" Margin="0,3,14,3">
+                            <ComboBoxItem Content="by its own shape" />
+                            <ComboBoxItem Content="by the box round it (thin legs)" />
+                            <ComboBoxItem Content="not at all (plates, candles)" />
+                        </ComboBox>
+                        <CheckBox x:Name="pieceTintBox" Content="Tint for this level's light" IsChecked="True" VerticalAlignment="Center"
+                                  ToolTip="A piece is painted for its own level's light: the Thieves' Guild's furniture is cold beside the Tavern's wood until its colours are warmed by the ratio of the two levels' lights" />
+                    </StackPanel>
+                    <Button x:Name="setDownButton" Style="{StaticResource Go}" Content="Set Down" Click="SetDown_Click" />
+                    <TextBlock Text="TAKE OUT" Style="{StaticResource Text.Section}" FontSize="11" Margin="0,16,0,4" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Pieces of the level being built" />
+                        <TextBox x:Name="takeOutBox" Style="{StaticResource Field}" Width="260" />
+                        <CheckBox x:Name="takeOutCollisionBox" Content="Make the floor under them walkable" IsChecked="True" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button x:Name="takeOutButton" Style="{StaticResource Go}" Content="Take Out" Click="TakeOut_Click" />
+                </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Way Between Levels">
+                <StackPanel Margin="14,12,14,12">
+                    <TextBlock Style="{StaticResource Help}"
+                               Text="In each level: a PushTrigger that leads to the other, a place for the heroes to arrive from the other, and the trigger's prompt in the level's own text. The prompt shows to a hero within 48 units of the trigger, so set the arrival a little further off. Heights are taken from each level's own floor. Only the levels' objects and text change." />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Style="{StaticResource FieldLabel}" Text="Level" />
+                        <TextBox Grid.Row="0" Grid.Column="1" x:Name="doorLevelA" Style="{StaticResource Field}" />
+                        <TextBox Grid.Row="0" Grid.Column="2" x:Name="doorLevelB" Style="{StaticResource Field}" />
+                        <TextBlock Grid.Row="1" Style="{StaticResource FieldLabel}" Text="Trigger at x, y" />
+                        <TextBox Grid.Row="1" Grid.Column="1" x:Name="doorTriggerA" Style="{StaticResource Field}" ToolTip="As in -162, -194" />
+                        <TextBox Grid.Row="1" Grid.Column="2" x:Name="doorTriggerB" Style="{StaticResource Field}" ToolTip="As in -214, -222" />
+                        <TextBlock Grid.Row="2" Style="{StaticResource FieldLabel}" Text="Heroes arrive at x, y" />
+                        <TextBox Grid.Row="2" Grid.Column="1" x:Name="doorArriveA" Style="{StaticResource Field}" />
+                        <TextBox Grid.Row="2" Grid.Column="2" x:Name="doorArriveB" Style="{StaticResource Field}" />
+                        <TextBlock Grid.Row="3" Style="{StaticResource FieldLabel}" Text="facing (degrees, 0 = +x, 90 = +y)" />
+                        <TextBox Grid.Row="3" Grid.Column="1" x:Name="doorFacingA" Style="{StaticResource Field}" Text="90" />
+                        <TextBox Grid.Row="3" Grid.Column="2" x:Name="doorFacingB" Style="{StaticResource Field}" Text="90" />
+                        <TextBlock Grid.Row="4" Style="{StaticResource FieldLabel}" Text="Prompt's arrow" />
+                        <ComboBox Grid.Row="4" Grid.Column="1" x:Name="doorIconA" SelectedIndex="0" Margin="0,3,14,3">
+                            <ComboBoxItem Content="north" />
+                            <ComboBoxItem Content="south" />
+                            <ComboBoxItem Content="east" />
+                            <ComboBoxItem Content="west" />
+                            <ComboBoxItem Content="up" />
+                            <ComboBoxItem Content="down" />
+                        </ComboBox>
+                        <ComboBox Grid.Row="4" Grid.Column="2" x:Name="doorIconB" SelectedIndex="1" Margin="0,3,14,3">
+                            <ComboBoxItem Content="north" />
+                            <ComboBoxItem Content="south" />
+                            <ComboBoxItem Content="east" />
+                            <ComboBoxItem Content="west" />
+                            <ComboBoxItem Content="up" />
+                            <ComboBoxItem Content="down" />
+                        </ComboBox>
+                        <TextBlock Grid.Row="5" Style="{StaticResource FieldLabel}" Text="Text key" />
+                        <TextBox Grid.Row="5" Grid.Column="1" x:Name="doorKeyA" Style="{StaticResource Field}" ToolTip="Letters, digits and _: as in UpToRooms" />
+                        <TextBox Grid.Row="5" Grid.Column="2" x:Name="doorKeyB" Style="{StaticResource Field}" ToolTip="As in DownToTavern" />
+                        <TextBlock Grid.Row="6" Style="{StaticResource FieldLabel}" Text="Prompt (English)" />
+                        <TextBox Grid.Row="6" Grid.Column="1" x:Name="doorTextA" Style="{StaticResource Field}" />
+                        <TextBox Grid.Row="6" Grid.Column="2" x:Name="doorTextB" Style="{StaticResource Field}" />
+                        <TextBlock Grid.Row="7" Style="{StaticResource FieldLabel}" Text="French | German | Italian | Spanish" />
+                        <TextBox Grid.Row="7" Grid.Column="1" x:Name="doorOthersA" Style="{StaticResource Field}"
+                                 ToolTip="The other four languages, with | between them. Left empty, they take the English" />
+                        <TextBox Grid.Row="7" Grid.Column="2" x:Name="doorOthersB" Style="{StaticResource Field}"
+                                 ToolTip="The other four languages, with | between them. Left empty, they take the English" />
+                    </Grid>
+                    <Button x:Name="joinButton" Style="{StaticResource Go}" Content="Join the Levels" Click="Join_Click" />
+                </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Hole">
+                <StackPanel Margin="14,12,14,12">
+                    <TextBlock Style="{StaticResource Help}"
+                               Text="Switches off every triangle that lies wholly inside a box, and closes the floor there to walking: a stairwell, a pit, a doorway through a wall. A triangle with a corner outside the box stays, so a hole follows the lines the floor is cut along (the Tavern's floor is cut every 32 units). Nothing is moved and nothing changes size." />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Level being built" />
+                        <TextBox x:Name="holeLevelBox" Style="{StaticResource Field}" Width="120" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="From x" />
+                        <TextBox x:Name="holeX0Box" Style="{StaticResource Field}" Width="70" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="y" />
+                        <TextBox x:Name="holeY0Box" Style="{StaticResource Field}" Width="70" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="to x" />
+                        <TextBox x:Name="holeX1Box" Style="{StaticResource Field}" Width="70" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="y" />
+                        <TextBox x:Name="holeY1Box" Style="{StaticResource Field}" Width="70" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Heights from" />
+                        <TextBox x:Name="holeZ0Box" Style="{StaticResource Field}" Width="70" Text="-1" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="to" />
+                        <TextBox x:Name="holeZ1Box" Style="{StaticResource Field}" Width="70" Text="1"
+                                 ToolTip="-1 to 1 takes the floor at height 0 and leaves the walls" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="only pieces" />
+                        <TextBox x:Name="holePiecesBox" Style="{StaticResource Field}" Width="160" ToolTip="Empty: every piece the box touches" />
+                        <CheckBox x:Name="holeCloseBox" Content="Close the floor to walking" IsChecked="True" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button x:Name="holeButton" Style="{StaticResource Go}" Content="Cut" Click="Hole_Click" />
+                </StackPanel>
+            </TabItem>
+
+            <TabItem Header="Floor Shadows">
+                <StackPanel Margin="14,12,14,12">
+                    <TextBlock Style="{StaticResource Help}"
+                               Text="A level's light is painted into its textures: a table taken out leaves its shadow on the floor, and a piece brought in has none. This paints the floor for the furniture the level has now. It always starts from the pictures of the level the floor came from, so it can be run again after furniture is moved. Do it last: it takes about half a minute for a level the Tavern's size. Walls aren't repainted." />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="Level being built" />
+                        <TextBox x:Name="floorAreaBox" Style="{StaticResource Field}" Width="120" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="its floor came from level" />
+                        <TextBox x:Name="floorSourceBox" Style="{StaticResource Field}" Width="120"
+                                 ToolTip="The level this one is a copy of, or the level its floor piece was taken from" />
+                    </StackPanel>
+                    <CheckBox x:Name="paintOutBox" Content="Paint out the shadows of pieces that are gone" IsChecked="True" Margin="0,6,0,2" />
+                    <CheckBox x:Name="newFloorBox" Content="Lay floor where the level had none under a piece that is gone" IsChecked="True" Margin="22,2,0,2" />
+                    <CheckBox x:Name="paintInBox" Content="Paint in shadows for pieces that are new" IsChecked="True" Margin="0,2,0,6" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="The floor pattern repeats every" />
+                        <TextBox x:Name="periodBox" Style="{StaticResource Field}" Width="70"
+                                 ToolTip="In world units. Empty: it is looked for (the Tavern's flagstones repeat every 64). 0: none, old shadows are brightened instead of painted over" />
+                        <TextBlock Style="{StaticResource FieldLabel}" Text="units (empty: find it)" />
+                    </StackPanel>
+                    <Button x:Name="floorButton" Style="{StaticResource Go}" Content="Repaint the Floor" Click="Floor_Click" />
+                </StackPanel>
+            </TabItem>
+        </TabControl>
+
+        <DockPanel>
+            <TextBlock DockPanel.Dock="Top" Text="LOG" Style="{StaticResource Text.Section}" FontSize="11" Margin="0,12,0,6" />
+            <TextBox x:Name="logBox" Style="{StaticResource TextBox.Code}" IsReadOnly="True" TextWrapping="Wrap"
+                     VerticalScrollBarVisibility="Auto" MinHeight="120" />
+        </DockPanel>
+    </DockPanel>
+</Window>

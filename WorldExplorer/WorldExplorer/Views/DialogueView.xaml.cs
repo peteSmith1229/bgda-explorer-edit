@@ -9,8 +9,8 @@ namespace WorldExplorer.Views;
 
 /// <summary>
 /// A dialogue tree as a graph. A line's box is moved by its header; a reply's dot is dragged onto a line to link
-/// the reply there, or onto empty space to add a line it leads to. Double-click empty space for a new line,
-/// Ctrl+wheel zooms, Del deletes the selected reply or line. The details panel's boxes apply on Enter or when
+/// the reply there, or onto empty space to add a line it leads to. Dragging empty space, or dragging anywhere with
+/// the middle button, moves the view over the tree. Double-click empty space for a new line, Ctrl+wheel zooms, Del deletes the selected reply or line. The details panel's boxes apply on Enter or when
 /// they lose focus; Esc puts the value back.
 /// </summary>
 public partial class DialogueView : UserControl
@@ -25,6 +25,12 @@ public partial class DialogueView : UserControl
 
     // A link being drawn from a reply's dot.
     private DialogueReplyViewModel? _linkFrom;
+
+    // The view being dragged over the tree: with which button, and where the mouse and the scroll bars were.
+    private MouseButton? _panButton;
+    private Point _panStart;
+    private Point _panOffset;
+    private bool _panMoved;
 
     public DialogueView()
     {
@@ -114,10 +120,74 @@ public partial class DialogueView : UserControl
         }
         else
         {
-            _editor.SelectedNode = null;
+            // Drags the view; a click that doesn't move lets go of the selection (EndPan).
+            StartPan(e);
         }
 
         e.Handled = true;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Dragging the view over the tree
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private void StartPan(MouseButtonEventArgs e)
+    {
+        if (!GraphScroll.CaptureMouse()) return;
+        _panButton = e.ChangedButton;
+        _panStart = e.GetPosition(GraphScroll);
+        _panOffset = new Point(GraphScroll.HorizontalOffset, GraphScroll.VerticalOffset);
+        _panMoved = false;
+    }
+
+    private void GraphScroll_PreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_panButton != null)
+        {
+            e.Handled = true;   // another button while dragging does nothing
+            return;
+        }
+
+        // The middle button drags the view from anywhere, over the boxes too.
+        if (e.ChangedButton != MouseButton.Middle || _dragNode != null || _linkFrom != null) return;
+        GraphScroll.Focus();
+        StartPan(e);
+        e.Handled = true;
+    }
+
+    private void GraphScroll_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_panButton == null) return;
+        var moved = e.GetPosition(GraphScroll) - _panStart;
+        if (!_panMoved && Math.Abs(moved.X) < 3 && Math.Abs(moved.Y) < 3) return;
+        if (!_panMoved)
+        {
+            _panMoved = true;
+            GraphScroll.Cursor = Cursors.ScrollAll;
+            GraphScroll.ForceCursor = true;
+        }
+
+        GraphScroll.ScrollToHorizontalOffset(_panOffset.X - moved.X);
+        GraphScroll.ScrollToVerticalOffset(_panOffset.Y - moved.Y);
+        e.Handled = true;
+    }
+
+    private void GraphScroll_PreviewMouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_panButton is not { } button || e.ChangedButton != button) return;
+        var clicked = !_panMoved && button == MouseButton.Left;
+        GraphScroll.ReleaseMouseCapture();   // ends it (LostMouseCapture)
+        if (clicked && _editor != null) _editor.SelectedNode = null;
+        e.Handled = true;
+    }
+
+    private void GraphScroll_LostMouseCapture(object sender, MouseEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, GraphScroll)) return;
+        _panButton = null;
+        _panMoved = false;
+        GraphScroll.ForceCursor = false;
+        GraphScroll.Cursor = null;
     }
 
     private void Graph_MouseMove(object sender, MouseEventArgs e)

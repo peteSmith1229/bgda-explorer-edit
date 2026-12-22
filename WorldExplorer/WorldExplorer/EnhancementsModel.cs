@@ -198,8 +198,8 @@ public sealed class SpellCard : ObservableObject
 
     public BorrowedSpellInfo Info { get; }
 
-    /// <summary>"Blade Barrier for Kromlech".</summary>
-    public string Title => $"{Info.Title} for {Info.Hero}";
+    /// <summary>"Blade Barrier": the card is under its hero's heading, so the hero isn't named again.</summary>
+    public string Title => Info.Title;
 
     /// <summary>What the spell does in the game.</summary>
     public string Description => Spell switch

@@ -12,11 +12,17 @@ Alliance II files are read with the Dark Alliance formats for now.
 - **View** the selection: only the views that apply to it are offered, e.g. a `.world` opens in the Level
   editor, a `.vif` offers Model, Texture and Details, an archive shows an Overview. Switch with the buttons
   above the content or Ctrl+1…6; the app remembers which view you prefer for each kind of item.
+- **Animations**: an `.anm` plays on the model it is for, found among the models of its own archive (the Skeleton
+  view has its bones alone). To see it on another of them, select that `.vif` first.
 - **Overview**: a GOB's or archive's Overview has its Contents beside the facts at the top: the files as a tree,
   grouped by kind (Animation, Texture, Model…) with how many and their size. Open a group to see its files (on a
   GOB, each with the archive it is in) and click one to open it, just as clicking it in the explorer does.
 - **Edit levels**: Ctrl+click an object or element, then drag the gizmo or type values in the properties panel
-  (Enter applies). Copy, paste, duplicate, delete, undo and redo are in the Edit menu. To turn something, drag the
+  (Enter applies). Copy, paste, duplicate, delete, undo and redo are in the Edit menu, and all but the last two in
+  the right-click menu, for elements as for objects. A copy is pasted where the mouse is; an element's only in the
+  level it is from. The box at the bottom right has the X, Y and Z of the point under the mouse and of the
+  selection, in the units objects use. The wheel (or PgUp and PgDn) moves the camera towards what is in the middle of
+  the view, and on through it: there is no point where zooming in stops. To turn something, drag the
   gold ring round with the left or right mouse button: it follows the cursor round its centre from any view, zoomed
   in or out. An object faces one of 16 directions, 22.5° apart: the properties panel's Facing box picks one (or its
   two buttons turn it a step either way), and the object turns straight away.
@@ -324,10 +330,11 @@ Alliance II files are read with the Dark Alliance formats for now.
     story flag, run a script function, go to a level, play a cutscene, switch objects on or off, show a message
     box) and the line it leads to. The flag list has the game's 115 story flags, the free ones first: only
     `BART_TheifComment` and `mine3Clear` are left that nothing in the game (or Lortimer's quest) uses.
-  - Drag a box by its header to move it, and a reply's dot onto a line to link it there, or onto empty space for
-    a new line it leads to. Double-click empty space for a new line; Del deletes the selected reply or line (the
-    replies that led to a deleted line end the conversation instead); Arrange lays the lines out again;
-    Ctrl+wheel zooms. Where the boxes are is kept in the settings, per tree: the game doesn't use it.
+  - Drag a box by its header to move it, and a reply's dot onto a line to link it there, or onto empty space for a new
+    line it leads to. Double-click empty space for a new line; Del deletes the selected reply or line (the replies
+    that led to a deleted line end the conversation instead); Arrange lays the lines out again; Drag empty space, or
+    anywhere with the middle button, to move about the tree; Ctrl+wheel zooms. Where the boxes are is kept in the
+    settings, per tree: the game doesn't use it.
   - Preview plays the conversation as the game does, from any line: tick the story flags and script functions
     to try each branch, and an action's flags tick themselves as it runs.
   - Changes go into the tree and the level's text files together, as one step: Ctrl+Z undoes both and Ctrl+S
@@ -414,14 +421,14 @@ Alliance II files are read with the Dark Alliance formats for now.
   three-player executable Add item puts about 90 more after the game's 81 (the three-player patch frees the room
   after the item table). The names the game shows come from `GTEXT.LMP` (found next to the executable or in the
   data folder of Settings) and are saved to it after the executable.
-- **Sell more in the shops** on the Items tab's Shops page (More items). A shop's weapons, armour and other lists
-  each hold 64 items, but the game fills far fewer (Bartley 17, 17 and 5). Give each shop (Bartley in the tavern,
-  Branoch in the mine camp, Sleyvas everywhere else, and every shop on Extreme) extra items, as item text, and a
-  number of random items for each list, which the game's random loot picks over the price range of that shop's
-  Extreme stock, new every visit or the same every time. The page says how many more each list has room for. The
-  patch goes in the executable when it is saved with any of them, in the fourth pool, and a full inventory tab then
-  refuses to buy instead of taking the gold; with none left it comes out again. Every player's panel sells the same,
-  with or without three players.
+- **Sell more in the shops** on the Items tab's Shops page (More items). A shop's weapons, armour and other lists each
+  hold 64 items, but the game fills far fewer (Bartley 17, 17 and 5). Give each shop (Bartley in the tavern, Branoch
+  in the mine camp, Sleyvas everywhere else, and every shop on Extreme) extra items, as item text, and a number of
+  random items for each list, which the game's random loot picks over the price range of that shop's Extreme stock,
+  the same every time or (New random items every visit) picked anew. The page says how many more each list has room
+  for. The patch goes in the executable when it is saved with any of them, in the fourth pool, and a full inventory
+  tab then refuses to buy instead of taking the gold; with none left it comes out again. Every player's panel sells
+  the same, with or without three players.
 - **Give items their own enchant glow** on the Items tab's Glow tab. Glow styles replace the game's glow
   function: 16 styles (a halo and a core colour, each with a strength), up to 16 rules that give items with
   some modifiers a style or no glow (Frost icy blue, Keen silver, of Defence none …), and a setting for each item
@@ -675,6 +682,27 @@ Alliance II files are read with the Dark Alliance formats for now.
   classes the game never builds, among them a cut shop restocker, and functions nothing calls) is kept for the next new
   enemies and features. It was played through in the game with a tripwire in every stretch (room test 3). The
   Shadows and the Shops page's More items use it; the tab's room text counts what they take.
+- **Build a new level** with Tools › Build Area (Dark Alliance). A level is its two files, `NAME.GOB` and `NAME.TEX`,
+  which the game finds by name; Build Area makes them and builds on them, step by step, each step written to a
+  work folder (the game's own folder is only read):
+  - **New Area**: a level starts as a copy of another under a new name (the building alone: its pieces,
+    collision, textures, lights, torches, doors and blockers, with no characters, script or text; or everything),
+    or as an empty floor of one floor piece laid again and again (Find Floor Pieces lists a level's plain ones,
+    the most evenly lit first).
+  - **Pieces**: set pieces of any level down in the level being built, by the numbers the Level view shows.
+    Pieces given together go down as one group (a bed frame and its bedding). Their meshes and textures come
+    along bit for bit, a collision record is made for them (their own shape, or the box round them), and their
+    colours can be tinted for the new level's light. Take Out removes pieces and makes the floor under them
+    walkable. The Level view then moves and turns the pieces as it does any other.
+  - **Way Between Levels**: a `PushTrigger`, an arrival point and the prompt's text in each of two levels.
+  - **Hole**: switches off every triangle wholly inside a box and closes the floor there (a stairwell).
+  - **Floor Shadows**: a level's light is painted into its textures, so a table taken out leaves its shadow
+    and a piece brought in has none. This paints the old shadows out with clean floor from a flagstone repeat
+    away, lays floor where the level had none under a piece that is gone, and paints shadows in for new
+    pieces. It works from the pictures of the level the floor came from, so it can be run again.
+
+  A new level's two files must also be added to the disc image's folder listing. The Tavern's upper floor
+  (`tavern2`) was built this way; a name with `tavern` in it takes the Tavern's settings.
 - **Give a new level its settings and saved state** on Executable Tuning's New Areas tab, for a level added to the disc
   (a GOB the game doesn't know). The tab has two groups, each a patch of its own, put in, changed or taken out here, in
   game code nothing runs (the level settings in the third pool, the act lists in the fourth), with or without the other
