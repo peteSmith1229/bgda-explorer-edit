@@ -682,6 +682,27 @@ Alliance II files are read with the Dark Alliance formats for now.
   classes the game never builds, among them a cut shop restocker, and functions nothing calls) is kept for the next new
   enemies and features. It was played through in the game with a tripwire in every stretch (room test 3). The
   Shadows and the Shops page's More items use it; the tab's room text counts what they take.
+- **Build a new level** with Tools › Build Area (Dark Alliance). A level is its two files, `NAME.GOB` and `NAME.TEX`,
+  which the game finds by name; Build Area makes them and builds on them, step by step, each step written to a
+  work folder (the game's own folder is only read):
+  - **New Area**: a level starts as a copy of another under a new name (the building alone: its pieces,
+    collision, textures, lights, torches, doors and blockers, with no characters, script or text; or everything),
+    or as an empty floor of one floor piece laid again and again (Find Floor Pieces lists a level's plain ones,
+    the most evenly lit first).
+  - **Pieces**: set pieces of any level down in the level being built, by the numbers the Level view shows.
+    Pieces given together go down as one group (a bed frame and its bedding). Their meshes and textures come
+    along bit for bit, a collision record is made for them (their own shape, or the box round them), and their
+    colours can be tinted for the new level's light. Take Out removes pieces and makes the floor under them
+    walkable. The Level view then moves and turns the pieces as it does any other.
+  - **Way Between Levels**: a `PushTrigger`, an arrival point and the prompt's text in each of two levels.
+  - **Hole**: switches off every triangle wholly inside a box and closes the floor there (a stairwell).
+  - **Floor Shadows**: a level's light is painted into its textures, so a table taken out leaves its shadow
+    and a piece brought in has none. This paints the old shadows out with clean floor from a flagstone repeat
+    away, lays floor where the level had none under a piece that is gone, and paints shadows in for new
+    pieces. It works from the pictures of the level the floor came from, so it can be run again.
+
+  A new level's two files must also be added to the disc image's folder listing. The Tavern's upper floor
+  (`tavern2`) was built this way; a name with `tavern` in it takes the Tavern's settings.
 - **Give a new level its settings and saved state** on Executable Tuning's New Areas tab, for a level added to the disc
   (a GOB the game doesn't know). The tab has two groups, each a patch of its own, put in, changed or taken out here, in
   game code nothing runs (the level settings in the third pool, the act lists in the fourth), with or without the other

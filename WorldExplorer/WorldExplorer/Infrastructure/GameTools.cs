@@ -52,6 +52,7 @@ public static class GameTools
     public const string Da2BuildIso = "Da2BuildIso";
     public const string MenuVideos = "MenuVideos";
     public const string MapRandomizer = "MapRandomizer";
+    public const string BuildArea = "BuildArea";
 
     // Reverse-engineered against Baldur's Gate: Dark Alliance (PAL SLES-506.72) and
     // Dark Alliance II (USA SLUS-206.75 v1.03, with its three-player mod). The order is the menu's.
@@ -80,6 +81,11 @@ public static class GameTools
             "with every story step still in its original order: writes randomized copies of the level GOBs " +
             "(and of the disc image) and a spoiler log.",
             "Icon.Refresh", needsScript: false, GameOption.DarkAlliance),
+        new GameTool(BuildArea, "Build Area",
+            "New levels, and building on them: a level starts as a copy of another or as an empty floor, takes pieces " +
+            "from any level, gets a way to and from another level, holes in its floor, and a floor repainted for its " +
+            "furniture. Written to a work folder as NAME.GOB and NAME.TEX.",
+            "Icon.View.Level", needsScript: false, GameOption.DarkAlliance),
         new GameTool(Da2BuildIso, "Build Three-Player ISO",
             "Make or update the [3P] copy of the disc image the three-player mod plays from: the multitap driver " +
             "and the Dark Alliance 1 files of the DA1 heroes and bosses added.",

@@ -1733,6 +1733,24 @@ public partial class MainWindow : Window
             case GameTools.MapRandomizer:
                 new RandomizerWindow { Owner = this }.ShowDialog();
                 break;
+            case GameTools.BuildArea:
+                OpenBuildArea();
+                break;
+        }
+    }
+
+    /// <summary>Opens Build Area; if it wrote the file that is open here, offers to reload it.</summary>
+    private void OpenBuildArea()
+    {
+        var window = new AreaBuilderWindow { Owner = this };
+        window.ShowDialog();
+        if (ViewModel.World?.FilePath is { } openPath && window.Written.Any(w => SamePath(openPath, w)))
+        {
+            ViewModel.Notifications.Show("Level rebuilt", "The open level was rewritten on disc by Build Area.", ToastKind.Success,
+                "Reload", () =>
+                {
+                    if (ConfirmDiscardChanges("reloading")) _ = ReloadAsync();
+                });
         }
     }
 
