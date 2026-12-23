@@ -58,7 +58,7 @@ internal partial class FileTreeViewContextManager
         }
 
         Add("Import Model from glTF…", "Icon.Import", () => ImportHeldGltf(entry));
-        Add("Reshape and Recolour…", "Icon.Theme", () => EditHeld(entry));
+        Add("Reshape and Recolour…", "Icon.Palette", () => EditHeld(entry));
         Add("Copy as a New Model…", "Icon.Duplicate", () => CopyHeldAsNew(entry));
         AddSeparator();
     }

@@ -30,7 +30,7 @@ internal partial class FileTreeViewContextManager
 
     private void BuildAppearanceItem(LmpEntryTreeViewModel entry)
     {
-        if (LookOf(entry) != null) Add("Edit Appearance…", "Icon.Theme", () => EditAppearance(entry));
+        if (LookOf(entry) != null) Add("Edit Appearance…", "Icon.Palette", () => EditAppearance(entry));
     }
 
     public void EditAppearance(LmpEntryTreeViewModel entry)

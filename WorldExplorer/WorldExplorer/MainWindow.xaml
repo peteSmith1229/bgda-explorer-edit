@@ -366,6 +366,15 @@
                             </TreeView.ItemTemplate>
                         </TreeView>
 
+                        <!-- The filter hides everything -->
+                        <StackPanel VerticalAlignment="Top" Margin="24,28,24,0"
+                                    Visibility="{Binding FilterFoundNothing, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="Nothing matches the filter" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                            <TextBlock Style="{StaticResource Text.Caption}" TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,12"
+                                       Text="Try a file name, or an ending such as .tex or .vif." />
+                            <Button Content="Clear Filter" HorizontalAlignment="Center" Click="ClearFilter_Click" />
+                        </StackPanel>
+
                         <!-- Empty state -->
                         <StackPanel VerticalAlignment="Center" Margin="24,0,24,60"
                                     Visibility="{Binding IsFileOpen, Converter={StaticResource InverseBoolToVisibility}}">

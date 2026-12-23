@@ -322,8 +322,9 @@
             <Trigger Property="ToggleButton.IsChecked" Value="True">
                 <Setter TargetName="Bd" Property="Background"
                         Value="{Binding Path=(controls:ControlAssist.CheckedBackground), RelativeSource={RelativeSource TemplatedParent}}" />
+                <!-- set on the button itself, which has no templated parent -->
                 <Setter Property="Foreground"
-                        Value="{Binding Path=(controls:ControlAssist.CheckedForeground), RelativeSource={RelativeSource TemplatedParent}}" />
+                        Value="{Binding Path=(controls:ControlAssist.CheckedForeground), RelativeSource={RelativeSource Self}}" />
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Bd" Property="Background"
