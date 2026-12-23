@@ -110,7 +110,7 @@ public partial class ArmourWhoMayWearWindow : Window
                 Content = $"{HeroNames[c]} ({ArmorYakInfo.Characters[c].ToLowerInvariant()})",
                 IsChecked = row.IsTicked(c),
                 IsEnabled = _model!.CanEdit,
-                Margin = new Thickness(0, 0, 16, 0),
+                Margin = new Thickness(0, 0, 16, 6),
                 FontWeight = _child == c ? FontWeights.SemiBold : FontWeights.Normal,
                 ToolTip = $"Whether the {HeroNames[c]} may equip {row.Item.Name}; the {HeroNames[c]} wears the " +
                           $"{ArmorYakInfo.Characters[c].ToLowerInvariant()} look of each ARMOR.YAK entry."

@@ -25,6 +25,8 @@ internal static class TextSummary
             {
                 var summary = text[..(i + 1)].Trim();
                 var rest = text[(i + 1)..].Trim();
+                // "Saving writes, in place:" announces what follows: without it, it says nothing
+                if (summary.EndsWith(':')) return (text, "");
                 return summary.Length == 0 || rest.Length < LeastRest ? (text, "") : (summary, rest);
             }
         }
