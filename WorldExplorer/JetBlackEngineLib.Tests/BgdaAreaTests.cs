@@ -420,8 +420,36 @@ public class BgdaAreaTests
         var (again, againTex) = area.Save(out _);
         Assert.That(again, Is.EqualTo(newGob));
         Assert.That(againTex, Is.EqualTo(newTex));
-        Assert.That(() => BgdaNewArea.Empty("hall1", 40, 40, source, 57, out _), Throws.ArgumentException);
+        Assert.That(() => BgdaNewArea.Empty("hall1", 200, 40, source, 57, out _), Throws.ArgumentException);
         Assert.That(() => BgdaNewArea.Empty("hall1", 2, 2, source, 42, out _), Throws.ArgumentException, "the staircase's room isn't a floor");
+    }
+
+    [Test]
+    public void NewArea_AWideFloorHasItsCollisionInTilesAndABigAutomap()
+    {
+        var (gob, tex) = Level("TAVERN");
+        var source = BgdaArea.Open("tavern", gob, tex);
+        var piece = source.World.Elements[57].Bounds;
+        int columns = (int)(6000 / Math.Round(piece[3] - piece[0])), rows = (int)(2400 / Math.Round(piece[4] - piece[1]));
+        var (newGob, _) = BgdaNewArea.Empty("hall2", columns, rows, source, 57, out _);
+        var world = WorldOf(newGob, "hall2");
+        var parts = BgdaWorldParts.Read(world);
+        Assert.That(parts.Write(), Is.EqualTo(world));
+        Assert.That(parts.Records, Has.Count.GreaterThan(500));
+        Assert.That(parts.Records.Select(r => r.Patch).Distinct().Count(), Is.LessThan(16), "tiles that look the same are stored once");
+        Assert.That(BgdaAutomapTex.Decode(parts.Automap!, 0).Width, Is.GreaterThan(700));
+
+        // the same floor to walk on, and the same edge
+        var collision = BgdaWorldCollision.Read(world)!;
+        double x1 = columns * Math.Round(piece[3] - piece[0]) / 2, y1 = rows * Math.Round(piece[4] - piece[1]) / 2;
+        for (var x = -x1 + 40; x < x1 - 160; x += 116)
+        {
+            Assert.That(collision.Floor(x, 0, 20), Is.EqualTo(0));
+            Assert.That(collision.Sweep(x, x % 700, 0, 120, 0, 12, 1), Is.EqualTo(1));
+        }
+
+        Assert.That(collision.Sweep(x1 - 60, 0, 0, 100, 0, 12, 1), Is.LessThan(1));
+        Assert.That(collision.Sweep(0, -y1 + 60, 0, 0, -100, 12, 1), Is.LessThan(1));
     }
 
     // ── the way between two levels ──

@@ -238,6 +238,7 @@ public sealed class CollisionMapModel : ObservableObject
         var hits = _map.HitsAt(gx, gy);
         var parts = new List<string>();
         if (_map.Blocks(i)) parts.Add("blocks heroes and monsters");
+        else if (_map.BlocksMonstersOnly(i)) parts.Add("blocks monsters, not heroes");
         if (hits.FirstOrDefault(t => t.IsTop) is { IsTop: true } top)
         {
             var shared = _map.SharedBy(top.Record);
@@ -907,9 +908,10 @@ public sealed class CollisionMapModel : ObservableObject
 
                     // Stripes where flags block a floor the heroes could otherwise walk on (not on walls and rock,
                     // which stop them by their height anyway).
-                    if (map.Blocks(i) && ((gx + gy) & 3) < 2 && _nearFloor.Length == map.Heights.Length &&
+                    // A second colour where they stop monsters and let the heroes through.
+                    if (((gx + gy) & 3) < 2 && (map.Blocks(i) || map.BlocksMonstersOnly(i)) && _nearFloor.Length == map.Heights.Length &&
                         _nearFloor[i] != short.MaxValue && height < _nearFloor[i] + BgdaWorldCollision.StepHeight)
-                        (r, g, b) = Mix((r, g, b), BlockColour, 0.7);
+                        (r, g, b) = Mix((r, g, b), map.Blocks(i) ? BlockColour : MonsterBlockColour, 0.7);
                 }
 
                 if (_selected[i])
@@ -934,6 +936,7 @@ public sealed class CollisionMapModel : ObservableObject
     private static readonly (double, double, double) OutOfReach = (0x77, 0x77, 0x7D);
     private static readonly (double, double, double) Wall = (0x2E, 0x2E, 0x33);
     private static readonly (double, double, double) BlockColour = (0xE5, 0x48, 0x4D);
+    private static readonly (double, double, double) MonsterBlockColour = (0xF5, 0xB5, 0x2A);
 
     /// <summary>
     /// For each cell, the lowest height a hero stands at within <paramref name="radius"/> cells (short.MaxValue

@@ -133,6 +133,39 @@ public class BgdaCollisionMapTests
     }
 
     [Test]
+    public void Mine2_CellsThatStopMonstersOnly_LetHeroesThrough_AndBlockStopsThem()
+    {
+        var world = World("MINE2.GOB");
+        var map = BgdaCollisionMap.Build(world, openDoors: true)!;
+        var some = Enumerable.Range(0, map.Heights.Length).Where(map.BlocksMonstersOnly).ToList();
+        Assert.That(some, Has.Count.GreaterThan(3000));
+        Assert.That(some.Any(map.Blocks), Is.False);
+
+        // one well inside such a place, and nothing that stops everyone near it
+        const int near = 4;
+        var middle = some.First(i => Enumerable.Range(-near, (2 * near) + 1).All(dy => Enumerable.Range(-near, (2 * near) + 1).All(dx =>
+            map.BlocksMonstersOnly(i + (dy * map.Width) + dx) && Math.Abs(map.Heights[i + (dy * map.Width) + dx] - map.Heights[i]) < 6)));
+        var (x, y) = map.CentreOf(middle % map.Width, middle / map.Width);
+        double z = map.Heights[middle];
+        var collision = BgdaWorldCollision.Read(world)!;
+        Assert.That(collision.Sweep(x - 4, y, z, 8, 0, 8, BgdaCollisionMap.BlockEveryone), Is.EqualTo(1), "a hero");
+        Assert.That(collision.Sweep(x - 4, y, z, 8, 0, 8, BgdaCollisionMap.BlockFlags), Is.LessThan(1), "a monster");
+        Assert.That(BgdaCollisionReach.StandHeights(map)[middle], Is.GreaterThan(BgdaCollisionMap.Hole), "a hero can stand here");
+
+        // Block makes it stop everyone; Unblock lets everyone through
+        var edits = new BgdaCollisionEdits();
+        var cells = new List<int> { middle - 1, middle, middle + 1 };
+        Assert.That(edits.Change(map, cells, BgdaCollisionChange.Block, 0), Is.EqualTo(3));
+        var blocked = edits.Apply((byte[])world.Clone(), out _);
+        Assert.That(BgdaWorldCollision.Read(blocked)!.Sweep(x - 4, y, z, 8, 0, 8, BgdaCollisionMap.BlockEveryone), Is.LessThan(1));
+        var after = BgdaCollisionMap.Build(blocked, world, openDoors: true)!;
+        Assert.That(cells.All(after.Blocks) && !cells.Any(after.BlocksMonstersOnly), Is.True);
+        edits.Change(after, cells, BgdaCollisionChange.Unblock, 0);
+        var open = BgdaCollisionMap.Build(edits.Apply((byte[])world.Clone(), out _), world, openDoors: true)!;
+        Assert.That(cells.Any(open.Blocks) || cells.Any(open.BlocksMonstersOnly), Is.False);
+    }
+
+    [Test]
     public void Cellar_BlockedCells_StopAMove_AndUnblockingLetsItThrough()
     {
         var world = World("CELLAR1.GOB");

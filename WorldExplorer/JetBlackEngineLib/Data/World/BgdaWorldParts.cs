@@ -451,9 +451,9 @@ public sealed class BgdaWorldParts
         if (h.Automap != 0)
         {
             Inside(world, h.Automap, 0x80);
-            var length = 0x80 + (BitConverter.ToUInt16(world, h.Automap + 6) * 16);
+            var length = BgdaAutomapTex.LengthAt(world, h.Automap);
             Inside(world, h.Automap, length);
-            parts.Automap = world.AsSpan(h.Automap, length).ToArray();
+            parts.Automap = BgdaAutomapTex.For(world.AsSpan(h.Automap, length).ToArray(), 0);
         }
 
         int x1 = h.TexLow % 100, y1 = h.TexLow / 100, x2 = h.TexHigh % 100, y2 = h.TexHigh / 100;
@@ -567,7 +567,7 @@ public sealed class BgdaWorldParts
         if (Automap is { Length: > 0 })
         {
             automapAt = output.Count;
-            output.AddRange(Automap);
+            output.AddRange(BgdaAutomapTex.For(Automap, automapAt));
             Align(output, 0x40);
         }
 
