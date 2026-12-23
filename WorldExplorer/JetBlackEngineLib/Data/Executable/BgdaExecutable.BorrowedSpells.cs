@@ -1314,6 +1314,12 @@ public partial class BgdaExecutable
     /// </summary>
     public BorrowedSpellsState GetBorrowedSpellsState(out string detail)
     {
+        if (NotOnUs("The new feats and spells and Improved Enemy AI aren't converted") is { } us)
+        {
+            detail = us;
+            return BorrowedSpellsState.Unrecognized;
+        }
+
         if (_data.Length < FileOffset(FeatEndVa.Value))
         {
             detail = "The file is too short to be this game's executable.";

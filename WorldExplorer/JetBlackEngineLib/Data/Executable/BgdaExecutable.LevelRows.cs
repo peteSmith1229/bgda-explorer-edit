@@ -98,7 +98,11 @@ public sealed record LevelRowEntry(string Name, int NameAt, int Offset, int Inde
 /// uses (the free space between its things).</param>
 /// <param name="TotalBytes">All 15 stretches' bytes (960).</param>
 /// <param name="FreeRowSlots">Rows of its own that still fit (a row must sit at a whole multiple of 56 bytes from the table).</param>
-public sealed record LevelRowsRoom(int FreeBytes, int TotalBytes, int FreeRowSlots);
+public sealed record LevelRowsRoom(int FreeBytes, int TotalBytes, int FreeRowSlots)
+{
+    /// <summary>The rows of its own the patch has room for in all (one fewer in the US version than in the EU one's six).</summary>
+    public int RowSlots { get; init; } = BgdaExecutable.LevelRowsMostOwnRows;
+}
 
 /// <summary>Why a level name may not do what the user thinks.</summary>
 public enum LevelRowsWarningKind
@@ -139,6 +143,9 @@ public partial class BgdaExecutable
 
     /// <summary>The rows of its own the patch has room for (one per distinct settings; levels that ask for the same share one).</summary>
     public static int LevelRowsMostOwnRows => LevelRowsPatch.Pool.Sum(p => p.Slots);
+
+    /// <summary>As <see cref="LevelRowsMostOwnRows"/>, for this file's version of the game: six in the EU one, five in the US one.</summary>
+    public int LevelRowSlots => (_us == null ? LevelRowsSite.Eu : LevelRowsSite.Us).Slots;
 
     /// <summary>The most levels the list holds (the largest list stretch: 80 bytes, 12 a level and 4 for the end).</summary>
     public static int LevelRowsMostLevels => (LevelRowsPatch.Pool.Where(p => LevelRowsPatch.ListOrder.Contains(p.Index)).Max(p => p.Bytes) - 4) /
@@ -288,6 +295,48 @@ public partial class BgdaExecutable
     private static (int Index, int Start, int Bytes, int Slots, int Pad) LevelRowsPoolOf(int index) =>
         LevelRowsPatch.Pool.Single(p => p.Index == index);
 
+    /// <summary>
+    /// Where the patch goes in one version of the game. The EU places are the plan's own (<see cref="LevelRowsPatch"/>). The US file has the same
+    /// stretches at other addresses, but the table moved by another distance, so a row, which must be a whole number of rows from the
+    /// table, sits elsewhere in its stretch, and in the stretch at 0x00130FFC not at all: five rows of its own, not six.
+    /// </summary>
+    private sealed class LevelRowsSite
+    {
+        public int HookAt, Code, Table, Join, Loop;
+        public (int Index, int Start, int Bytes, int Slots, int Pad)[] Pool = Array.Empty<(int, int, int, int, int)>();
+        public int[] RowOrder = Array.Empty<int>(), ListOrder = Array.Empty<int>(), NameOrder = Array.Empty<int>();
+
+        public static readonly LevelRowsSite Eu = new()
+        {
+            HookAt = LevelRowsPatch.HookAt, Code = LevelRowsPatch.Code, Table = LevelRowsPatch.Table, Join = LevelRowsPatch.Join, Loop = LevelRowsPatch.Loop,
+            Pool = LevelRowsPatch.Pool, RowOrder = LevelRowsPatch.RowOrder, ListOrder = LevelRowsPatch.ListOrder, NameOrder = LevelRowsPatch.NameOrder
+        };
+
+        private static LevelRowsSite? _us;
+
+        public static LevelRowsSite Us => _us ??= MakeUs();
+
+        private static LevelRowsSite MakeUs()
+        {
+            static int At(int va) => UsVersion.ToUs(va)!.Value;
+            var table = At(LevelRowsPatch.Table);
+            var rows = LevelRowsPatch.RowOrder.Where(i => Pad(i) + LevelRowsPatch.RowSize <= LevelRowsPoolOf(i).Bytes).ToArray();
+            int Pad(int i) => (table - At(LevelRowsPoolOf(i).Start)) % LevelRowsPatch.RowSize;
+            return new LevelRowsSite
+            {
+                HookAt = At(LevelRowsPatch.HookAt), Code = At(LevelRowsPatch.Code), Table = table, Join = At(LevelRowsPatch.Join), Loop = At(LevelRowsPatch.Loop),
+                Pool = LevelRowsPatch.Pool.Select(p => (p.Index, At(p.Start), p.Bytes, rows.Contains(p.Index) ? 1 : 0, rows.Contains(p.Index) ? Pad(p.Index) : 0)).ToArray(),
+                RowOrder = rows,
+                ListOrder = LevelRowsPatch.ListOrder,
+                NameOrder = LevelRowsPatch.NameOrder.Concat(LevelRowsPatch.RowOrder.Except(rows)).ToArray()
+            };
+        }
+
+        public (int Index, int Start, int Bytes, int Slots, int Pad) PoolOf(int index) => Pool.Single(p => p.Index == index);
+
+        public int Slots => Pool.Sum(p => p.Slots);
+    }
+
     private static int Rnd4(int n) => (n + 3) & ~3;
 
     /// <summary>The 56 bytes of table row <paramref name="i"/> as the file has them.</summary>
@@ -348,7 +397,7 @@ public partial class BgdaExecutable
         var hi = (int)(words[0] & 0xFFFF);
         var lo = (int)(words[1] & 0xFFFF);
         var listAt = unchecked((int)(((uint)hi << 16) + (uint)(lo >= 0x8000 ? lo - 0x10000 : lo)));
-        if (!words.SequenceEqual(LevelRowsHookWords(listAt)))
+        if (!words.SequenceEqual(LevelRowsHookWords(LevelRowsSite.Eu, listAt)))
             throw new LevelRowsRefused($"The level settings' code at 0x{LevelRowsPatch.Code:X8} isn't what WorldExplorer writes.");
         var li = LevelRowsStretchOf(listAt, 4);
         if (li < 0) throw new LevelRowsRefused($"The level settings' list is at 0x{listAt:X8}, outside the stretches the patch uses.");
@@ -398,15 +447,17 @@ public partial class BgdaExecutable
     }
 
     /// <summary>The hook's 19 words for a list at <paramref name="listAt"/> (levelrows.py's hook_words).</summary>
-    private static uint[] LevelRowsHookWords(int listAt)
+    private static uint[] LevelRowsHookWords(LevelRowsSite site, int listAt)
     {
-        var words = (uint[])LevelRowsPatch.HookTemplate.Clone();
+        var words = LevelRowsPatch.HookTemplate.Select(w => w == JumpTo(LevelRowsPatch.Join) ? JumpTo(site.Join) : w == JumpTo(LevelRowsPatch.Loop) ? JumpTo(site.Loop) : w).ToArray();
         var hi = ((listAt + 0x8000) >> 16) & 0xFFFF;
         var lo = ((listAt & 0xFFFF) ^ 0x8000) - 0x8000;
         words[0] |= (uint)hi;
         words[1] |= (uint)(lo & 0xFFFF);
         return words;
     }
+
+    private static uint JumpTo(int va) => 0x08000000u | (uint)((va >> 2) & 0x03FFFFFF);
 
     /// <summary>The first stock row (the default row tried first) whose bytes match the row at <paramref name="rowAt"/> apart from the name pointer and the flags.</summary>
     private string? LevelRowsBaseOf(int rowAt)
@@ -457,7 +508,7 @@ public partial class BgdaExecutable
         LevelRowsLayout layout;
         try
         {
-            layout = LevelRowsPlan(settings);
+            layout = LevelRowsPlan(LevelRowsSite.Eu, settings);
         }
         catch (LevelRowsRefused e)
         {
@@ -573,14 +624,19 @@ public partial class BgdaExecutable
         var taken = LevelRowsPatch.Pool.ToDictionary(p => p.Index, _ => new List<(int Start, int End)>());
         foreach (var (at, bytes, _) in f.Allocs) taken[LevelRowsStretchOf(at, bytes)].Add((at, at + bytes));
         var holds = LevelRowsPatch.Pool.ToDictionary(p => p.Index, p => Pool3StretchHolds(p.Start));
-        return LevelRowsRoomOf(holds, taken);
+        if (_us == null) return LevelRowsRoomOf(LevelRowsSite.Eu, holds, taken);
+
+        // a US file: what its own layout takes (nothing else is ever in its stretches)
+        var us = LevelRowsSite.Us;
+        var there = f.Installed ? LevelRowsPlan(us, LevelRowsEntriesOf(f).Select(e => e.Setting).ToList()).Taken : us.Pool.ToDictionary(p => p.Index, _ => new List<(int Start, int End)>());
+        return LevelRowsRoomOf(us, us.Pool.ToDictionary(p => p.Index, _ => Pool3Holds.Game), there);
     }
 
     /// <summary>levelrows.py's room_left: bytes free and row slots free over the stretches the game's bytes, tripwires or the patch hold.</summary>
-    private static LevelRowsRoom LevelRowsRoomOf(Dictionary<int, Pool3Holds> holds, Dictionary<int, List<(int Start, int End)>> taken)
+    private static LevelRowsRoom LevelRowsRoomOf(LevelRowsSite site, Dictionary<int, Pool3Holds> holds, Dictionary<int, List<(int Start, int End)>> taken)
     {
         int bytes = 0, slots = 0;
-        foreach (var p in LevelRowsPatch.Pool)
+        foreach (var p in site.Pool)
         {
             var t = taken.TryGetValue(p.Index, out var tk) ? tk : new List<(int Start, int End)>();
             if (holds[p.Index] == Pool3Holds.Other && t.Count == 0) continue;
@@ -596,12 +652,13 @@ public partial class BgdaExecutable
             foreach (var (s, e) in gaps)
             {
                 bytes += e - s;
-                var first = s + (LevelRowsPatch.Table - s) % LevelRowsPatch.RowSize;
+                if (p.Slots == 0) continue;
+                var first = s + (site.Table - s) % LevelRowsPatch.RowSize;
                 if (e - first >= LevelRowsPatch.RowSize) slots += (e - first) / LevelRowsPatch.RowSize;
             }
         }
 
-        return new LevelRowsRoom(bytes, LevelRowsPoolBytes, slots);
+        return new LevelRowsRoom(bytes, LevelRowsPoolBytes, slots) { RowSlots = site.Slots };
     }
 
     // ═══════════════════════════════ the placement rule ═══════════════════════════════
@@ -610,7 +667,7 @@ public partial class BgdaExecutable
     /// levelrows.py's plan_layout (section 3 of its plan): where the code, the list, the own rows and the names go, and the bytes
     /// written. The own rows are copies of the table rows in this file (the table isn't touched by the patch).
     /// </summary>
-    private LevelRowsLayout LevelRowsPlan(IReadOnlyList<LevelRowSetting> levels)
+    private LevelRowsLayout LevelRowsPlan(LevelRowsSite site, IReadOnlyList<LevelRowSetting> levels)
     {
         if (levels.Count == 0) throw new LevelRowsRefused("There are no levels.", aboutSettings: true);
         var L = new LevelRowsLayout();
@@ -627,47 +684,47 @@ public partial class BgdaExecutable
         }
 
         var slots = new List<(int Index, int Addr)>();
-        foreach (var i in LevelRowsPatch.RowOrder)
+        foreach (var i in site.RowOrder)
         {
-            var p = LevelRowsPoolOf(i);
+            var p = site.PoolOf(i);
             for (var k = 0; k < p.Slots; k++) slots.Add((i, p.Start + p.Pad + k * LevelRowsPatch.RowSize));
         }
 
         if (rows.Count > slots.Count)
             throw new LevelRowsRefused($"The levels need {rows.Count} different rows of their own, but there is room for only {slots.Count}.", aboutSettings: true);
         for (var k = 0; k < rows.Count; k++) L.Rows.Add((slots[k].Addr, rows[k].Content, rows[k].Names, slots[k].Index));
-        var taken = LevelRowsPatch.Pool.ToDictionary(p => p.Index, _ => new List<(int Start, int End)>());
-        taken[LevelRowsPatch.CodeIndex].Add((LevelRowsPatch.Code, LevelRowsPatch.Code + LevelRowsPatch.CodeWords * 4));
+        var taken = site.Pool.ToDictionary(p => p.Index, _ => new List<(int Start, int End)>());
+        taken[LevelRowsPatch.CodeIndex].Add((site.Code, site.Code + LevelRowsPatch.CodeWords * 4));
         foreach (var (addr, _, _, i) in L.Rows) taken[i].Add((addr, addr + LevelRowsPatch.RowSize));
 
         // the list: the first of the list stretches that holds it
         var need = LevelRowsPatch.EntrySize * levels.Count + 4;
-        L.ListIndex = LevelRowsPatch.ListOrder.FirstOrDefault(i => LevelRowsPoolOf(i).Bytes >= need, -1);
+        L.ListIndex = site.ListOrder.FirstOrDefault(i => site.PoolOf(i).Bytes >= need, -1);
         if (L.ListIndex < 0)
             throw new LevelRowsRefused($"The list of {levels.Count} levels needs {need} bytes; the largest stretch that can hold it has " +
-                                       $"{LevelRowsPatch.ListOrder.Max(i => LevelRowsPoolOf(i).Bytes)}.", aboutSettings: true);
-        L.ListAt = LevelRowsPoolOf(L.ListIndex).Start;
+                                       $"{site.ListOrder.Max(i => site.PoolOf(i).Bytes)}.", aboutSettings: true);
+        L.ListAt = site.PoolOf(L.ListIndex).Start;
         taken[L.ListIndex].Add((L.ListAt, L.ListAt + need));
 
         // the names, first fit, in the free space: round the rows, then the rest of the list's stretch, then the name stretches
         var segs = new List<int[]>();
-        foreach (var i in LevelRowsPatch.RowOrder)
+        foreach (var i in site.RowOrder)
         {
             foreach (var (addr, _, _, ri) in L.Rows)
             {
                 if (ri != i) continue;
-                var p = LevelRowsPoolOf(i);
+                var p = site.PoolOf(i);
                 segs.Add(new[] { i, p.Start, addr });
                 segs.Add(new[] { i, addr + LevelRowsPatch.RowSize, p.Start + p.Bytes });
             }
         }
 
-        var lp = LevelRowsPoolOf(L.ListIndex);
+        var lp = site.PoolOf(L.ListIndex);
         segs.Add(new[] { L.ListIndex, L.ListAt + need, lp.Start + lp.Bytes });
-        foreach (var i in LevelRowsPatch.NameOrder)
+        foreach (var i in site.NameOrder)
         {
             if (i == L.ListIndex) continue;
-            var p = LevelRowsPoolOf(i);
+            var p = site.PoolOf(i);
             segs.Add(new[] { i, p.Start, p.Start + p.Bytes });
         }
 
@@ -694,13 +751,13 @@ public partial class BgdaExecutable
             else
             {
                 var (addr, _, _, _) = L.Rows.Single(r => r.Names.Contains(lv.Name));
-                var n = (addr - LevelRowsPatch.Table) / LevelRowsPatch.RowSize;
+                var n = (addr - site.Table) / LevelRowsPatch.RowSize;
                 L.Entries.Add((lv.Name, n * LevelRowsPatch.RowSize, n));
             }
         }
 
         // the bytes
-        L.Writes.Add((LevelRowsPatch.Code, LevelRowsHookWords(L.ListAt).SelectMany(w => BitConverter.GetBytes(w)).ToArray()));
+        L.Writes.Add((site.Code, LevelRowsHookWords(site, L.ListAt).SelectMany(w => BitConverter.GetBytes(w)).ToArray()));
         var list = new List<byte>();
         foreach (var (name, off, n) in L.Entries)
         {
@@ -730,6 +787,14 @@ public partial class BgdaExecutable
         return L;
     }
 
+    /// <summary>The bytes the patch is for these levels in one version of the game: the hook, the code, the list, the rows and the names.</summary>
+    private List<(int At, byte[] Bytes)> LevelRowsWritesFor(LevelRowsSite site, IReadOnlyList<LevelRowSetting> levels)
+    {
+        var writes = LevelRowsPlan(site, levels).Writes;
+        writes.Add((site.HookAt, BitConverter.GetBytes(JumpTo(site.Code))));
+        return writes;
+    }
+
     // ═══════════════════════════════ writing ═══════════════════════════════
 
     /// <summary>
@@ -749,7 +814,8 @@ public partial class BgdaExecutable
         }
 
         if (levels.Count == 0) return work._data;
-        var layout = work.LevelRowsPlan(levels);
+        if (_us != null) LevelRowsPlan(LevelRowsSite.Us, levels); // refuses what the US file's own layout has no room for
+        var layout = work.LevelRowsPlan(LevelRowsSite.Eu, levels);
         foreach (var i in layout.Used)
         {
             var p = LevelRowsPoolOf(i);
@@ -759,7 +825,7 @@ public partial class BgdaExecutable
         }
 
         foreach (var (at, bytes) in layout.Writes) bytes.CopyTo(work._data, FileOffset(at));
-        work.WriteU32(FileOffset(LevelRowsPatch.HookAt), 0x08000000u | (uint)((LevelRowsPatch.Code >> 2) & 0x03FFFFFF));
+        work.WriteU32(FileOffset(LevelRowsPatch.HookAt), JumpTo(LevelRowsPatch.Code));
         return work._data;
     }
 

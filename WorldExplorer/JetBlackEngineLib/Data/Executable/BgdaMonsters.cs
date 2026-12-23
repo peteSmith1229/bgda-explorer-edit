@@ -38,6 +38,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 
 namespace JetBlackEngineLib.Data.Executable;
@@ -185,15 +186,24 @@ public class BgdaMonsters
     public const float MaxMultiplier = 1000f;
 
     private readonly byte[] _data;
+    private readonly UsFile? _us;       // a US file: _data is its EU twin (Us/BgdaUsVersion.cs)
     public string FilePath { get; }
 
-    private BgdaMonsters(byte[] data, string path) { _data = data; FilePath = path; }
+    private BgdaMonsters(byte[] data, string path, UsFile? us = null) { _data = data; FilePath = path; _us = us; }
 
-    public static BgdaMonsters Open(string path) =>
-        new(File.ReadAllBytes(path), path);
+    public static BgdaMonsters Open(string path) => FromBytes(File.ReadAllBytes(path), path);
 
     /// <summary><see cref="Open"/> for bytes already in memory; <paramref name="path"/> is only recorded.</summary>
-    public static BgdaMonsters FromBytes(byte[] data, string path) => new(data, path);
+    public static BgdaMonsters FromBytes(byte[] data, string path)
+    {
+        if (!UsVersion.Is(data)) return new BgdaMonsters(data, path);
+        var (us, twin) = UsVersion.Open(data);
+        return new BgdaMonsters(twin, path, us);
+    }
+
+    /// <summary>Where in this file the instruction is that a monster's edit changes (<see cref="MonsterHp.PatchFileOffset"/> is the EU file's place for it).</summary>
+    public int PatchOffsetInFile(MonsterHp monster) =>
+        _us == null ? monster.PatchFileOffset : UsVersion.FileToUs(monster.PatchFileOffset) ?? monster.PatchFileOffset;
 
     private static int VaToOff(uint va) => (int)(va - VaToOffset);
     private static uint OffToVa(int off) => (uint)off + VaToOffset;
@@ -272,7 +282,32 @@ public class BgdaMonsters
     /// the next constructor's start, so it cannot read into a neighbouring function -
     /// without that bound two monsters can report the same patch offset.
     /// </summary>
-    public List<MonsterHp> GetMonsters()
+    public List<MonsterHp> GetMonsters() =>
+        _us == null ? ReadMonsters() : ReadMonsters().Select(InUsGame).ToList();
+
+    /// <summary>
+    /// The US game's multipliers of the two monsters whose code differs there, by the EU instruction (VA) that has theirs: the first two of
+    /// the three Bugbears are weaker (EU 2.5 and 3), and their values are shared with other numbers, so they can't be edited.
+    /// </summary>
+    private static readonly Dictionary<int, float> UsMultipliers = new() { [0x001C7698] = 2f, [0x001C76C8] = 2.2f };
+
+    /// <summary>A monster of the EU twin as the US game has it: its own multiplier, read-only, where the US code has no instruction to edit.</summary>
+    private static MonsterHp InUsGame(MonsterHp m)
+    {
+        if (!m.IsEditable || UsVersion.FileToUs(m.PatchFileOffset) != null) return m;
+        return new MonsterHp
+        {
+            Name = m.Name,
+            Kind = MonsterHpKind.Global,
+            Multiplier = UsMultipliers.TryGetValue(m.PatchFileOffset + (int)VaToOffset, out var multiplier) ? multiplier : null,
+            PatchFileOffset = m.PatchFileOffset, // (which of the three it is)
+            ConstructorVa = m.ConstructorVa,
+            BranchCount = m.BranchCount,
+            ResistMask = m.ResistMask
+        };
+    }
+
+    private List<MonsterHp> ReadMonsters()
     {
         var factory = ParseFactory();
         var jalStat = JalWord(StatRoutineVa);
@@ -461,5 +496,5 @@ public class BgdaMonsters
         BitConverter.GetBytes(rebuilt).CopyTo(_data, off);
     }
 
-    public void Save(string path) => File.WriteAllBytes(path, _data);
+    public void Save(string path) => File.WriteAllBytes(path, _us == null ? _data : BgdaExecutable.UsFileBytes(_us, _data, path));
 }

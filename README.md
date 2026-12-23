@@ -418,12 +418,21 @@ Alliance II files are read with the Dark Alliance formats for now.
 - **Tools** for the selected game are in the Tools menu, the Tools drop-down on the toolbar and the start page. For
   Dark Alliance: Executable Tuning (the XP each of the 40 levels needs, starting stats, feats and spells, items,
   monster HP, three-player co-op and difficulty scaling, enhancements, settings and saved state for new levels,
-  saved to a copy of `SLES_506.72`) and the Save
+  saved to a copy of `SLES_506.72`, or `SLUS_200.35` for the US version) and the Save
   Game Editor (memory-card exports, `.psu`). For Dark Alliance II: Executable Tuning, which makes the PCSX2 cheat
   file of the three-player mod, and Build Three-Player ISO. Games without tools yet say so. Edit Script Rewards and
   Insert Reward at Call Site work on one level script, so they are where a script is: right-click a `.scr` in the
   explorer, or use the Rewards… and Insert Reward… buttons of its Script view (for both games: Dark Alliance II's
   level scripts have Dark Alliance's format and reward commands).
+- **Work on the US version's engine file** (Dark Alliance, `SLUS_200.35`): open it in Executable Tuning as you would
+  `SLES_506.72`. XP per level, starting stats, items, shops and loot, monster HP, difficulty, new areas and story flags
+  work on it, and so do friendly cats (put in when you add a cat to a level). Feats and spells, three players, the
+  Enhancements and the Items tab's own patches are for the EU version so far: on a US file they are switched off and
+  say so. Open the file from the disc, or one WorldExplorer saved. A saved US file holds a small record of its changes
+  after the game's own bytes, which WorldExplorer reads them back from, so nothing else should change the file. It
+  also lets every level remember as much as in the EU version; 26 levels have less room for it in the US game, too
+  little for some levels made for the EU one. Two of the three kinds of Bugbear have less health in the US game, and
+  their health can't be changed there.
 - **Patch notes**: tick Generate Patch Notes in Settings (Executable Tuning) and, once Dark Alliance's Executable
   Tuning has saved the executable (and any names or icons with it), you are asked where to save its patch notes: a
   Markdown file with the title, date, the executable's size and SHA-256, the optional features on (three players,

@@ -1889,8 +1889,8 @@ public partial class MainWindow : Window
     {
         var open = new OpenFileDialog
         {
-            Title = "Open the Dark Alliance executable (e.g. SLES_506.72)",
-            Filter = "PS2 Executable|SLES_506.72;SLUS_*;SLES_*;*.*|All Files|*.*",
+            Title = "Open the Dark Alliance executable (SLES_506.72, or SLUS_200.35 for the US version)",
+            Filter = "PS2 Executable|SLES_506.72;SLUS_200.35;SLES_*;SLUS_*;*.*|All Files|*.*",
             Multiselect = false
         };
         var last = App.Settings.Get(LevelItemPropCheck.ExecutableSetting, "") ?? "";

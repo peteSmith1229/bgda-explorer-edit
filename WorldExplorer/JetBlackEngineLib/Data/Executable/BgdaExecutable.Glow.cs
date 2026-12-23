@@ -295,6 +295,12 @@ public partial class BgdaExecutable
     /// <summary>Whether this executable has glow styles; <paramref name="detail"/> says why when it can't have them.</summary>
     public GlowStylesState GetGlowStylesState(out string detail)
     {
+        if (NotOnUs("Glow styles aren't converted") is { } us)
+        {
+            detail = us;
+            return GlowStylesState.Unknown;
+        }
+
         detail = "";
         if (_data.Length < FileOffset(GlowCodeEndVa) || _data.Length < FileOffset(GlowFunctionVa) + 8)
         {

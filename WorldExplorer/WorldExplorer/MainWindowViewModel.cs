@@ -2376,7 +2376,7 @@ public class MainWindowViewModel : ObservableObject
         if (path == null)
         {
             return ArmourWhoMayWear.DetailsLine(null, null, "There's no executable to read it from: open yours in Executable Tuning, " +
-                                                            "or keep SLES_506.72 next to the game's data.", null, node.EntryIndex, node.ChildIndex);
+                                                            "or keep SLES_506.72 (US: SLUS_200.35) next to the game's data.", null, node.EntryIndex, node.ChildIndex);
         }
 
         var (exe, error) = LevelItemPropCheck.LoadExecutable(path);

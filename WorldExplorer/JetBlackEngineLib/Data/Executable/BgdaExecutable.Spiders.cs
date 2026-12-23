@@ -178,6 +178,12 @@ public partial class BgdaExecutable
     public SpidersState GetSpidersState(out string detail, out int version)
     {
         version = 0;
+        if (NotOnUs("The new spiders aren't converted") is { } us)
+        {
+            detail = us;
+            return SpidersState.Unrecognized;
+        }
+
         if (!SpidersFit)
         {
             detail = "The file is too short to be this game's executable.";

@@ -46,6 +46,9 @@ public sealed class PatchNotesInfo
     public string? OpenedPath { get; init; }
     public bool OpenedIsOriginal { get; init; }
 
+    /// <summary>Which of the game's versions the executable is.</summary>
+    public BgdaVersion Version { get; init; }
+
     /// <summary>The other files saved with it (GTEXT.LMP, INVENTRY.LMP, ...).</summary>
     public IReadOnlyList<PatchNotesFile> OtherFiles { get; init; } = Array.Empty<PatchNotesFile>();
 
@@ -65,10 +68,13 @@ public static class BgdaPatchNotes
     /// <summary>SHA-256 of the PAL SLES_506.72 as it is on the game disc.</summary>
     public const string OriginalSha256 = "25f1fafbfa7a896fc1e8ce7bdca19798cc1f017f7be3a1c0790e31dea5bbf46b";
 
+    /// <summary>SHA-256 of the US SLUS_200.35 as it is on the game disc.</summary>
+    public const string OriginalUsSha256 = "919b66ea2244d8b1cfceb81216ee76074a60658f6ad6e8db3422bcb2d9b8941c";
+
     public static string Sha256(byte[] data) => Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
 
-    /// <summary>True when <paramref name="data"/> is the original game's executable, byte for byte.</summary>
-    public static bool IsOriginalGame(byte[] data) => Sha256(data) == OriginalSha256;
+    /// <summary>True when <paramref name="data"/> is the original game's executable (EU or US), byte for byte.</summary>
+    public static bool IsOriginalGame(byte[] data) => Sha256(data) is OriginalSha256 or OriginalUsSha256;
 
     // ─────────────────────────────────────────────────────────────────────────
     // Comparing
@@ -742,7 +748,7 @@ public static class BgdaPatchNotes
         }
 
         md.AppendLine("**Compared with:** " + (info.OpenedIsOriginal
-            ? "the original game's executable (PAL SLES_506.72, unmodified)  "
+            ? $"the original game's executable ({(info.Version == BgdaVersion.Us ? "US SLUS_200.35" : "PAL SLES_506.72")}, unmodified)  "
             : $"{(info.OpenedPath != null ? Path.GetFileName(info.OpenedPath) : "the executable")} as it was opened, which " +
               "isn't the original game's: changes made to it before are not listed below, but the features it has are  "));
         md.AppendLine($"**Made with:** {info.Tool} (Executable Tuning)").AppendLine();
@@ -807,6 +813,7 @@ public static class BgdaPatchNotes
                       ". Keep the originals as a backup.");
         md.AppendLine("- Starting stats and XP apply to new characters and future level-ups; items, shops and loot to every " +
                       "game, saved ones too.");
+        if (info.Version == BgdaVersion.Us) md.AppendLine($"- {BgdaExecutable.UsStateRoomNote}");
         foreach (var note in info.Notes) md.AppendLine($"- {note.Replace("\n\n", " ").Replace('\n', ' ')}");
         return md.ToString();
     }

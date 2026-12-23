@@ -104,6 +104,12 @@ public partial class BgdaExecutable
     /// </summary>
     public MiniBeholdersState GetMiniBeholdersState(out string detail)
     {
+        if (NotOnUs("Mini Beholders aren't converted") is { } us)
+        {
+            detail = us;
+            return MiniBeholdersState.Unrecognized;
+        }
+
         if (!MiniFits)
         {
             detail = "The file is too short to be this game's executable.";

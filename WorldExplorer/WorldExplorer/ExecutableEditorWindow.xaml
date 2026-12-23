@@ -45,7 +45,7 @@
             <DockPanel>
                 <controls:GeometryIcon Data="{StaticResource Icon.Warning}" Margin="0,1,10,0" VerticalAlignment="Top"
                                        Fill="{DynamicResource Brush.Warning}" />
-                <controls:HelpText Text="Changes the game's executable (SLES-506.72). Keep a backup of your original."
+                <controls:HelpText x:Name="versionHelp" Text="Changes the game's executable (SLES-506.72). Keep a backup of your original."
                                    More="Edits the game executable (PAL SLES-506.72). Stats and XP apply to NEW characters and future level-ups; items, shops and loot to every game, saved ones too. Save writes a modified executable — keep a backup of your original." />
             </DockPanel>
         </Border>
@@ -99,6 +99,8 @@
             <TabItem Header="Feats &amp; Spells">
                 <DockPanel Margin="0,2,0,0">
                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="Energy cost, damage range, and effect colours for each feat/spell." />
+                    <TextBlock x:Name="featsProblem" DockPanel.Dock="Top" Style="{StaticResource Help}" Visibility="Collapsed"
+                               Foreground="{DynamicResource Brush.Warning}" />
                     <Expander DockPanel.Dock="Top" Header="How the columns work" Margin="0,0,0,8">
                         <StackPanel>
                             <controls:HelpText Text="★ marks spells whose damage numbers change real damage in combat."
