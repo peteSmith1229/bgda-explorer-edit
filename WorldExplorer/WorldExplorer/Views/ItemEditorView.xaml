@@ -120,7 +120,7 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="#" Binding="{Binding Index}" Width="34" />
+                                    <DataGridTextColumn Header="#" Binding="{Binding Index}" Width="44" />
                                     <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="120" />
                                     <DataGridTextColumn Header="Shown as" Binding="{Binding ShownName}" Width="150" />
                                     <DataGridTextColumn Header="Kind" Binding="{Binding KindText}" Width="120" />
@@ -189,8 +189,10 @@
                                             <TextBox Style="{StaticResource Field}" Margin="0" IsEnabled="{Binding NamesLoaded}"
                                                      Text="{Binding ShownName, UpdateSourceTrigger=PropertyChanged}"
                                                      ToolTip="The English name the game shows (GTEXT.LMP). Items with the same item name share it." />
-                                            <CheckBox Margin="0,4,0,0" Content="Shown as is the whole name" IsChecked="{Binding ShownAsWholeName}"
-                                                      ToolTip="Ticked: the game shows this name alone, without the modifiers' words or +N (Own name, bit 24, as Icingdeath and Twinkle). Random loot then never adds modifiers to it. Unticked: the game adds the words of the modifiers ticked below, of +N and of any a shop, a level or random loot gives it. Items you add start ticked." />
+                                            <CheckBox Margin="0,4,0,0" IsChecked="{Binding ShownAsWholeName}"
+                                                      ToolTip="Ticked: the game shows this name alone, without the modifiers' words or +N (Own name, bit 24, as Icingdeath and Twinkle). Random loot then never adds modifiers to it. Unticked: the game adds the words of the modifiers ticked below, of +N and of any a shop, a level or random loot gives it. Items you add start ticked.">
+                                                <TextBlock Text="Shown as is the whole name" TextWrapping="Wrap" />
+                                            </CheckBox>
                                         </StackPanel>
 
                                         <TextBlock Grid.Row="1" Grid.Column="0" Style="{StaticResource FieldLabel}" Text="Category" />
@@ -265,10 +267,10 @@
                                                Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}" />
                                     <TextBlock Style="{StaticResource Caution}" Text="{Binding Warning}"
                                                Visibility="{Binding Warning, Converter={StaticResource NullToVisibility}}" />
-                                    <TextBlock Style="{StaticResource Help}" Margin="0,8,0,0" Text="{Binding Preview}" />
+                                    <controls:HelpText Margin="0,8,0,0" Text="{Binding Preview}" More="{Binding PreviewNote}" />
 
                                     <TextBlock Text="MODIFIERS" Style="{StaticResource Heading}" />
-                                    <TextBlock Style="{StaticResource Help}" Text="Every one of these items has the modifiers ticked here; item text adds more. Hover over one to see what it does." />
+                                    <TextBlock Style="{StaticResource Help}" Text="Ticked: every one of these items has it. Hover over one to see what it does." />
                                     <ItemsControl ItemsSource="{Binding ModifierBits}" ItemTemplate="{StaticResource BitTemplate}"
                                                   ItemsPanel="{StaticResource WrapItems}" />
 
@@ -557,7 +559,7 @@
                                  no usable width (as when this page scrolled sideways) it squeezes every column to its
                                  minimum, leaving the cells empty. -->
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="#" Binding="{Binding Position}" IsReadOnly="True" Width="34" />
+                                <DataGridTextColumn Header="#" Binding="{Binding Position}" IsReadOnly="True" Width="44" />
                                 <DataGridTextColumn Header="Items with any of" Binding="{Binding Summary}" IsReadOnly="True" Width="320">
                                     <DataGridTextColumn.ElementStyle>
                                         <Style TargetType="TextBlock">
@@ -751,7 +753,7 @@
                         </DataGrid>
 
                         <TextBlock Text="STANCE WEIGHTS" Style="{StaticResource Heading}" />
-                        <TextBlock Style="{StaticResource Help}" Text="How much a weapon's stance counts in its price: the damage is multiplied by this before the price is worked out." />
+                        <TextBlock Style="{StaticResource Help}" Text="How much a weapon's stance counts in its price: its damage is multiplied by this." />
                         <DataGrid ItemsSource="{Binding StanceWeights}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                                   HeadersVisibility="Column" HorizontalAlignment="Left" MinWidth="520" PreviewMouseWheel="Grid_PreviewMouseWheel">
                             <DataGrid.Columns>

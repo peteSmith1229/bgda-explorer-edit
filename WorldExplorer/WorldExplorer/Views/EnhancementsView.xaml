@@ -44,6 +44,14 @@
             <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
         </Style>
 
+        <!-- what an enhancement does, in a line beside its name -->
+        <Style x:Key="CardSummary" TargetType="TextBlock" BasedOn="{StaticResource Text.Secondary}">
+            <Setter Property="Margin" Value="14,0,0,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
         <!-- a further box of a rank's row (Inferno Arrow's, Entangle's, Insect Plague's, Poison Gas Arrow's): "blast [72]", "for [3] s", "slower [40] %", "cloud [50]" -->
         <DataTemplate DataType="{x:Type local:SpellValueBox}">
             <StackPanel Orientation="Horizontal">
@@ -90,11 +98,13 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Summary}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <controls:HelpText Margin="6,0,0,0" Text="{Binding Summary}" More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
                         <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
 
                         <StackPanel Margin="6,4,0,0" IsEnabled="{Binding On}">
@@ -150,11 +160,13 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Summary}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <controls:HelpText Margin="6,0,0,0" Text="{Binding Summary}" More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
                         <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
                     </StackPanel>
                 </Expander>
@@ -166,11 +178,13 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Summary}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <controls:HelpText Margin="6,0,0,0" Text="{Binding Summary}" More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
                         <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
                     </StackPanel>
                 </Expander>
@@ -181,11 +195,13 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Summary}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <controls:HelpText Margin="6,0,0,0" Text="{Binding Summary}" More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
                         <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
                     </StackPanel>
                 </Expander>
@@ -196,11 +212,13 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Summary}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <controls:HelpText Margin="6,0,0,0" Text="{Binding Summary}" More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
                         <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
                     </StackPanel>
                 </Expander>
@@ -211,11 +229,13 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Summary}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <controls:HelpText Margin="6,0,0,0" Text="{Binding Summary}" More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
                         <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
                     </StackPanel>
                 </Expander>
@@ -226,11 +246,13 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Summary}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <controls:HelpText Margin="6,0,0,0" Text="{Binding Summary}" More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
                         <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
                     </StackPanel>
                 </Expander>

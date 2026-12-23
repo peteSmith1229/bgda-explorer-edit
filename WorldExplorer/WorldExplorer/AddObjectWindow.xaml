@@ -52,7 +52,7 @@
                 <TextBlock Grid.Column="6" Text="Facing" Style="{StaticResource Label}" />
                 <ComboBox Grid.Column="7" x:Name="FacingBox" />
             </Grid>
-            <controls:HelpText x:Name="PlacementHint" />
+            <controls:HelpText Margin="0,6,0,0" x:Name="PlacementHint" />
 
             <TextBlock Text="PROPERTIES" Style="{StaticResource Heading}" />
             <TextBox x:Name="PropertiesBox" AcceptsReturn="True" Height="74" VerticalContentAlignment="Top"
@@ -90,8 +90,8 @@
                              controls:ControlAssist.Placeholder="Search, e.g. barrel, guard, tavern or tman1.lmp"
                              TextChanged="ClassFilter_TextChanged" />
                 </Grid>
-                <controls:HelpText x:Name="GroupInfo" DockPanel.Dock="Top" />
-                <controls:HelpText x:Name="ClassInfo" DockPanel.Dock="Bottom" />
+                <controls:HelpText Margin="0,6,0,0" x:Name="GroupInfo" DockPanel.Dock="Top" />
+                <controls:HelpText Margin="0,6,0,0" x:Name="ClassInfo" DockPanel.Dock="Bottom" />
                 <ListBox x:Name="ClassList" Margin="0,8,0,0" SelectionChanged="ClassList_SelectionChanged"
                          MouseDoubleClick="ClassList_MouseDoubleClick" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          VirtualizingPanel.IsVirtualizingWhenGrouping="True">
@@ -163,7 +163,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <controls:HelpText x:Name="PartsInfo" />
+                    <controls:HelpText Margin="0,6,0,0" x:Name="PartsInfo" />
                     <TextBlock x:Name="PartsProblem" Style="{StaticResource Hint}" Foreground="{DynamicResource Brush.Danger}"
                                Visibility="Collapsed" />
                 </StackPanel>

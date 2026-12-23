@@ -142,7 +142,8 @@
             <TextBlock Style="{StaticResource Heading}" Text="{Binding SavedHeading}" />
             <controls:HelpText Text="Add a level here to have the game remember it: dead monsters, opened chests and the explored map."
                                More="{Binding SavedIntroText}" />
-            <TextBlock Style="{StaticResource Caution}" Margin="0,0,0,8" Text="{Binding SavedWarning}" />
+            <controls:HelpText TextElement.Foreground="{DynamicResource Brush.Warning}" More="{Binding SavedWarning}"
+                               Text="Give each level a block with room to spare: one that is too small can crash the game." />
             <controls:HelpText Full="{Binding SavedStateText}" />
             <DockPanel Margin="0,2,0,6">
                 <Button DockPanel.Dock="Left" Content="Add level" Click="AddSaved_Click" IsEnabled="{Binding CanAddSaved}"

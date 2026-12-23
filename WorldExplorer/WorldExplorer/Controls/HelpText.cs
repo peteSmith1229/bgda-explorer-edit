@@ -81,7 +81,10 @@ public sealed class HelpText : StackPanel
         TextElement.SetFontSize(this, 12);
         SetResourceReference(TextElement.ForegroundProperty, "Brush.TextSecondary");
 
-        _link = new Hyperlink(_linkText) { TextDecorations = null, Cursor = Cursors.Hand };
+        // focused, it is underlined: the dotted box would be drawn round it each time a page opens with it as the first thing on it
+        _link = new Hyperlink(_linkText) { TextDecorations = null, Cursor = Cursors.Hand, FocusVisualStyle = null };
+        _link.GotKeyboardFocus += (_, _) => _link.TextDecorations = TextDecorations.Underline;
+        _link.LostKeyboardFocus += (_, _) => _link.TextDecorations = null;
         _link.SetResourceReference(TextElement.ForegroundProperty, "Brush.Accent");
         _link.MouseEnter += (_, _) => _link.TextDecorations = TextDecorations.Underline;
         _link.MouseLeave += (_, _) => _link.TextDecorations = null;

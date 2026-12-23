@@ -1324,14 +1324,23 @@ public sealed class ItemRow : ObservableObject
             lines.Add(count > 1
                 ? $"Shop price {value:N0} for {count}; a shop pays {pays:N0} for 20."
                 : $"Shop price {value:N0}; a shop pays {pays:N0}.");
-            if (item.Category == ItemCategory.Weapon && item.Stance != ItemStance.Ammunition)
-                lines.Add("A weapon's price comes from its damage: the game replaces the price box with it when it starts.");
-            else if (item.Category == ItemCategory.Other && item.Slot is not (ItemSlot.Ring or ItemSlot.Amulet))
-                lines.Add("The game values this kind at a quarter of the price box (it halves it twice).");
-
             lines.Add(_owner.GlowPreview(item));
             lines.Add(ModelHint);
             return string.Join(Environment.NewLine, lines);
+        }
+    }
+
+    /// <summary>How the price comes about, where that isn't plain from the price box; "" where it is.</summary>
+    public string PreviewNote
+    {
+        get
+        {
+            var item = Current;
+            if (item.Category == ItemCategory.Weapon && item.Stance != ItemStance.Ammunition)
+                return "A weapon's price comes from its damage: the game replaces the price box with it when it starts.";
+            if (item.Category == ItemCategory.Other && item.Slot is not (ItemSlot.Ring or ItemSlot.Amulet))
+                return "The game values this kind at a quarter of the price box (it halves it twice).";
+            return "";
         }
     }
 
@@ -1431,7 +1440,7 @@ public sealed class ItemRow : ObservableObject
         foreach (var p in new[]
                  {
                      nameof(Problem), nameof(Warning), nameof(IsEdited), nameof(KindText), nameof(DamageText), nameof(ArmourText), nameof(ValueText),
-                     nameof(WeightText), nameof(ModifiersText), nameof(Preview), nameof(ModelHint), nameof(GlowText), nameof(GlowHaloSwatch),
+                     nameof(WeightText), nameof(ModifiersText), nameof(Preview), nameof(PreviewNote), nameof(ModelHint), nameof(GlowText), nameof(GlowHaloSwatch),
                      nameof(GlowCoreSwatch), nameof(CanEditGlow), nameof(ShownAsWholeName), nameof(ShownByGame), nameof(ShownByGameText),
                      nameof(HeroesText), nameof(HeroesHelp), nameof(CanEditHeroes)
                  })

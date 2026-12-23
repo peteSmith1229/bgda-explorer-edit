@@ -81,7 +81,7 @@
                 <Grid>
                     <TextBlock Style="{StaticResource Text.Caption}" TextTrimming="CharacterEllipsis"
                                Visibility="{Binding HasStatus, Converter={StaticResource InverseBoolToVisibility}}"
-                               Text="Write functions in C-like code, or add a template from the side. Compile with Ctrl+Shift+B; the game's functions are listed under Functions." />
+                               Text="Write C-like code or add a template from the side, then compile with Ctrl+Shift+B." />
                     <StackPanel Orientation="Horizontal"
                                 Visibility="{Binding HasStatus, Converter={StaticResource BoolToVisibility}}">
                         <controls:GeometryIcon Width="14" Height="14" Margin="0,0,7,0" VerticalAlignment="Center">
