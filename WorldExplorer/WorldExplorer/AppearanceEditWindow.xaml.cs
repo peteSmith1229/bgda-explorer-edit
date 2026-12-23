@@ -44,18 +44,33 @@ public partial class AppearanceEditWindow : Window
         public AreaItem(int index, AppearanceArea area, AreaEdit edit)
         {
             Index = index;
-            Name = area.Name;
+            Name = PlaceFirst(area.Name);
             Share = area.Share < 0.005 ? "<1%" : $"{area.Share * 100:0}%";
             Before = BrushOf(edit.Original);
             _edit = edit;
+        }
+
+        /// <summary>
+        /// "Dark brown (upper body)" as "Upper body (dark brown)": where it is stays true when its colour is changed.
+        /// </summary>
+        private static string PlaceFirst(string name)
+        {
+            var at = name.IndexOf(" (", StringComparison.Ordinal);
+            if (at <= 0 || !name.EndsWith(')')) return name;
+            var place = name[(at + 2)..^1];
+            return $"{char.ToUpperInvariant(place[0])}{place[1..]} ({char.ToLowerInvariant(name[0])}{name[1..at]})";
         }
 
         public int Index { get; }
         public string Name { get; }
         public string Share { get; }
         public Brush Before { get; }
+
+        /// <summary>The ready-made colours that suit it, by what it seems to be.</summary>
+        public Palette Suits => Name.StartsWith("Skin", StringComparison.Ordinal) ? Palette.Skin
+            : Name.StartsWith("Hair", StringComparison.Ordinal) ? Palette.Hair : Palette.Cloth;
         public Brush After => BrushOf(_edit.Gradient);
-        public string Label => _edit.Changes ? $"{Name}  •" : Name;
+        public bool IsChanged => _edit.Changes;
 
         public AreaEdit Edit
         {
@@ -64,7 +79,7 @@ public partial class AppearanceEditWindow : Window
             {
                 _edit = value;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(After)));
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Label)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChanged)));
             }
         }
 
@@ -73,11 +88,20 @@ public partial class AppearanceEditWindow : Window
         public override string ToString() => Name;
     }
 
+    private enum Palette { Hair, Skin, Cloth }
+
     /// <summary>A ready-made gradient's button.</summary>
     private sealed record PresetItem(string Name, AreaGradient Gradient)
     {
         public Brush Brush { get; } = BrushOf(Gradient);
     }
+
+    /// <summary>
+    /// A palette's buttons. Named by the colour alone ("Black", not "Black hair"): any of them can be given to any part.
+    /// </summary>
+    private static List<PresetItem> Presets(Palette palette) =>
+        (palette switch { Palette.Hair => AreaPresets.Hair, Palette.Skin => AreaPresets.Skin, _ => AreaPresets.Cloth })
+        .Select(p => new PresetItem(p.Name.Replace(" hair", "").Replace(" skin", "").Replace(" cloth", ""), p.Gradient)).ToList();
 
     /// <summary>A part of the model that can be shown or hidden.</summary>
     private sealed class PartItem
@@ -126,9 +150,6 @@ public partial class AppearanceEditWindow : Window
         InitializeComponent();
         ThemeManager.Attach(this);
 
-        hairPresets.ItemsSource = AreaPresets.Hair.Select(p => new PresetItem(p.Name, p.Gradient)).ToList();
-        clothPresets.ItemsSource = AreaPresets.Cloth.Select(p => new PresetItem(p.Name, p.Gradient)).ToList();
-        skinPresets.ItemsSource = AreaPresets.Skin.Select(p => new PresetItem(p.Name, p.Gradient)).ToList();
         costumeBox.ItemsSource = costumes.Select(c => c.Texture).ToList();
         costumeBox.SelectedItem = set.Texture;
         costumePanel.Visibility = costumes.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -156,7 +177,7 @@ public partial class AppearanceEditWindow : Window
         _set = set;
         _editor = null;
         settingsPanel.IsEnabled = false;
-        busyText.Text = "Finding the colour areas…";
+        busyText.Text = "Looking at the colours…";
         busyText.Visibility = Visibility.Visible;
         UpdateButtons();
 
@@ -181,9 +202,10 @@ public partial class AppearanceEditWindow : Window
         _editor = editor;
         busyText.Visibility = Visibility.Collapsed;
         settingsPanel.IsEnabled = true;
-        headerText.Text = set.Texture;
-        filesText.Text = $"Drawn on {set.Model}" +
-                         (editor.HasLow ? $"; {set.LowTexture} on {set.LowModel} from further away, which gets the same colours." : ".");
+        Title = $"Edit Appearance: {set.Texture}";
+        filesText.Text = $"New colours for {set.Texture}.";
+        filesText.More = $"The texture {set.Texture} is drawn on the model {set.Model}." +
+                         (editor.HasLow ? $" From further away the game draws {set.LowTexture} on {set.LowModel}, which gets the same colours." : "");
         lowBox.IsEnabled = editor.HasLow;
         if (!editor.HasLow) lowBox.IsChecked = false;
 
@@ -191,8 +213,7 @@ public partial class AppearanceEditWindow : Window
         countSlider.Value = editor.Areas.Areas.Count;
         nameBox.Text = AppearanceFiles.NextCostume(set.Texture, _exists);
         _updating = false;
-        countText.Text = $"{editor.Areas.Areas.Count}";
-        replaceButton.Content = editor.HasLow ? $"{set.Texture} and {set.LowTexture}, in their place" : $"{set.Texture}, in its place";
+        countText.Text = $"More parts ({editor.Areas.Areas.Count})";
 
         ShowAreas(null);
         ShowParts();
@@ -354,9 +375,11 @@ public partial class AppearanceEditWindow : Window
             FramePreview();
         }
 
-        previewText.Text = original ? "As it is now."
+        previewText.Text = original ? "Showing the original colours."
             : changed == 0 ? "Nothing is changed yet."
-            : $"As Apply will write it, with {Infrastructure.Plural.Of(changed, "area")} changed. " +
+            : $"{Infrastructure.Plural.Of(changed, "part")} changed.";
+        previewText.More = original || changed == 0 ? null
+            : "The character is drawn with exactly what Apply will write. " +
               (report.Merged == 0
                   ? "Every colour is exactly as made."
                   : "A texture holds 256 colours, so the nearest ones share" +
@@ -469,7 +492,7 @@ public partial class AppearanceEditWindow : Window
     {
         if (!_ready || _updating || _editor == null) return;
         _wantedAreas = (int)countSlider.Value;
-        countText.Text = $"{_wantedAreas}";
+        countText.Text = $"More parts ({_wantedAreas})";
         Refresh();
     }
 
@@ -479,8 +502,17 @@ public partial class AppearanceEditWindow : Window
     private void ShowSelection()
     {
         var picked = SelectedItems();
-        colourPanel.IsEnabled = picked.Count > 0;
-        selectionText.Text = picked.Count == 0 ? "Colours: pick an area" : $"Colours of {string.Join(" and ", picked.Select(i => i.Name))}";
+        colourPanel.Visibility = picked.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        pickFirstText.Visibility = picked.Count > 0 ? Visibility.Collapsed : Visibility.Visible;
+        selectionText.Text = picked.Count switch
+        {
+            0 => "Choose its colour",
+            1 => $"Choose a colour for: {picked[0].Name}",
+            _ => $"Choose a colour for {picked.Count} parts"
+        };
+        selectionText.ToolTip = picked.Count > 1 ? string.Join(", ", picked.Select(i => i.Name)) : null;
+        if (picked.Count > 0) ShowPalette(picked[0].Suits);
+        beforeBar.Background = picked.FirstOrDefault()?.Before;
         var edit = picked.FirstOrDefault()?.Edit;
         _updating = true;
         hueSlider.Value = edit?.Hue ?? 0;
@@ -490,6 +522,18 @@ public partial class AppearanceEditWindow : Window
         _updating = false;
         ShowGradient(edit);
         UpdateButtons();
+    }
+
+    private Palette? _palette;
+
+    /// <summary>Offers the colours that suit the picked part; the rest are under Other colours.</summary>
+    private void ShowPalette(Palette palette)
+    {
+        if (_palette == palette) return;
+        _palette = palette;
+        suggestedText.Text = palette switch { Palette.Hair => "Hair colours", Palette.Skin => "Skin tones", _ => "Cloth, leather and metal colours" };
+        suggestedPresets.ItemsSource = Presets(palette);
+        otherPresets.ItemsSource = Enum.GetValues<Palette>().Where(p => p != palette).SelectMany(Presets).ToList();
     }
 
     private void ShowGradient(AreaEdit? edit)
@@ -619,17 +663,21 @@ public partial class AppearanceEditWindow : Window
     {
         if (newButton.IsChecked != true)
         {
-            saveText.Text = "Everything in the game that wears this texture changes. The files stay the same size.";
+            saveText.Text = "Every character that wears it changes.";
+            saveText.More = $"{(_set.HasLow ? $"{_set.Texture} and {_set.LowTexture} are" : $"{_set.Texture} is")} written in place, the same size as before. " +
+                            "Everything in the game that uses the texture changes with it.";
         }
         else if (NewName(out var problem) is { } name)
         {
             var bytes = _tex.Length + (_lowTex?.Length ?? 0);
-            saveText.Text = $"Adds {name}{(_set.HasLow ? $" and {AppearanceFiles.LowName(name)}" : "")} ({bytes:N0} bytes) and leaves {_set.Texture} as it is. " +
-                            "A model prop can wear it: pick it as the texture in Add Object.";
+            saveText.Text = $"Adds {name} and leaves {_set.Texture} as it is.";
+            saveText.More = $"Adds {name}{(_set.HasLow ? $" and {AppearanceFiles.LowName(name)}" : "")} to the archive ({bytes:N0} bytes). " +
+                            "To see it in the game, use Add Object in the Level view with a model from the archive, and pick it as the texture.";
         }
         else
         {
             saveText.Text = problem;
+            saveText.More = null;
         }
 
         UpdateButtons();
