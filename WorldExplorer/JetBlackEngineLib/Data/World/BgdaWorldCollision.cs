@@ -278,7 +278,7 @@ public sealed class BgdaWorldCollision
     /// FUN_00148c20: the fraction of a move (<paramref name="dx"/>, <paramref name="dy"/>) a body of
     /// <paramref name="radius"/> at height <paramref name="z"/> can make before a cell stops it; 1 when nothing
     /// does. A cell stops it when it is a step or more above the body, or when its flags meet
-    /// <paramref name="mask"/> (creatures move with 3, other objects with 1).
+    /// <paramref name="mask"/> (heroes, pushed crates and falling loot move with 1, monsters with 3).
     /// </summary>
     public double Sweep(double x, double y, double z, double dx, double dy, double radius = 12.0, int mask = 3)
     {

@@ -128,6 +128,7 @@
                             <RowDefinition Height="20" />
                             <RowDefinition Height="20" />
                             <RowDefinition Height="20" />
+                            <RowDefinition Height="20" />
                         </Grid.RowDefinitions>
                         <Border Style="{StaticResource Swatch}" Background="#4E9A6B" />
                         <TextBlock Grid.Column="1" Style="{StaticResource SwatchText}" Text="Can go" />
@@ -139,10 +140,14 @@
                                 BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" />
                         <TextBlock Grid.Row="1" Grid.Column="3" Style="{StaticResource SwatchText}" Text="Wall, too steep" />
                         <Border Grid.Row="2" Style="{StaticResource Swatch}" Background="#E5484D" />
-                        <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource SwatchText}" Text="Blocked (stripes)" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Style="{StaticResource SwatchText}" Text="Blocks everyone"
+                                   ToolTip="Red stripes: heroes and monsters are stopped here. The Block button sets this." />
                         <Border Grid.Row="2" Grid.Column="2" Style="{StaticResource Swatch}" Background="#101828"
                                 BorderBrush="{DynamicResource Brush.Border}" BorderThickness="1" />
                         <TextBlock Grid.Row="2" Grid.Column="3" Style="{StaticResource SwatchText}" Text="No floor" />
+                        <Border Grid.Row="3" Style="{StaticResource Swatch}" Background="#F5B52A" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Style="{StaticResource SwatchText}" Text="Blocks monsters"
+                                   ToolTip="Yellow stripes: monsters are stopped here and heroes walk through. Block makes it stop everyone." />
                     </Grid>
 
                     <TextBlock Text="PLACES THEY CAN'T GET OUT OF" Style="{StaticResource Text.PanelHeader}" Margin="0,18,0,6" />

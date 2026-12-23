@@ -8,9 +8,11 @@ namespace JetBlackEngineLib.Data.World;
 /// above a body stops it, so overlapping records act as one height map).
 ///
 /// <para>Cells hold world heights. A cell no record covers is <see cref="Outside"/>; one whose records all say "no
-/// floor here" (patch height -2000) is <see cref="Hole"/>. A cell can also block bodies whatever its height: the
-/// low 2 bits of a patch cell stop creatures (FUN_00148c20 with mask 3), always when the record has flag 4 and
-/// otherwise only below the record's highest point.</para>
+/// floor here" (patch height -2000) is <see cref="Hole"/>. A cell can also block bodies whatever its height, by the
+/// low 2 bits of its patch cell: the first stops everyone (heroes move with mask 1: FUN_0010b7e8, FUN_00148c20), the
+/// second monsters only (they move with mask 3: FUN_0011b7f0). Always when the record has flag 4, and otherwise only
+/// below the record's highest point. Arrows, spells and lines of sight go by height alone, so water and railings that
+/// block at a low height can be shot over.</para>
 /// </summary>
 public sealed class BgdaCollisionMap
 {
@@ -23,8 +25,14 @@ public sealed class BgdaCollisionMap
     /// <summary>A patch cell's height meaning "no floor in this record here".</summary>
     public const int NoFloor = -2000;
 
-    /// <summary>The cell flags that stop creatures, heroes included.</summary>
-    public const int BlockFlags = 3;
+    /// <summary>The cell flag that stops everyone: heroes, monsters, pushed crates and falling loot.</summary>
+    public const int BlockEveryone = 1;
+
+    /// <summary>The cell flag that stops monsters and lets heroes through.</summary>
+    public const int BlockMonsters = 2;
+
+    /// <summary>Both: a cell with either stops monsters.</summary>
+    public const int BlockFlags = BlockEveryone | BlockMonsters;
 
     /// <summary>Record flag: the movement test always looks at the record's cells (so its flags always block).</summary>
     public const ushort FlagAlwaysTested = 4;
@@ -60,8 +68,11 @@ public sealed class BgdaCollisionMap
     /// <summary>The record whose floor is on top, or -1.</summary>
     public short[] Top { get; }
 
-    /// <summary>The highest body height a cell's flags stop (<see cref="NeverBlocks"/> / <see cref="AlwaysBlocks"/>).</summary>
+    /// <summary>The highest hero a cell's flags stop (<see cref="NeverBlocks"/> / <see cref="AlwaysBlocks"/>).</summary>
     public short[] BlockedUpTo { get; }
+
+    /// <summary>The highest monster a cell's flags stop: never less than <see cref="BlockedUpTo"/>.</summary>
+    public short[] MonstersBlockedUpTo { get; }
 
     /// <summary>How many records use each patch (by patch offset).</summary>
     public IReadOnlyDictionary<int, int> PatchUsers { get; }
@@ -91,9 +102,11 @@ public sealed class BgdaCollisionMap
         Flags = new byte[width * height];
         Top = new short[width * height];
         BlockedUpTo = new short[width * height];
+        MonstersBlockedUpTo = new short[width * height];
         Array.Fill(Heights, Outside);
         Array.Fill(Top, (short)-1);
         Array.Fill(BlockedUpTo, NeverBlocks);
+        Array.Fill(MonstersBlockedUpTo, NeverBlocks);
         PatchUsers = collision.Records.GroupBy(r => r.PatchOffset).ToDictionary(g => g.Key, g => g.Count());
     }
 
@@ -169,7 +182,12 @@ public sealed class BgdaCollisionMap
             var cell = p.Cells[row * p.Width + col];
             var i = gy * Width + gx;
             var h = cell >> 4;
-            if ((cell & BlockFlags) != 0 && (always || !empty) && blocksUpTo > BlockedUpTo[i]) BlockedUpTo[i] = blocksUpTo;
+            if ((cell & BlockFlags) != 0 && (always || !empty))
+            {
+                if (blocksUpTo > MonstersBlockedUpTo[i]) MonstersBlockedUpTo[i] = blocksUpTo;
+                if ((cell & BlockEveryone) != 0 && blocksUpTo > BlockedUpTo[i]) BlockedUpTo[i] = blocksUpTo;
+            }
+
             if (h == NoFloor)
             {
                 if (Heights[i] != Outside) continue;
@@ -213,8 +231,13 @@ public sealed class BgdaCollisionMap
     /// <summary>True when a cell has a floor (not <see cref="Outside"/> or <see cref="Hole"/>).</summary>
     public bool HasFloor(int i) => Heights[i] > Hole;
 
-    /// <summary>True when the cell's flags stop a body standing on its floor.</summary>
-    public bool Blocks(int i) => BlockedUpTo[i] != NeverBlocks && (!HasFloor(i) || BlockedUpTo[i] >= Heights[i]);
+    /// <summary>True when the cell's flags stop everyone standing on its floor, heroes included.</summary>
+    public bool Blocks(int i) => Stops(BlockedUpTo[i], i);
+
+    /// <summary>True when the cell's flags stop a monster standing on its floor and let a hero through.</summary>
+    public bool BlocksMonstersOnly(int i) => Stops(MonstersBlockedUpTo[i], i) && !Blocks(i);
+
+    private bool Stops(short upTo, int i) => upTo != NeverBlocks && (!HasFloor(i) || upTo >= Heights[i]);
 
     /// <summary>One record's patch cell under a map cell.</summary>
     public readonly record struct Hit(int Record, int Col, int Row, short Cell, int Z, int BasePatch, bool IsTop)

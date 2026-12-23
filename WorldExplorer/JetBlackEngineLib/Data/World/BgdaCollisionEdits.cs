@@ -243,7 +243,7 @@ public sealed class BgdaCollisionEdits
         return done;
     }
 
-    /// <summary>Sets or clears the flags that stop creatures in every record's cell under one map cell.</summary>
+    /// <summary>Sets the flag that stops everyone in one map cell, or clears every blocking flag of the cells under it.</summary>
     private bool Flag(List<BgdaCollisionMap.Hit> hits, bool block)
     {
         if (block)
@@ -251,8 +251,8 @@ public sealed class BgdaCollisionEdits
             // One record's cell is enough: the top one, which the record then always tests.
             var h = hits.FirstOrDefault(x => x.IsTop);
             if (!h.IsTop) h = hits[0];
-            if ((h.Cell & BgdaCollisionMap.BlockFlags) != 0) return false;
-            SetCell(h.Record, h.BasePatch, h.Col, h.Row, (short)(h.Cell | 1));
+            if ((h.Cell & BgdaCollisionMap.BlockEveryone) != 0) return false;       // one that stops monsters only is made to stop heroes too
+            SetCell(h.Record, h.BasePatch, h.Col, h.Row, (short)(h.Cell | BgdaCollisionMap.BlockEveryone));
             AddRecordFlags(h.Record, h.BasePatch, BgdaCollisionMap.FlagAlwaysTested);
             return true;
         }

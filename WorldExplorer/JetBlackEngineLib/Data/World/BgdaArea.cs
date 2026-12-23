@@ -20,6 +20,9 @@ public sealed class BgdaPiece
     /// <summary>Its texture, or null for a piece that stands for a model of another archive.</summary>
     public BgdaArea.AreaTexture? Texture;
 
+    /// <summary>For a square of water: where its surface moves (<see cref="BgdaWorldParts.Water.Moves"/>).</summary>
+    public byte[]? WaterMoves;
+
     /// <summary>True to give the piece a copy of the texture that is its alone (for a picture painted for its place).</summary>
     public bool OwnTexture;
 
@@ -357,7 +360,7 @@ public sealed class BgdaArea
             if (index < 0 || index >= World.Elements.Count) throw new ArgumentOutOfRangeException(nameof(elements), $"The level has no piece {index}.");
             var e = World.Elements[index];
             Textures.TryGetValue(e, out var texture);
-            if (e.Model == null && texture == null)
+            if (e.Model == null && e.Water == null && texture == null)
             {
                 throw new InvalidDataException($"Piece {index} of {Name} has no texture this reader could find, so it can't be lifted.");
             }
@@ -366,6 +369,7 @@ public sealed class BgdaArea
             {
                 From = $"{Name} #{index}", Mesh = e.Mesh, Model = e.Model, Flags = e.Flags, Sin = e.Sin,
                 Position = (short[])e.Position.Clone(), Bounds = (float[])e.Bounds.Clone(), Texture = texture,
+                WaterMoves = (byte[]?)e.Water?.Moves.Clone(),
             });
         }
 
@@ -447,6 +451,14 @@ public sealed class BgdaArea
             {
                 Mesh = piece.Mesh, Model = piece.Model, Flags = piece.Flags, Sin = piece.Sin, Position = (short[])piece.Position.Clone(),
             };
+            if (piece.WaterMoves != null)
+            {
+                SetWaterDown(element, piece, quarterTurns, dx, dy, dz);
+                World.Elements.Add(element);
+                report.Elements.Add(element);
+                continue;
+            }
+
             if (!_meshKeys.TryGetValue(piece.Mesh, out var key)) _meshKeys[piece.Mesh] = key = World.NewMeshKey();
             element.MeshKey = key;
             Move(element, quarterTurns, dx, dy, dz);
@@ -466,8 +478,30 @@ public sealed class BgdaArea
 
         report.NewTextures = _cells.Values.Sum(c => c.Textures.Count) - texturesBefore;
         report.Cells = cells.ToArray();
-        if (collision != BgdaPieceCollision.None) report.CollisionCells = AddCollision(report.Elements, collision);
+        World.JoinWater(report.Elements);
+        var solid = report.Elements.Where(e => e.Water == null).ToList();       // water has no shape to walk into
+        if (collision != BgdaPieceCollision.None && solid.Count > 0) report.CollisionCells = AddCollision(solid, collision);
         return report;
+    }
+
+    /// <summary>
+    /// A square of water in its new place. The game draws it from its bounds and its position's height, square to the
+    /// level's axes: the turn stock squares carry means nothing to it (FUN_0014a870). So a turn here goes into the
+    /// mask, and the element's own is left as it was.
+    /// </summary>
+    private void SetWaterDown(BgdaWorldParts.Element element, BgdaPiece piece, int quarterTurns, double dx, double dy, double dz)
+    {
+        element.MeshKey = World.NewMeshKey();
+        element.Water = new BgdaWorldParts.Water { Moves = BgdaWorldParts.Water.Turned(piece.WaterMoves!, quarterTurns) };
+        element.Bounds = MovedBox(piece.Bounds, quarterTurns, dx, dy, dz);
+        var b = element.Bounds;
+        var middle = new[] { (b[0] + b[3]) * 2.0, (b[1] + b[4]) * 2.0, (piece.Position[2] / 4.0 + dz) * 4.0 };     // quarter units
+        if (middle.Any(v => v is < -32768 or > 32767))
+        {
+            throw new InvalidOperationException("That place is too far from the level's origin for a piece (8,191 units at most).");
+        }
+
+        for (var k = 0; k < 3; k++) element.Position[k] = (short)Math.Round(middle[k]);
     }
 
     private static float[] MovedBox(float[] b, int quarterTurns, double dx, double dy, double dz)

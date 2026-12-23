@@ -20,6 +20,11 @@ namespace JetBlackEngineLib.Data.World;
 /// record) are carried as <see cref="Doors"/>, by reference to their piece and record, so they stay right when
 /// pieces or records are added or taken away.
 /// </para>
+/// <para>
+/// Water (flag 0x80: a flat square the game ripples and draws itself) has no mesh, but a record of its own that
+/// names the four squares beside it. It is carried as <see cref="Water"/>, by reference to those squares, for the same
+/// reason: written as numbers, they would name the wrong pieces as soon as one was taken out.
+/// </para>
 /// </remarks>
 public sealed class BgdaWorldParts
 {
@@ -27,6 +32,9 @@ public sealed class BgdaWorldParts
 
     /// <summary>An element with this flag is a model from another archive, named where its mesh would be.</summary>
     public const uint ModelFlag = 0x800;
+
+    /// <summary>An element with this flag is a square of water: no mesh, but a <see cref="Water"/> record where it would be.</summary>
+    public const uint WaterFlag = 0x80;
     public const int ElementSize = 0x38;
     public const int RecordSize = 0x1C;
 
@@ -46,6 +54,9 @@ public sealed class BgdaWorldParts
         /// </summary>
         public string? Model;
 
+        /// <summary>For an element with flag 0x80: the squares of water beside it and where it moves.</summary>
+        public Water? Water;
+
         /// <summary>Min x, y, z and max x, y, z in world units.</summary>
         public float[] Bounds = new float[6];
 
@@ -64,8 +75,83 @@ public sealed class BgdaWorldParts
         public Element Clone() => new()
         {
             Mesh = Mesh, MeshKey = MeshKey, Model = Model, Bounds = (float[])Bounds.Clone(), Position = (short[])Position.Clone(),
-            Flags = Flags, Sin = Sin, TexCell = TexCell, TexNum = TexNum,
+            Flags = Flags, Sin = Sin, TexCell = TexCell, TexNum = TexNum, Water = Water?.Clone(),
         };
+    }
+
+    /// <summary>
+    /// A square of water's record: 0x90 bytes at the element's mesh address. +0x00 the numbers of the elements to the
+    /// south, north, west and east (i16 each, -1 for none: ripples cross to them), +0x08 a word the game fills in with
+    /// the square's state while it is on screen, +0x10 a bit for each of its 32 × 32 points. The square is drawn over
+    /// the element's bounds, and its sides are the level's south, north, west and east, whatever the element's turn says
+    /// (so in all 8,320 squares of the stock levels).
+    /// </summary>
+    public sealed class Water
+    {
+        public const int Size = 0x90;
+
+        /// <summary>How many points a square has along each side.</summary>
+        public const int Points = 32;
+
+        public Element? South, North, West, East;
+
+        /// <summary>
+        /// Row by row from the south, west first, lowest bit first: 1 where the surface moves, 0 where it is held still
+        /// (at a bank). All set for open water.
+        /// </summary>
+        public byte[] Moves = Enumerable.Repeat((byte)0xFF, Points * Points / 8).ToArray();
+
+        public Water Clone() => new() { South = South, North = North, West = West, East = East, Moves = (byte[])Moves.Clone() };
+
+        /// <summary>The mask of the same water turned a number of quarter turns anticlockwise, seen from above.</summary>
+        public static byte[] Turned(byte[] moves, int quarterTurns)
+        {
+            var result = (byte[])moves.Clone();
+            for (var turn = ((quarterTurns % 4) + 4) % 4; turn > 0; turn--)
+            {
+                var from = result;
+                result = new byte[from.Length];
+                for (var y = 0; y < Points; y++)
+                for (var x = 0; x < Points; x++)
+                {
+                    // (x, y) goes to (-y, x)
+                    if ((from[((y * Points) + x) >> 3] >> (x & 7) & 1) == 0) continue;
+                    int tx = Points - 1 - y, ty = x;
+                    result[((ty * Points) + tx) >> 3] |= (byte)(1 << (tx & 7));
+                }
+            }
+
+            return result;
+        }
+    }
+
+    /// <summary>
+    /// Joins <paramref name="squares"/> to the water already beside them (or to each other): squares of one size at one
+    /// height that share a whole side. A side that is joined already is left as it is. Returns how many sides were joined.
+    /// </summary>
+    public int JoinWater(IEnumerable<Element> squares)
+    {
+        var all = Elements.Where(e => e.Water != null).ToList();
+        var joined = 0;
+        foreach (var e in squares.Where(e => e.Water != null))
+        {
+            var side = e.Bounds[3] - e.Bounds[0];
+            foreach (var other in all)
+            {
+                if (ReferenceEquals(other, e) || Math.Abs(other.Bounds[2] - e.Bounds[2]) > 0.3 || Math.Abs(other.Bounds[3] - other.Bounds[0] - side) > 0.6) continue;
+                double dx = other.Bounds[0] - e.Bounds[0], dy = other.Bounds[1] - e.Bounds[1];
+                bool Beside(double x, double y) => Math.Abs(dx - (x * side)) < 0.6 && Math.Abs(dy - (y * side)) < 0.6;
+                Water a = e.Water!, b = other.Water!;
+                if (Beside(0, -1) && a.South == null && b.North == null) (a.South, b.North) = (other, e);
+                else if (Beside(0, 1) && a.North == null && b.South == null) (a.North, b.South) = (other, e);
+                else if (Beside(-1, 0) && a.West == null && b.East == null) (a.West, b.East) = (other, e);
+                else if (Beside(1, 0) && a.East == null && b.West == null) (a.East, b.West) = (other, e);
+                else continue;
+                joined++;
+            }
+        }
+
+        return joined;
     }
 
     /// <summary>A grid of heights, 4 units a cell, that collision records lay over the level.</summary>
@@ -189,6 +275,32 @@ public sealed class BgdaWorldParts
     /// <summary>A mesh key no element has yet.</summary>
     public long NewMeshKey() => _nextKey--;
 
+    // ── water ──
+
+    /// <summary>
+    /// Turns the numbers of the squares beside each square of water into links. A record that names a piece that isn't
+    /// water isn't a record at all: Build Area's first version (22 December 2026) wrote water pieces without theirs, so
+    /// their address was the next mesh's. Such water is joined up again by where it lies, and moves everywhere.
+    /// </summary>
+    private void LinkWater(Dictionary<Element, short[]> beside)
+    {
+        var lost = new List<Element>();
+        foreach (var (element, numbers) in beside)
+        {
+            if (numbers.Any(n => n < -1 || n >= Elements.Count || (n >= 0 && Elements[n].Water == null)))
+            {
+                element.Water = new Water();
+                lost.Add(element);
+                continue;
+            }
+
+            Element? At(int k) => numbers[k] < 0 ? null : Elements[numbers[k]];
+            (element.Water!.South, element.Water.North, element.Water.West, element.Water.East) = (At(0), At(1), At(2), At(3));
+        }
+
+        if (lost.Count > 0) JoinWater(lost);
+    }
+
     // ── reading ──
 
     /// <summary>The header's 26 words and what follows them, by name.</summary>
@@ -213,6 +325,7 @@ public sealed class BgdaWorldParts
         var h = Header.Read(world);
         var parts = new BgdaWorldParts { TexPieces = h.TexPieces, TexCellSize = h.TexCellSize };
         Inside(world, h.ElementsAt, (long)h.Elements * ElementSize);
+        var beside = new Dictionary<Element, short[]>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < h.Elements; i++)
         {
             var o = h.ElementsAt + (i * ElementSize);
@@ -242,8 +355,17 @@ public sealed class BgdaWorldParts
             };
             for (var k = 0; k < 6; k++) element.Bounds[k] = BitConverter.ToSingle(world, o + 0xC + (k * 4));
             for (var k = 0; k < 3; k++) element.Position[k] = BitConverter.ToInt16(world, o + 0x2A + (k * 2));
+            if ((element.Flags & WaterFlag) != 0 && model == null && length == 0)
+            {
+                Inside(world, at, Water.Size);
+                element.Water = new Water { Moves = world.AsSpan(at + 0x10, Water.Points * Water.Points / 8).ToArray() };
+                beside[element] = Enumerable.Range(0, 4).Select(k => BitConverter.ToInt16(world, at + (k * 2))).ToArray();
+            }
+
             parts.Elements.Add(element);
         }
+
+        parts.LinkWater(beside);
 
         // elements that share a mesh share the bytes too
         var meshes = new Dictionary<long, byte[]>();
@@ -329,9 +451,9 @@ public sealed class BgdaWorldParts
         if (h.Automap != 0)
         {
             Inside(world, h.Automap, 0x80);
-            var length = 0x80 + (BitConverter.ToUInt16(world, h.Automap + 6) * 16);
+            var length = BgdaAutomapTex.LengthAt(world, h.Automap);
             Inside(world, h.Automap, length);
-            parts.Automap = world.AsSpan(h.Automap, length).ToArray();
+            parts.Automap = BgdaAutomapTex.For(world.AsSpan(h.Automap, length).ToArray(), 0);
         }
 
         int x1 = h.TexLow % 100, y1 = h.TexLow / 100, x2 = h.TexHigh % 100, y2 = h.TexHigh / 100;
@@ -445,7 +567,7 @@ public sealed class BgdaWorldParts
         if (Automap is { Length: > 0 })
         {
             automapAt = output.Count;
-            output.AddRange(Automap);
+            output.AddRange(BgdaAutomapTex.For(Automap, automapAt));
             Align(output, 0x40);
         }
 
@@ -559,6 +681,32 @@ public sealed class BgdaWorldParts
             output.AddRange(raw);
         }
 
+        // each square of water has a record of its own, with the numbers its neighbours have now
+        var numberOf = new Dictionary<Element, short>(ReferenceEqualityComparer.Instance);
+        for (var i = 0; i < Elements.Count; i++) numberOf[Elements[i]] = (short)i;
+        var waterAt = new Dictionary<Element, int>(ReferenceEqualityComparer.Instance);
+        foreach (var e in Elements)
+        {
+            if (e.Water == null)
+            {
+                if ((e.Flags & WaterFlag) != 0) throw new InvalidOperationException("A square of water has no record.");
+                continue;
+            }
+
+            if (e.Mesh.Length > 0 || e.Model != null) throw new InvalidOperationException("Water can't have a mesh or a model.");
+            if (e.Water.Moves.Length != Water.Points * Water.Points / 8) throw new InvalidOperationException("A square of water's mask is 128 bytes.");
+            Align(output, 0x10);
+            waterAt[e] = output.Count;
+            foreach (var other in new[] { e.Water.South, e.Water.North, e.Water.West, e.Water.East })
+            {
+                Put16(output, other != null && numberOf.TryGetValue(other, out var number) ? number : (short)-1);
+            }
+
+            Put32(output, 0);
+            Put32(output, 0);
+            output.AddRange(e.Water.Moves);
+        }
+
         var meshAt = new Dictionary<long, int>();
         var records = new byte[ElementSize * Elements.Count];
         for (var i = 0; i < Elements.Count; i++)
@@ -569,6 +717,10 @@ public sealed class BgdaWorldParts
             if (e.Model != null)
             {
                 at = nameAt[e.Model];
+            }
+            else if (e.Water != null)
+            {
+                at = waterAt[e];
             }
             else if (!meshAt.TryGetValue(e.MeshKey, out at))
             {

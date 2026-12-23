@@ -21,7 +21,8 @@ namespace JetBlackEngineLib.Tests;
 /// On the stock TAVERN.GOB and TAVERN.TEX in Test_files, and THIEVES1 and CELLAR1 where they are there too (each
 /// test skips itself without its files). The digests are those of the Python tools that built the first two new
 /// areas (the dwarf house and the Tavern's upper floor): <c>newworld.py</c>, <c>vifcut.py</c>, <c>wtex.py</c>,
-/// <c>pieces.py</c> and <c>col.py</c>, run on the same files on 22 December 2026.
+/// <c>pieces.py</c> and <c>col.py</c>, run on the same files on 22 December 2026 (CELLAR1's level again on
+/// 23 December, when <c>newworld.py</c> learned to carry water).
 /// </remarks>
 [TestFixture]
 public class BgdaAreaTests
@@ -56,7 +57,7 @@ public class BgdaAreaTests
 
     [TestCase("TAVERN", 1, 1081392, "5a1cc6e3aefb23f4ca802796998354a1")]
     [TestCase("THIEVES1", 18, 1731736, "493b7fb2d4724a690984b15515da05d2")]
-    [TestCase("CELLAR1", 18, 1713328, "893a4cee12e021cfebcc001867359534")]
+    [TestCase("CELLAR1", 18, 1715568, "ada0b68316fa294c795f0590dad7ee24")]
     public void World_WrittenFromItsPartsIsWhatThePythonWriterMakes(string level, int doors, int length, string digest)
     {
         var world = WorldOf(Level(level).Gob, level.ToLowerInvariant());
@@ -90,6 +91,123 @@ public class BgdaAreaTests
         var parts = BgdaWorldParts.Read(WorldOf(Level("TAVERN").Gob, "tavern"));
         parts.Elements.Remove(parts.Doors[0].Pieces[0]);
         Assert.That(() => parts.Write(), Throws.InvalidOperationException);
+    }
+
+    // ── water ──
+
+    /// <summary>A square of water's record straight from the file: who is beside it, and its mask.</summary>
+    private static Dictionary<int, (short[] Beside, byte[] Moves)> WaterOf(byte[] world)
+    {
+        var h = BgdaWorldParts.Header.Read(world);
+        var result = new Dictionary<int, (short[], byte[])>();
+        for (var i = 0; i < h.Elements; i++)
+        {
+            var o = h.ElementsAt + (i * BgdaWorldParts.ElementSize);
+            if ((BitConverter.ToUInt32(world, o + 0x30) & BgdaWorldParts.WaterFlag) == 0) continue;
+            var at = BitConverter.ToInt32(world, o);
+            result[i] = (Enumerable.Range(0, 4).Select(k => BitConverter.ToInt16(world, at + (k * 2))).ToArray(), world.AsSpan(at + 0x10, 128).ToArray());
+        }
+
+        return result;
+    }
+
+    private static void SameWater(Dictionary<int, (short[] Beside, byte[] Moves)> now, Dictionary<int, (short[] Beside, byte[] Moves)> was, Func<int, int> renumbered)
+    {
+        Assert.That(now, Has.Count.EqualTo(was.Count));
+        foreach (var (index, (beside, moves)) in was)
+        {
+            var (nowBeside, nowMoves) = now[renumbered(index)];
+            Assert.That(nowBeside, Is.EqualTo(beside.Select(n => n < 0 ? n : (short)renumbered(n)).ToArray()), $"beside #{index}");
+            Assert.That(nowMoves, Is.EqualTo(moves), $"mask of #{index}");
+        }
+    }
+
+    [Test]
+    public void Water_KeepsItsRecordAndItsNeighboursNumbersFollowThem()
+    {
+        var world = WorldOf(Level("CELLAR1").Gob, "cellar1");
+        var stock = WaterOf(world);
+        Assert.That(stock, Is.Not.Empty);
+        Assert.That(stock.Values.Any(w => w.Beside.Any(n => n >= 0)), Is.True);
+        var parts = BgdaWorldParts.Read(world);
+        SameWater(WaterOf(parts.Write()), stock, i => i);
+
+        // a piece in front of all the water taken out: every number after it goes down by one
+        var first = Enumerable.Range(0, stock.Keys.Min()).First(i => !parts.Doors.Any(d => d.Pieces.Contains(parts.Elements[i])));
+        parts.Elements.RemoveAt(first);
+        SameWater(WaterOf(parts.Write()), stock, i => i > first ? i - 1 : i);
+
+        // a square of water taken out: the ones beside it have nothing there, and no one names another piece instead
+        var gone = parts.Elements.First(e => e.Water?.North != null || e.Water?.East != null);
+        parts.Elements.Remove(gone);
+        var left = WaterOf(parts.Write());
+        Assert.That(left, Has.Count.EqualTo(stock.Count - 1));
+        Assert.That(left.Values.SelectMany(w => w.Beside).Where(n => n >= 0).All(n => left.ContainsKey(n)), Is.True);
+    }
+
+    [Test]
+    public void Water_ALevelSavedWithoutItsRecordsIsJoinedUpAgain()
+    {
+        // as Build Area's first version left it: each square's address is the next mesh's
+        var world = WorldOf(Level("CELLAR1").Gob, "cellar1");
+        var stock = WaterOf(world);
+        var h = BgdaWorldParts.Header.Read(world);
+        int Address(int i) => BitConverter.ToInt32(world, h.ElementsAt + (i * BgdaWorldParts.ElementSize));
+        foreach (var i in stock.Keys)
+        {
+            var mesh = Enumerable.Range(0, h.Elements).First(k => !stock.ContainsKey(k) && k != i && Address(k) != 0);
+            BitConverter.GetBytes(Address(mesh)).CopyTo(world, h.ElementsAt + (i * BgdaWorldParts.ElementSize));
+        }
+
+        var mended = WaterOf(BgdaWorldParts.Read(world).Write());
+        foreach (var (i, (beside, _)) in stock)
+        {
+            Assert.That(mended[i].Moves, Is.All.EqualTo((byte)0xFF));
+            for (var k = 0; k < 4; k++)
+            {
+                if (beside[k] >= 0) Assert.That(mended[i].Beside[k], Is.EqualTo(beside[k]), $"#{i} side {k}");
+            }
+        }
+    }
+
+    [Test]
+    public void Water_SetDownElsewhereIsJoinedAndTurned()
+    {
+        var (cellarGob, cellarTex) = Level("CELLAR1");
+        var (gob, tex) = Level("TAVERN");
+        var from = BgdaArea.Open("cellar1", cellarGob, cellarTex);
+        var one = from.World.Elements.First(e => e.Water?.East != null);
+        var pair = from.Lift(new[] { from.World.Elements.IndexOf(one), from.World.Elements.IndexOf(one.Water!.East!) });
+        var side = one.Bounds[3] - one.Bounds[0];
+
+        // a quarter turn anticlockwise: what was the east one is now the north one
+        var area = BgdaArea.Open("tavern", gob, tex);
+        var before = area.World.Elements.Count;
+        var records = area.World.Records.Count;
+        var report = area.Place(pair, 40, -24, -30, 1, BgdaPieceCollision.Shape);
+        Assert.That(report.CollisionCells, Is.Zero);
+        Assert.That(area.World.Records, Has.Count.EqualTo(records));
+        var now = WaterOf(WorldOf(area.Save(out _).Gob, "tavern"));
+        Assert.That(now.Keys, Is.EquivalentTo(new[] { before, before + 1 }));
+        Assert.That(now[before].Beside, Is.EqualTo(new short[] { -1, (short)(before + 1), -1, -1 }));
+        Assert.That(now[before + 1].Beside, Is.EqualTo(new short[] { (short)before, -1, -1, -1 }));
+
+        bool Moves(byte[] m, int x, int y) => (m[((y * 32) + x) >> 3] >> (x & 7) & 1) != 0;
+        for (var y = 0; y < 32; y++)
+        for (var x = 0; x < 32; x++)
+        {
+            Assert.That(Moves(now[before].Moves, 31 - y, x), Is.EqualTo(Moves(one.Water.Moves, x, y)));
+        }
+
+        var first = report.Elements[0];
+        Assert.That(first.Bounds[3] - first.Bounds[0], Is.EqualTo(side).Within(0.01));
+        Assert.That(first.Bounds[2], Is.EqualTo(-30).Within(0.01));
+        Assert.That(first.Position[0] / 4.0, Is.EqualTo((first.Bounds[0] + first.Bounds[3]) / 2.0).Within(0.2));
+
+        // another square beside them later joins on
+        var third = area.Place(pair.Take(1).ToList(), 40, -24 + (1.5 * side), -30, 1, BgdaPieceCollision.None);
+        Assert.That(third.Elements[0].Water!.South, Is.SameAs(report.Elements[1]));
+        Assert.That(report.Elements[1].Water!.North, Is.SameAs(third.Elements[0]));
     }
 
     // ── a piece's triangles ──
@@ -302,8 +420,36 @@ public class BgdaAreaTests
         var (again, againTex) = area.Save(out _);
         Assert.That(again, Is.EqualTo(newGob));
         Assert.That(againTex, Is.EqualTo(newTex));
-        Assert.That(() => BgdaNewArea.Empty("hall1", 40, 40, source, 57, out _), Throws.ArgumentException);
+        Assert.That(() => BgdaNewArea.Empty("hall1", 200, 40, source, 57, out _), Throws.ArgumentException);
         Assert.That(() => BgdaNewArea.Empty("hall1", 2, 2, source, 42, out _), Throws.ArgumentException, "the staircase's room isn't a floor");
+    }
+
+    [Test]
+    public void NewArea_AWideFloorHasItsCollisionInTilesAndABigAutomap()
+    {
+        var (gob, tex) = Level("TAVERN");
+        var source = BgdaArea.Open("tavern", gob, tex);
+        var piece = source.World.Elements[57].Bounds;
+        int columns = (int)(6000 / Math.Round(piece[3] - piece[0])), rows = (int)(2400 / Math.Round(piece[4] - piece[1]));
+        var (newGob, _) = BgdaNewArea.Empty("hall2", columns, rows, source, 57, out _);
+        var world = WorldOf(newGob, "hall2");
+        var parts = BgdaWorldParts.Read(world);
+        Assert.That(parts.Write(), Is.EqualTo(world));
+        Assert.That(parts.Records, Has.Count.GreaterThan(500));
+        Assert.That(parts.Records.Select(r => r.Patch).Distinct().Count(), Is.LessThan(16), "tiles that look the same are stored once");
+        Assert.That(BgdaAutomapTex.Decode(parts.Automap!, 0).Width, Is.GreaterThan(700));
+
+        // the same floor to walk on, and the same edge
+        var collision = BgdaWorldCollision.Read(world)!;
+        double x1 = columns * Math.Round(piece[3] - piece[0]) / 2, y1 = rows * Math.Round(piece[4] - piece[1]) / 2;
+        for (var x = -x1 + 40; x < x1 - 160; x += 116)
+        {
+            Assert.That(collision.Floor(x, 0, 20), Is.EqualTo(0));
+            Assert.That(collision.Sweep(x, x % 700, 0, 120, 0, 12, 1), Is.EqualTo(1));
+        }
+
+        Assert.That(collision.Sweep(x1 - 60, 0, 0, 100, 0, 12, 1), Is.LessThan(1));
+        Assert.That(collision.Sweep(0, -y1 + 60, 0, 0, -100, 12, 1), Is.LessThan(1));
     }
 
     // ── the way between two levels ──

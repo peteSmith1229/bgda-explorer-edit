@@ -221,8 +221,13 @@ public static class BgdaNewArea
         return result.OrderBy(f => f.Unevenness).ThenBy(f => f.Element).ToList();
     }
 
-    /// <summary>The widest an empty level can be, in world units: its automap is at most 256 pixels.</summary>
-    public const int MaxFloor = 1536;
+    /// <summary>The widest an empty level can be, in world units: about as big as the game's own biggest levels.</summary>
+    public const int MaxFloor = 7200;
+
+    /// <summary>A floor this wide or less gets its collision in one piece; a wider one in tiles of <see cref="Tile"/> cells.</summary>
+    private const int OnePatch = 1536;
+
+    private const int Tile = 32;
 
     /// <summary>
     /// A new level that is a bare floor: <paramref name="columns"/> × <paramref name="rows"/> copies of a floor
@@ -255,24 +260,46 @@ public static class BgdaNewArea
 
         double x1 = -x0, y1 = -y0;
 
-        // one height patch: floor to 8 units from the edge, and a closed ring beyond it so nobody walks off
+        // the collision: floor to 8 units from the edge, and a closed ring beyond it so nobody walks off
         const int ring = 3;
         int cx0 = (int)Math.Floor(x0 / 4.0) - ring, cy0 = (int)Math.Floor(y0 / 4.0) - ring;
         int cw = (int)Math.Ceiling(x1 / 4.0) + ring - cx0 + 1, ch = (int)Math.Ceiling(y1 / 4.0) + ring - cy0 + 1;
-        var cells = new short[cw * ch];
-        for (var j = 0; j < ch; j++)
-        for (var i = 0; i < cw; i++)
+        var tiled = Math.Max(x1 - x0, y1 - y0) > OnePatch;
+        int patchWidth = tiled ? Tile : cw, patchHeight = tiled ? Tile : ch;
+        var patches = new Dictionary<string, BgdaWorldParts.Patch>();
+        for (var top = 0; top < ch; top += patchHeight)
+        for (var left = 0; left < cw; left += patchWidth)
         {
-            double x = (cx0 + i) * 4.0, y = (cy0 + j) * 4.0;
-            var inside = x >= x0 + 8 && x <= x1 - 8 && y >= y0 + 8 && y <= y1 - 8;
-            cells[(j * cw) + i] = inside ? (short)0 : (short)((118 << 4) | 1);
-        }
+            var cells = new short[patchWidth * patchHeight];
+            for (var j = 0; j < patchHeight; j++)
+            for (var i = 0; i < patchWidth; i++)
+            {
+                double x = (cx0 + left + i) * 4.0, y = (cy0 + top + j) * 4.0;
+                var inside = x >= x0 + 8 && x <= x1 - 8 && y >= y0 + 8 && y <= y1 - 8;
+                cells[(j * patchWidth) + i] = inside ? (short)0 : (short)((118 << 4) | 1);
+            }
 
-        area.World.Records.Add(new BgdaWorldParts.Record
-        {
-            MinX = (short)(cx0 * 4), MinY = (short)(cy0 * 4), MaxX = (short)((cx0 + cw - 1) * 4), MaxY = (short)((cy0 + ch - 1) * 4), Flags = 4,
-            Patch = new BgdaWorldParts.Patch { X0 = cx0, Y0 = cy0, Width = cw, Height = ch, Cells = cells },
-        });
+            if (!tiled)
+            {
+                area.World.Records.Add(new BgdaWorldParts.Record
+                {
+                    MinX = (short)(cx0 * 4), MinY = (short)(cy0 * 4), MaxX = (short)((cx0 + cw - 1) * 4), MaxY = (short)((cy0 + ch - 1) * 4), Flags = 4,
+                    Patch = new BgdaWorldParts.Patch { X0 = cx0, Y0 = cy0, Width = cw, Height = ch, Cells = cells },
+                });
+                continue;
+            }
+
+            // tiles that look the same share one patch
+            var key = string.Join(",", cells);
+            if (!patches.TryGetValue(key, out var patch))
+                patches[key] = patch = new BgdaWorldParts.Patch { X0 = 0, Y0 = 0, Width = Tile, Height = Tile, Cells = cells };
+            int ax = (cx0 + left) * 4, ay = (cy0 + top) * 4;
+            area.World.Records.Add(new BgdaWorldParts.Record
+            {
+                MinX = (short)ax, MinY = (short)ay, MaxX = (short)(ax + (Tile * 4)), MaxY = (short)(ay + (Tile * 4)), Flags = 4,
+                X = (short)ax, Y = (short)ay, Patch = patch,
+            });
+        }
 
         // every 12-unit cell lit, over the floor and a little more
         int lx0 = (int)Math.Floor((x0 - 24) / 12.0), ly0 = (int)Math.Floor((y0 - 24) / 12.0);
@@ -380,57 +407,6 @@ public static class BgdaNewArea
             inside = outside.Select(v => !v).ToArray();
         }
 
-        return AutomapTex(index, width, height);
-    }
-
-    // 16 colours, 4 bits a pixel, in the .tex form the stock levels carry at +0x6C
-    private static byte[] AutomapTex(byte[] index, int width, int height)
-    {
-        int tw = Math.Max(6, (int)Math.Ceiling(Math.Log2(width))), th = Math.Max(6, (int)Math.Ceiling(Math.Log2(height)));
-        var log = Math.Max(tw, th);
-        var side = 1 << log;
-        if (side is not (64 or 128 or 256)) throw new InvalidOperationException("The level is too big for an automap of a size the stock levels have.");
-        var tbw = side / 64;
-        var packed = new List<byte>((index.Length / 2) + 16);
-        for (var k = 0; k < index.Length; k += 2) packed.Add((byte)(index[k] | ((k + 1 < index.Length ? index[k + 1] : 0) << 4)));
-        while (packed.Count % 16 != 0) packed.Add(0);
-        var quads = packed.Count / 16;
-        var gsBlocks = (side == 64 ? 0x08 : side == 128 ? 0x20 : 0x80) + 5;
-        var tex0 = (uint)(tbw | (0x14 << 6) | (log << 12) | (log << 16) | (1 << 20));
-
-        var body = new List<byte>();
-        void Quad(ulong low, ulong high)
-        {
-            body.AddRange(BitConverter.GetBytes(low));
-            body.AddRange(BitConverter.GetBytes(high));
-        }
-
-        void Tag(int loop, int flag, int registers = 1, ulong which = 0xE) =>
-            Quad((ulong)loop | 0x8000 | ((ulong)flag << 58) | ((ulong)(registers & 15) << 60), which);
-
-        Tag(4, 0);
-        Quad(1UL << 48, 0x50);
-        Quad(0, 0x51);
-        Quad(8 | (2UL << 32), 0x52);
-        Quad(0, 0x53);
-        Tag(4, 2, 0, 0);
-        foreach (var colour in AutomapPalette) body.AddRange(colour);
-        Tag(3, 0);
-        Quad(((ulong)tbw << 48) | (0x14UL << 56), 0x50);
-        Quad((ulong)width | ((ulong)height << 32), 0x52);
-        Quad(0, 0x53);
-        Tag(quads, 2, 0, 0);
-        body.AddRange(packed);
-
-        var result = new byte[0x80 + body.Count];
-        BitConverter.GetBytes((ushort)width).CopyTo(result, 0);
-        BitConverter.GetBytes((ushort)height).CopyTo(result, 2);
-        BitConverter.GetBytes((ushort)gsBlocks).CopyTo(result, 4);
-        BitConverter.GetBytes((ushort)(body.Count / 16)).CopyTo(result, 6);
-        BitConverter.GetBytes((ushort)0x2450).CopyTo(result, 8);
-        BitConverter.GetBytes(tex0).CopyTo(result, 12);
-        BitConverter.GetBytes(0x80).CopyTo(result, 16);
-        body.CopyTo(result, 0x80);
-        return result;
+        return BgdaAutomapTex.Encode(index, width, height, AutomapPalette);
     }
 }

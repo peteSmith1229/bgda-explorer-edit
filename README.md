@@ -44,9 +44,10 @@ Alliance II files are read with the Dark Alliance formats for now.
     they can't reach a start point or a PushTrigger (orange squares) again. Each one is listed on the right with
     its size and depth: Show picks it and zooms onto it, Show in 3D points the Level view's camera at it, and Fill
     it in raises its floor to the floor round it. Grey is floor they can't get to, dark is walls and floor too
-    steep or too near a wall to stand on, and red stripes are floor that blocks them by its flags (an invisible
-    wall). It follows the game's own rule: a hero stands on the highest floor under its body and can step up less
-    than 12 units, so a gap narrower than a hero or a slope near that steepness can come out a little differently.
+    steep or too near a wall to stand on. Red stripes are floor that blocks everyone by its flags (an invisible
+    wall); yellow stripes block monsters only, and heroes walk through. It follows the game's own rule: a hero
+    stands on the highest floor under its body and can step up less than 12 units, so a gap narrower than a hero
+    or a slope near that steepness can come out a little differently.
   - **Floor height**: the other colouring, from blue (low) to sand (high), with the heights at the top left.
   - **Change the collision**: drag on the map to pick cells (Shift+drag adds to the pick), then Raise or Lower
     them by the amount beside the buttons, Set them to a height (Alt+click the map to take the height under the
