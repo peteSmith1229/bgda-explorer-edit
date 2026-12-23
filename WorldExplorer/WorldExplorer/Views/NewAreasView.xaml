@@ -1,6 +1,7 @@
 <UserControl x:Class="WorldExplorer.Views.NewAreasView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:WorldExplorer.Controls"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:local="clr-namespace:WorldExplorer"
@@ -29,26 +30,23 @@
             <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
         </Style>
 
-        <!-- one paragraph of a group's introduction -->
-        <DataTemplate x:Key="Paragraph">
-            <TextBlock Style="{StaticResource Help}" Text="{Binding}" />
-        </DataTemplate>
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="0,2,14,8">
-            <TextBlock Style="{StaticResource Help}" Text="{Binding Intro}" />
+            <controls:HelpText Text="New levels you added to the disc need settings here, so the game knows what kind of area each one is." More="{Binding Intro}" />
 
             <!-- ═══ Level settings ═══ -->
             <TextBlock Style="{StaticResource Heading}" Margin="0,8,0,6" Text="{Binding LevelsHeading}" />
-            <ItemsControl ItemsSource="{Binding LevelsIntro}" ItemTemplate="{StaticResource Paragraph}" Focusable="False" />
-            <TextBlock Style="{StaticResource Help}" Text="{Binding LevelsStateText}" />
+            <controls:HelpText Text="Whether the heroes can fight there, whether Recall works, and which act it belongs to."
+                               More="{Binding LevelsIntroText}" />
+            <controls:HelpText Full="{Binding LevelsStateText}" />
             <DockPanel Margin="0,2,0,6">
                 <Button DockPanel.Dock="Left" Content="Add level" Click="AddLevel_Click" IsEnabled="{Binding CanAddLevel}"
                         ToolTip="{Binding AddLevelTip}" />
                 <Button DockPanel.Dock="Left" Content="Remove level" Margin="6,0,0,0" Click="RemoveLevel_Click"
                         IsEnabled="{Binding CanRemoveLevel}" ToolTip="{Binding RemoveLevelTip}" />
-                <TextBlock Style="{StaticResource Help}" Margin="10,0,0,0" VerticalAlignment="Center" Text="{Binding LevelsStatus}" />
+                <controls:HelpText Margin="10,0,0,0" VerticalAlignment="Center" Full="{Binding LevelsStatus}" />
             </DockPanel>
             <DataGrid x:Name="levelGrid" ItemsSource="{Binding Levels}" SelectedItem="{Binding SelectedLevel, Mode=TwoWay}"
                       AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
@@ -142,15 +140,17 @@
 
             <!-- ═══ Saved state ═══ -->
             <TextBlock Style="{StaticResource Heading}" Text="{Binding SavedHeading}" />
-            <ItemsControl ItemsSource="{Binding SavedIntro}" ItemTemplate="{StaticResource Paragraph}" Focusable="False" />
-            <TextBlock Style="{StaticResource Caution}" Margin="0,0,0,8" Text="{Binding SavedWarning}" />
-            <TextBlock Style="{StaticResource Help}" Text="{Binding SavedStateText}" />
+            <controls:HelpText Text="Add a level here to have the game remember it: dead monsters, opened chests and the explored map."
+                               More="{Binding SavedIntroText}" />
+            <controls:HelpText TextElement.Foreground="{DynamicResource Brush.Warning}" More="{Binding SavedWarning}"
+                               Text="Give each level a block with room to spare: one that is too small can crash the game." />
+            <controls:HelpText Full="{Binding SavedStateText}" />
             <DockPanel Margin="0,2,0,6">
                 <Button DockPanel.Dock="Left" Content="Add level" Click="AddSaved_Click" IsEnabled="{Binding CanAddSaved}"
                         ToolTip="{Binding AddSavedTip}" />
                 <Button DockPanel.Dock="Left" Content="Remove level" Margin="6,0,0,0" Click="RemoveSaved_Click"
                         IsEnabled="{Binding CanRemoveSaved}" ToolTip="{Binding RemoveSavedTip}" />
-                <TextBlock Style="{StaticResource Help}" Margin="10,0,0,0" VerticalAlignment="Center" Text="{Binding SavedStatus}" />
+                <controls:HelpText Margin="10,0,0,0" VerticalAlignment="Center" Full="{Binding SavedStatus}" />
             </DockPanel>
             <DataGrid x:Name="savedGrid" ItemsSource="{Binding Saved}" SelectedItem="{Binding SelectedSaved, Mode=TwoWay}"
                       AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
@@ -211,7 +211,7 @@
 
             <CheckBox Margin="0,12,0,2" Content="{Binding FallbackText}" IsChecked="{Binding OwnNameAsKey, Mode=TwoWay}"
                       IsEnabled="{Binding SavedUsable}" ToolTip="{Binding FallbackNote}" />
-            <TextBlock Style="{StaticResource Help}" Margin="22,0,0,0" Text="{Binding FallbackNote}" />
+            <controls:HelpText Margin="22,0,0,0" Full="{Binding FallbackNote}" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

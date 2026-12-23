@@ -75,6 +75,8 @@ public partial class App
         JetBlackEngineLib.Data.World.BgdaWorldLight.Show = WorldLightSetting;
         ThemeManager.Apply(ThemeManager.Parse(Settings.Get("Appearance.Theme", nameof(AppTheme.Dark))));
 
+        Controls.HelpText.ShowAll = Settings.Get(Controls.HelpText.ShowAllSetting, false);
+
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         base.OnStartup(e);
     }

@@ -70,7 +70,7 @@ public partial class ArmourRecolourWindow : Window
 
         if (ArmourScene.OwnPartsText(_own) is { } ownText)
         {
-            keepText.Text = ownText;
+            keepText.Full = ownText;
             keepBox.Visibility = Visibility.Visible;
             keepText.Visibility = Visibility.Visible;
             keepBox.Checked += (_, _) => UpdatePreview();

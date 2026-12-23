@@ -64,6 +64,7 @@ public partial class AddObjectWindow : Window
         string? archive = null, string? dataPath = null)
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _gob = gob;
         _dataPath = dataPath;
@@ -160,7 +161,7 @@ public partial class AddObjectWindow : Window
         XBox.Text = Format(position.X);
         YBox.Text = Format(position.Y);
         ZBox.Text = Format(position.Z);
-        PlacementHint.Text = placementHint + " Positions are in the level's units, as in the properties panel.";
+        PlacementHint.Full = placementHint + " Positions are in the level's units, as in the properties panel.";
 
         // Start where the archive leads: the classes that use it, or the models it holds.
         var start = archive == null ? null : archives.FirstOrDefault(a => a.Name.Equals(archive, StringComparison.OrdinalIgnoreCase));
@@ -371,7 +372,7 @@ public partial class AddObjectWindow : Window
         ClassList.ItemsSource = view;
         ClassList.SelectedItem = shown.Contains(selected) ? selected : shown.FirstOrDefault();
         if (ClassList.SelectedItem != null) ClassList.ScrollIntoView(ClassList.SelectedItem);
-        GroupInfo.Text = group == null
+        GroupInfo.Full = group == null
             ? "Everything the game's object factory makes, by kind. Show picks one kind."
             : BgdaObjectGroups.Summary(group.Value);
     }
@@ -381,7 +382,7 @@ public partial class AddObjectWindow : Window
         ClearProblem();
         if (ClassList.SelectedItem is not ClassChoice choice)
         {
-            ClassInfo.Text = ClassList.Items.Count == 0
+            ClassInfo.Full = ClassList.Items.Count == 0
                 ? (GroupBox.SelectedItem is GroupChoice { Group: not null }
                     ? "Nothing of this kind matches the search: Show “Everything” looks through all of them."
                     : "Nothing matches the search.")
@@ -526,7 +527,7 @@ public partial class AddObjectWindow : Window
         if (c.Name == LevelObjects.DragonClass && !InGob(c.Archive ?? ""))
             text += " Where the level hasn't Ciraxis already, his archive takes about 2.1 MB of its memory: the level budget shows " +
                     "whether it has room.";
-        ClassInfo.Text = intro + text + " " + BgdaObjectGroups.UsageText(c.Name);
+        ClassInfo.Full = intro + text + " " + BgdaObjectGroups.UsageText(c.Name);
         UpdateItemPropNote();
     }
 
@@ -623,7 +624,7 @@ public partial class AddObjectWindow : Window
         if (TextureBox.SelectedIndex < 0 && TextureBox.Items.Count > 0) TextureBox.SelectedIndex = 0;
 
         ShowParts();
-        ModelInfo.Text =
+        ModelInfo.Full =
             "The game shows it with its UserParamProp object: the model, with the texture, playing the animation " +
             "over and over. It doesn't talk, walk about or fight. It takes one of the level's " +
             $"{SlotName(BgdaObjectClasses.Find(LevelObjects.ModelPropClass)?.Size ?? 0)}." +
@@ -694,7 +695,7 @@ public partial class AddObjectWindow : Window
         var parts = _parts;
         if (parts == null || _partChoices.Count == 0)
         {
-            PartsInfo.Text = "";
+            PartsInfo.Full = "";
             PartsProblem.Visibility = Visibility.Collapsed;
             return;
         }
@@ -705,18 +706,18 @@ public partial class AddObjectWindow : Window
         if (chosen != 0)
         {
             used = chosen;
-            PartsInfo.Text = LevelModelPropCheck.DrawnText(parts, chosen) + $" animMask={chosen} goes into its properties" +
+            PartsInfo.Full = LevelModelPropCheck.DrawnText(parts, chosen) + $" animMask={chosen} goes into its properties" +
                              (typed != null ? ", before the one typed below, so the game reads this one." : ".");
         }
         else if (typed is { } value and not 0)
         {
             used = value;
-            PartsInfo.Text = LevelModelPropCheck.DrawnText(parts, value) + " (the animMask= typed below)";
+            PartsInfo.Full = LevelModelPropCheck.DrawnText(parts, value) + " (the animMask= typed below)";
         }
         else
         {
             used = 0;
-            PartsInfo.Text = LevelModelPropCheck.DrawnText(parts, null) + " Tick the parts to add.";
+            PartsInfo.Full = LevelModelPropCheck.DrawnText(parts, null) + " Tick the parts to add.";
         }
 
         var takenOff = LevelModelPropCheck.TakenOff(parts, used);

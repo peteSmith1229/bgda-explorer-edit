@@ -34,6 +34,8 @@ public partial class SettingsWindow : Window
         darkThemeRadio.IsChecked = ThemeManager.Current == AppTheme.Dark;
         lightThemeRadio.IsChecked = ThemeManager.Current == AppTheme.Light;
 
+        moreInfoCheckBox.IsChecked = Controls.HelpText.ShowAll;
+
         dataPathTextblock.Text = App.Settings.Get("Files.DataPath", "");
         reopenLastFileCheckBox.IsChecked = App.Settings.Get("Files.ReopenLastFile", true);
         patchNotesCheckBox.IsChecked = App.Settings.Get(ExecutableEditorWindow.PatchNotesSetting, false);
@@ -103,6 +105,8 @@ public partial class SettingsWindow : Window
 
         GameOption.SaveToSettings(game);
         App.Settings["Appearance.Theme"] = theme.ToString();
+        Controls.HelpText.ShowAll = moreInfoCheckBox.IsChecked == true;
+        App.Settings[Controls.HelpText.ShowAllSetting] = Controls.HelpText.ShowAll;
         App.Settings["Files.DataPath"] = dataPathTextblock.Text.Trim();
         App.Settings["Files.ReopenLastFile"] = reopenLastFileCheckBox.IsChecked == true;
         App.Settings[ExecutableEditorWindow.PatchNotesSetting] = patchNotesCheckBox.IsChecked == true;
@@ -167,7 +171,7 @@ public partial class SettingsWindow : Window
 
         const string helpers = " Lights and triggers keep their own shapes.";
         var mode = SelectedRenderMode();
-        renderModeHint.Text = mode switch
+        renderModeHint.Full = mode switch
         {
             ObjectRenderMode.Markers =>
                 "Every object is a marker coloured by what it is, as below. No models are loaded. The markers know Dark " +

@@ -101,9 +101,128 @@ public class AreaBuilderModelTests
     }
 
     [Test]
+    public void PieceNumbersAreWrittenAsTheyAreRead()
+    {
+        Assert.That(AreaBuilderModel.PieceText(new[] { 18, 10, 11, 16, 17, 16 }), Is.EqualTo("10, 11, 16-18"));
+        Assert.That(AreaBuilderModel.PieceText(Array.Empty<int>()), Is.Empty);
+        Assert.That(AreaBuilderModel.Pieces(AreaBuilderModel.PieceText(new[] { 1, 2, 3, 7, 9, 10 })), Is.EqualTo(new[] { 1, 2, 3, 7, 9, 10 }));
+    }
+
+    [Test]
+    public void TheLevelsOfBothFoldersAreListedAndNamesChecked()
+    {
+        Assert.That(_model.Levels(), Does.Contain(new AreaBuilderLevel("tavern", false)));
+        Assert.That(_model.NameProblem("tavern"), Does.Contain("already"));
+        Assert.That(_model.NameProblem("Inn Two"), Is.Not.Null);
+        Assert.That(_model.NameProblem("Inn2"), Is.Null);
+        _model.NewCopy("inn2", "tavern", false);
+        Assert.That(_model.Levels()[0], Is.EqualTo(new AreaBuilderLevel("inn2", true)), "one's own levels come first");
+        Assert.That(_model.NameProblem("inn2"), Does.Contain("already"));
+
+        // one that is in both folders is listed once, as one's own
+        File.Copy(Path.Combine(_work, "INN2.GOB"), Path.Combine(_work, "TAVERN.GOB"));
+        File.Copy(Path.Combine(_work, "INN2.TEX"), Path.Combine(_work, "TAVERN.TEX"));
+        Assert.That(_model.Levels().Where(l => l.Name == "tavern"), Is.EqualTo(new[] { new AreaBuilderLevel("tavern", true) }));
+    }
+
+    [Test]
+    public void EachStepCanBeUndone()
+    {
+        Assert.That(_model.UndoName, Is.Null);
+        Assert.That(() => _model.Undo(), Throws.InstanceOf<AreaBuilderException>());
+        _model.Do("make inn2", () => _model.NewCopy("inn2", "tavern", false));
+        var gob = File.ReadAllBytes(Path.Combine(_work, "INN2.GOB"));
+        var tex = File.ReadAllBytes(Path.Combine(_work, "INN2.TEX"));
+        _model.Do("take out", () => _model.TakeOut("inn2", "52, 121, 122, 54", true));
+        _model.Do("add", () => _model.SetDown("inn2", "tavern", "52,121,122,54", "60", "-150", "", 1, BgdaPieceCollision.Shape, true));
+        Assert.That(Built("inn2").World.Elements, Has.Count.EqualTo(152));
+
+        // a step that couldn't be done leaves nothing to undo
+        Assert.That(() => _model.Do("fail", () => _model.TakeOut("inn2", "999", true)), Throws.InstanceOf<AreaBuilderException>());
+        Assert.That(_model.UndoName, Is.EqualTo("add"));
+
+        Assert.That(_model.Undo(), Does.Contain("Undone: add"));
+        Assert.That(Built("inn2").World.Elements, Has.Count.EqualTo(148));
+        _model.Undo();
+        Assert.That(File.ReadAllBytes(Path.Combine(_work, "INN2.GOB")), Is.EqualTo(gob));
+        Assert.That(File.ReadAllBytes(Path.Combine(_work, "INN2.TEX")), Is.EqualTo(tex));
+
+        // changed by something else since: left alone
+        File.WriteAllBytes(Path.Combine(_work, "INN2.TEX"), new byte[] { 1 });
+        Assert.That(() => _model.Undo(), Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("something else"));
+        Assert.That(File.Exists(Path.Combine(_work, "INN2.GOB")), Is.True);
+
+        // undoing the first step takes away the files it made
+        File.WriteAllBytes(Path.Combine(_work, "INN2.TEX"), tex);
+        _model.Undo();
+        Assert.That(_model.Find("inn2"), Is.Null);
+        Assert.That(_model.Written, Is.Empty);
+        Assert.That(_model.UndoName, Is.Null);
+    }
+
+    [Test]
+    public void WhatAHoleTakesIsKnownBeforeItIsCut()
+    {
+        var (name, gob, tex) = _model.Load("tavern");
+        var area = BgdaArea.Open(name, gob, tex);
+        var corners = area.HoleTriangles(-100, -60, -190, -160, 1, -1);
+        Assert.That(corners, Has.Count.EqualTo(31 * 3));
+        Assert.That(corners.All(c => c.X is >= -190.1 and <= -99.9 && c.Y is >= -160.1 and <= -59.9 && c.Z is >= -1.1 and <= 1.1), Is.True);
+        Assert.That(area.CutHole(-190, -160, -100, -60, -1, 1).Triangles, Is.EqualTo(31), "looking changed nothing, and cutting takes the same ones");
+        Assert.That(area.HoleTriangles(-190, -160, -100, -60, -1, 1), Is.Empty);
+
+        // a box too small for any triangle grows to the ones it covers a part of, and no further than those
+        Assert.That(area.HoleTriangles(-60, -130, -50, -120, -1, 1), Is.Empty);
+        var fit = area.FitHole(-60, -130, -50, -120, -1, 1);
+        Assert.That(fit.X0 <= -60 && fit.Y0 <= -130 && fit.X1 >= -50 && fit.Y1 >= -120, Is.True);
+        Assert.That(fit.X1 - fit.X0, Is.LessThan(140));
+        Assert.That(area.HoleTriangles(fit.X0, fit.Y0, fit.X1, fit.Y1, -1, 1), Is.Not.Empty);
+    }
+
+    [Test]
+    public void WhatStandsOnAPieceIsFoundWithIt()
+    {
+        var (name, gob, tex) = _model.Load("tavern");
+        var area = BgdaArea.Open(name, gob, tex);
+        Assert.That(area.StandingOn(new[] { 71 }), Is.EqualTo(new[] { 69 }), "the candle on the table, and neither its bench nor the floor");
+        Assert.That(area.StandingOn(Array.Empty<int>()), Is.Empty);
+        Assert.That(area.StandingOn(new[] { 70 }), Does.Contain(3).And.Contain(4), "the bar, and what is built on it");
+        Assert.That(area.StandingOn(new[] { 12, 13, 30, 92 }), Is.Empty, "blocks of the building don't bring the bar and its bottles");
+    }
+
+    [Test]
+    public void ADoorsSideSaysWhatIsMissingAndFacesAwayFromIt()
+    {
+        var door = new AreaBuilderDoor();
+        Assert.That(door.Missing, Does.Contain("door is"));
+        (door.DoorX, door.DoorY) = ("-162", "-194.5");
+        Assert.That(door.Missing, Does.Contain("arrive"));
+        (door.ArriveX, door.ArriveY) = ("-162", "-130");
+        Assert.That(door.FacingDegrees, Is.EqualTo(90).Within(0.01), "straight up the map from the door");
+        door.ArriveX = "-226.5";
+        Assert.That(door.FacingDegrees, Is.EqualTo(135).Within(0.01));
+        door.Facing = "270";
+        Assert.That(door.FacingDegrees, Is.EqualTo(270));
+        Assert.That(door.Missing, Does.Contain("prompt"));
+        door.English = "Go upstairs";
+        Assert.That(door.Missing, Is.Null);
+        var fields = door.ToFields("Rooms2");
+        Assert.That(fields.PromptKey, Is.EqualTo("ToRooms2"));
+        Assert.That(fields.Facing, Is.EqualTo("270"));
+        Assert.That(fields.Prompts[0], Is.EqualTo("Go upstairs"));
+        door.Key = " Up ";
+        Assert.That(door.ToFields("rooms2").PromptKey, Is.EqualTo("Up"));
+    }
+
+    [Test]
     public void AnEmptyFloorIsLaidFurnishedAndItsShadowsPainted()
     {
-        Assert.That(_model.FloorPieces("tavern"), Does.Contain("piece 74").And.Contain("piece 57"));
+        var (name, gob, tex) = _model.Load("tavern");
+        Assert.That(AreaBuilderModel.FloorPieces(BgdaArea.Open(name, gob, tex)).Select(p => p.Element), Does.Contain(74).And.Contain(57));
+        var planned = _model.PreviewEmpty("newfloor", "tavern", 74, 8, 6);
+        Assert.That(BgdaArea.Open("newfloor", planned.Gob, planned.Tex).World.Elements, Has.Count.EqualTo(48));
+        Assert.That(Directory.Exists(_work), Is.False, "looking at the floor first writes nothing");
+        Assert.That(() => _model.PreviewEmpty("newfloor", "tavern", 42, 8, 6), Throws.InstanceOf<AreaBuilderException>());
         var text = _model.NewEmpty("hall1", "tavern", "74", "8", "6");
         Assert.That(text, Does.Contain("512 × 384 units"));
         Assert.That(() => _model.NewEmpty("hall2", "tavern", "42", "8", "6"), Throws.InstanceOf<AreaBuilderException>());

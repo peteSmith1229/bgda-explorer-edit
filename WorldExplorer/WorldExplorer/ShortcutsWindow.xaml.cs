@@ -14,6 +14,7 @@ public partial class ShortcutsWindow : Window
     public ShortcutsWindow()
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
 
         Groups.ItemsSource = new[]

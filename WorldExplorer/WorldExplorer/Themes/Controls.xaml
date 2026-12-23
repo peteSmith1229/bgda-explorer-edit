@@ -124,6 +124,23 @@
         <Setter Property="Padding" Value="10,8" />
     </Style>
 
+    <!-- The number of a step in a window that is worked through from the top: (1) Pick a part. -->
+    <Style x:Key="StepNumber" TargetType="ContentControl">
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="Margin" Value="0,0,10,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Border Width="22" Height="22" CornerRadius="11" Background="{DynamicResource Brush.Accent}">
+                        <TextBlock Text="{TemplateBinding Content}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource Brush.OnAccent}" />
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- Keyboard shortcut chip, e.g. [Ctrl] [O]. -->
     <Style x:Key="KeyChip" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource Brush.Control}" />
@@ -305,8 +322,9 @@
             <Trigger Property="ToggleButton.IsChecked" Value="True">
                 <Setter TargetName="Bd" Property="Background"
                         Value="{Binding Path=(controls:ControlAssist.CheckedBackground), RelativeSource={RelativeSource TemplatedParent}}" />
+                <!-- set on the button itself, which has no templated parent -->
                 <Setter Property="Foreground"
-                        Value="{Binding Path=(controls:ControlAssist.CheckedForeground), RelativeSource={RelativeSource TemplatedParent}}" />
+                        Value="{Binding Path=(controls:ControlAssist.CheckedForeground), RelativeSource={RelativeSource Self}}" />
             </Trigger>
             <Trigger Property="IsMouseOver" Value="True">
                 <Setter TargetName="Bd" Property="Background"

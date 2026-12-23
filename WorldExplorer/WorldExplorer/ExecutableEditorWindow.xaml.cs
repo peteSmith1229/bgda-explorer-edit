@@ -323,6 +323,7 @@ public partial class ExecutableEditorWindow : Window
     public ExecutableEditorWindow(BgdaExecutable exe)
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _exe = exe;
         _openedBytes = exe.ToArray();
@@ -988,7 +989,7 @@ public partial class ExecutableEditorWindow : Window
         var want = hudLayoutCheck.IsChecked == true;
         hudLayoutCheck.IsEnabled = state != HudLayoutState.Unrecognized;
         hudLayoutCheck.ToolTip = state == HudLayoutState.Unrecognized ? detail : null;
-        hudLayoutStatus.Text = state switch
+        hudLayoutStatus.Full = state switch
         {
             HudLayoutState.Unrecognized => detail,
             HudLayoutState.On or HudLayoutState.Outdated when !want =>
@@ -1027,7 +1028,7 @@ public partial class ExecutableEditorWindow : Window
     {
         var state = _exe.GetThreePlayerState(out var detail);
         var want = threePlayerCheck.IsChecked == true;
-        threePlayerStatus.Text = state switch
+        threePlayerStatus.Full = state switch
         {
             ThreePlayerState.Off when want =>
                 "Three players will be turned on when you save. The file grows from " +
@@ -1120,7 +1121,7 @@ public partial class ExecutableEditorWindow : Window
             text = state is ThreePlayerState.On or ThreePlayerState.Outdated ? ThreePlayerCutscenes.DescribeTurnOff(_cutscenes) : null;
         }
 
-        threePlayerCutscenesStatus.Text = text ?? "";
+        threePlayerCutscenesStatus.Full = text ?? "";
         threePlayerCutscenesStatus.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -1241,7 +1242,7 @@ public partial class ExecutableEditorWindow : Window
     }
 
     private void UpdateDifficultyStatus() =>
-        difficultyStatus.Text = _exe.GetDifficultyState() switch
+        difficultyStatus.Full = _exe.GetDifficultyState() switch
         {
             DifficultyCodeState.Stock => "This executable has the original difficulty code.",
             DifficultyCodeState.Table => "This executable has edited difficulty scaling.",

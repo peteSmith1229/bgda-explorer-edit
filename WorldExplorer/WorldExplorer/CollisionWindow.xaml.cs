@@ -38,6 +38,7 @@ public partial class CollisionWindow : Window
     public CollisionWindow(LevelViewModel level, Action<double, double, double>? show3D)
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         _level = level;
         _show3D = show3D;
         _model = new CollisionMapModel(level);

@@ -79,8 +79,7 @@
                 <TextBlock Text="TEXTURE" Style="{StaticResource SectionLabel}" />
                 <ComboBox x:Name="editor_TextureBox" SelectionChanged="TextureBox_SelectionChanged"
                           ToolTip="Shows this piece with the texture of another copy of it nearby. Picking one changes it straight away; Undo puts it back." />
-                <TextBlock x:Name="editor_TextureNote" Style="{StaticResource FieldLabel}" Margin="0,6,0,0"
-                           TextWrapping="Wrap" />
+                <controls:HelpText x:Name="editor_TextureNote" Margin="0,6,0,0" />
 
                 <!-- The texture's picture out to a paint program and back (BgdaWorldTex writes the .TEX). -->
                 <StackPanel x:Name="editor_TexturePicturePanel" Orientation="Horizontal" Margin="0,10,0,0">
@@ -98,8 +97,8 @@
                  collision record takes it along on save (BgdaWorldLayout); collision drawn into one
                  map for a whole level, as in the Tavern, doesn't follow its elements yet. -->
             <Border Style="{StaticResource Callout}" Margin="0,16,0,0">
-                <TextBlock FontSize="12" TextWrapping="Wrap"
-                           Text="A piece with its own collision (most dungeon pieces) takes it along when moved, turned, copied or deleted. Where one map holds a whole level's collision (the Tavern), it stays where it was for now." />
+                <controls:HelpText Text="Most pieces take their collision with them when moved."
+                                   More="A piece with its own collision (most dungeon pieces) takes it along when moved, turned, copied or deleted. Where one map holds a whole level's collision (the Tavern), it stays where it was for now." />
             </Border>
         </StackPanel>
 
@@ -159,8 +158,7 @@
                      ToolTip="One property per line, e.g. name=Bartender" />
             <!-- An ItemProp's item= (LevelItemPropCheck) or a Beholder's scale= (LevelBeholderCheck) checked as you type: what
                  the game makes of it, and what is wrong. -->
-            <TextBlock x:Name="editor_Obj_ItemNote" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed"
-                       Foreground="{DynamicResource Brush.TextSecondary}" />
+            <controls:HelpText x:Name="editor_Obj_ItemNote" Margin="0,8,0,0" Visibility="Collapsed" />
             <TextBlock x:Name="editor_Obj_ItemProblem" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"
                        Foreground="{DynamicResource Brush.Danger}" />
         </StackPanel>

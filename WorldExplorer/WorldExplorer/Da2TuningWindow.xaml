@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:WorldExplorer.Controls"
         Style="{StaticResource Window.Dialog}" WindowStartupLocation="CenterOwner"
-        Title="Executable Tuning — Dark Alliance II" Height="680" Width="1120" MinHeight="460" MinWidth="760">
+        Title="Executable Tuning — Dark Alliance II" Height="840" Width="1320" MinHeight="460" MinWidth="760">
     <!-- The same tabs, in the same order and layout, as Dark Alliance 1's Executable Tuning (ExecutableEditorWindow),
          then the two Dark Alliance II has more of: Creatures and Levels. DataContext: Da2TuningModel. -->
     <Window.Resources>
@@ -52,11 +52,8 @@
             <DockPanel>
                 <controls:GeometryIcon Data="{StaticResource Icon.Info}" Margin="0,1,10,0" VerticalAlignment="Top"
                                        Fill="{DynamicResource Brush.Accent}" />
-                <TextBlock TextWrapping="Wrap" FontSize="12">
-                    <Run Text="Tunes Dark Alliance II (USA, SLUS_206.75 v1.03) through its PCSX2 cheat file, SLUS-20675_B0859096.pnach, with the three-player mod in it." />
-                    <Run Text="The executable is never changed (PCSX2 finds the cheat file by its CRC): every edit becomes the group [WorldExplorer - executable tuning], written once when the game boots." />
-                    <Run Text="Stats and XP apply to NEW characters and future level-ups; items, loot and monsters to every game, saved ones too. Tick the groups in PCSX2's cheat list, then restart the game." />
-                </TextBlock>
+                <controls:HelpText Margin="0" Text="Changes Dark Alliance II through its PCSX2 cheat file. The game itself is never changed. Tick the groups in PCSX2's cheat list, then restart the game."
+                                   More="Tunes Dark Alliance II (USA, SLUS_206.75 v1.03) through its PCSX2 cheat file, SLUS-20675_B0859096.pnach, with the three-player mod in it.&#x0a;The executable is never changed (PCSX2 finds the cheat file by its CRC): every edit becomes the group [WorldExplorer - executable tuning], written once when the game boots.&#x0a;Stats and XP apply to NEW characters and future level-ups; items, loot and monsters to every game, saved ones too. Tick the groups in PCSX2's cheat list, then restart the game." />
             </DockPanel>
         </Border>
 
@@ -84,7 +81,8 @@
                         <ColumnDefinition Width="3*" MinWidth="420" />
                     </Grid.ColumnDefinitions>
                     <DockPanel Grid.Column="0">
-                        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="Total XP required to reach each level (the game stops at level 40). Must start at 0 and strictly increase, up to 99,999,998. Lower values = faster levelling; applies to future level-ups." />
+                        <controls:HelpText DockPanel.Dock="Top" Text="Total XP needed for each level. Lower numbers mean faster levelling."
+                                           More="Total XP required to reach each level (the game stops at level 40). Must start at 0 and strictly increase, up to 99,999,998. Lower values = faster levelling; applies to future level-ups." />
                         <DataGrid CanUserDeleteRows="False" ItemsSource="{Binding Xp}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Level" Binding="{Binding Level}" IsReadOnly="True" Width="70" />
@@ -95,8 +93,8 @@
                     <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel Margin="0,0,14,8">
                             <TextBlock Text="XP FROM KILLS" Style="{StaticResource Heading}" Margin="0,0,0,6" />
-                            <TextBlock Style="{StaticResource Help}" Text="A kill's XP rating (Monster HP tab) is divided by the levels of all the players in the game added up and raised to the exponent; that, times the share, is shared out: with two or more players alive each living player gets the part below, a lone survivor gets it all. Lyran, trolls and owlbears pay through code of their own." />
-                            <TextBlock Style="{StaticResource Help}" Text="With the three-player mod the third player's level counts in the sum while the rating stays the two-player one, so each of three players gets about 54 % of what each of two would (doubling the creatures of a level brings the pace back to about 1.1 times the two-player one)." />
+                            <controls:HelpText Text="How the XP of a kill is shared between players."
+                                               More="A kill's XP rating (Monster HP tab) is divided by the levels of all the players in the game added up and raised to the exponent; that, times the share, is shared out: with two or more players alive each living player gets the part below, a lone survivor gets it all. Lyran, trolls and owlbears pay through code of their own.&#x0a;With the three-player mod the third player's level counts in the sum while the rating stays the two-player one, so each of three players gets about 54 % of what each of two would (doubling the creatures of a level brings the pace back to about 1.1 times the two-player one)." />
                             <DataGrid CanUserDeleteRows="False" ItemsSource="{Binding KillXp}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
                                       PreviewMouseWheel="NestedGrid_PreviewMouseWheel">
                                 <DataGrid.Columns>
@@ -120,11 +118,13 @@
                                 <TextBlock Style="{StaticResource FieldLabel}" Text="players of level" />
                                 <TextBox Style="{StaticResource Field}" Text="{Binding ExampleLevel, UpdateSourceTrigger=PropertyChanged}" />
                             </WrapPanel>
-                            <TextBlock Style="{StaticResource Help}" Margin="0,6,0,0" Text="{Binding XpExample}" />
-                            <TextBlock Style="{StaticResource Help}" Text="A goblin in Trollbark Forest is rated 98 with two or three players (28 alone: the two-player XP factor, Three Players tab, divides it); the Monster HP tab shows every creature's rating for a level." />
+                            <controls:HelpText Margin="0,6,0,0" Full="{Binding XpExample}" />
+                            <controls:HelpText Text="What a kill is worth before it is shared out, with an example creature."
+                                               More="A goblin in Trollbark Forest is rated 98 with two or three players (28 alone: the two-player XP factor, Three Players tab, divides it); the Monster HP tab shows every creature's rating for a level." />
 
                             <TextBlock Text="XP BONUSES" Style="{StaticResource Heading}" />
-                            <TextBlock Style="{StaticResource Help}" Text="Added to every XP gain, kills and quests alike. The game adds XP ÷ trunc(1 ÷ bonus): 9 % gives 1/11, 3 % gives 1/33, a 5 % point 1/20; all of them together at most +100 %." />
+                            <controls:HelpText Text="Bonuses added to every XP gain, up to +100% in all."
+                                               More="Added to every XP gain, kills and quests alike. The game adds XP ÷ trunc(1 ÷ bonus): 9 % gives 1/11, 3 % gives 1/33, a 5 % point 1/20; all of them together at most +100 %." />
                             <DataGrid CanUserDeleteRows="False" ItemsSource="{Binding XpBonuses}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
                                       PreviewMouseWheel="NestedGrid_PreviewMouseWheel">
                                 <DataGrid.Columns>
@@ -143,7 +143,8 @@
             <!-- ═════════════════════════════ Starting Stats ═════════════════════════════ -->
             <TabItem Header="Starting Stats">
                 <DockPanel Margin="0,2,0,0">
-                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="Starting ability scores per class (1–30). Applied when a NEW character of that class is created. Vahn, Adrianna and Kromlech are the DA1 heroes' rows of the game's table, which the three-player mod uses for them." />
+                    <controls:HelpText DockPanel.Dock="Top" Text="Starting scores for new characters, from 1 to 30."
+                                       More="Starting ability scores per class (1–30). Applied when a NEW character of that class is created. Vahn, Adrianna and Kromlech are the DA1 heroes' rows of the game's table, which the three-player mod uses for them." />
                     <DataGrid CanUserDeleteRows="False" ItemsSource="{Binding Stats}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Class" Binding="{Binding ClassName}" IsReadOnly="True" Width="260" />
@@ -166,8 +167,8 @@
                             <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="Energy cost, damage range, and effect colours for each feat / spell (the game's 102 ability templates)." />
                             <Expander DockPanel.Dock="Top" Header="How the columns work" Margin="0,0,0,8">
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource Help}" Text="Learning a feat copies its template into one of the character's 24 spell slots, so an edit reaches what a character learns afterwards; a slot in a saved character keeps the values it was learned with. Energy is the cost of rank 1; each rank above adds '+ per rank'. Types marked 'per frame' (Burning Hands, Snowblind, Lightning Bolt, Enervation, Life Drain) bill their energy every frame while held; /sec is that × 60." />
-                                    <TextBlock Style="{StaticResource Help}" Text="Glow = the aura over the caster's hands (0–255). Light = the colour the effect casts on the surroundings (0–65,535; some ship above 255). Coefficient is a per-level scaling value. The first 0x48 bytes of a template are byte for byte Dark Alliance 1's for the spells both games have." />
+                                    <controls:HelpText Text="Energy, damage and looks of each spell. Changes apply to feats learned from now on."
+                                                       More="Learning a feat copies its template into one of the character's 24 spell slots, so an edit reaches what a character learns afterwards; a slot in a saved character keeps the values it was learned with. Energy is the cost of rank 1; each rank above adds '+ per rank'. Types marked 'per frame' (Burning Hands, Snowblind, Lightning Bolt, Enervation, Life Drain) bill their energy every frame while held; /sec is that × 60.&#x0a;Glow = the aura over the caster's hands (0–255). Light = the colour the effect casts on the surroundings (0–65,535; some ship above 255). Coefficient is a per-level scaling value. The first 0x48 bytes of a template are byte for byte Dark Alliance 1's for the spells both games have." />
                                 </StackPanel>
                             </Expander>
                             <DataGrid CanUserDeleteRows="False" ItemsSource="{Binding Abilities}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
@@ -201,7 +202,8 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Style="{StaticResource Help}" Text="The feat tables of the seven DA2 classes: how many ranks a feat has (1–5) and its base cost (1–127). A rank costs base × rank when the base is 1–4, otherwise base + (rank − 1)^1.6 rounded down; the four DA1 spells below have price tables of their own. The mod's feat price group (Feat prices) replaces the prices of the feats on its list. The DA1 heroes' tables are the mod's own." />
+                            <controls:HelpText Grid.Row="0" Text="How many ranks each feat has, and what it costs."
+                                               More="The feat tables of the seven DA2 classes: how many ranks a feat has (1–5) and its base cost (1–127). A rank costs base × rank when the base is 1–4, otherwise base + (rank − 1)^1.6 rounded down; the four DA1 spells below have price tables of their own. The mod's feat price group (Feat prices) replaces the prices of the feats on its list. The DA1 heroes' tables are the mod's own." />
                             <DataGrid CanUserDeleteRows="False" Grid.Row="1" ItemsSource="{Binding ClassFeats}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Class" Binding="{Binding ClassName}" IsReadOnly="True" Width="100" />
@@ -231,7 +233,8 @@
                         <DockPanel Margin="0,4,0,0">
                             <StackPanel DockPanel.Dock="Top">
                                 <CheckBox Content="[Feats - new rank costs, Vahn + Borador + Kromlech extras]" IsChecked="{Binding IncludeFeatPrices}" Style="{StaticResource Option}" Margin="0,2,0,0" />
-                                <TextBlock Style="{StaticResource OptionHelp}" Text="The three-player mod's feat group: the feat points each rank costs (1–255) for the feats listed here; feats not listed keep the game's prices (Class feats). A price is per feat, so a feat several characters have changes for all of them. The group also gives Vahn the five-rank Accuracy and Precise Shot (usable with bows), Borador Exploding Arrows (usable with crossbows) and Enchant Arrows, and Kromlech Power Attack, Sunder and Cleave. Leave later ranks empty for a feat with fewer ranks." />
+                                <controls:HelpText Text="Feat-point price of each rank. Feats not listed keep the game's prices."
+                                                   More="The three-player mod's feat group: the feat points each rank costs (1–255) for the feats listed here; feats not listed keep the game's prices (Class feats). A price is per feat, so a feat several characters have changes for all of them. The group also gives Vahn the five-rank Accuracy and Precise Shot (usable with bows), Borador Exploding Arrows (usable with crossbows) and Enchant Arrows, and Kromlech Power Attack, Sunder and Cleave. Leave later ranks empty for a feat with fewer ranks." />
                             </StackPanel>
                             <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
                                 <TextBlock Style="{StaticResource FieldLabel}" Text="Feat" />
@@ -264,7 +267,8 @@
                 <TabControl Margin="0,2,0,0">
                     <TabItem Header="Items">
                         <DockPanel Margin="0,4,0,0">
-                            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="The game's 83 base items: weight (0–1,000), gold value (1–10,000,000) and armour (0–255). Items in the game and in saves point at their row, so an edit reaches every such item. Random loot and the shops' random stock choose bases by their value (Loot)." />
+                            <controls:HelpText DockPanel.Dock="Top" Text="Weight, gold value and armour of the game's 83 base items. Changes reach every item, saved ones too."
+                                               More="The game's 83 base items: weight (0–1,000), gold value (1–10,000,000) and armour (0–255). Items in the game and in saves point at their row, so an edit reaches every such item. Random loot and the shops' random stock choose bases by their value (Loot)." />
                             <DataGrid CanUserDeleteRows="False" ItemsSource="{Binding Items}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="Item" Binding="{Binding Name}" IsReadOnly="True" Width="220" />
@@ -282,10 +286,12 @@
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="0,4,14,8">
                                 <CheckBox Content="[Shops - fresh random stock every visit, more items]" IsChecked="{Binding IncludeShops}" Style="{StaticResource Option}" Margin="0,2,0,0" />
-                                <TextBlock Style="{StaticResource OptionHelp}" Text="The three-player mod's shop group: shops roll their stock afresh each time they open; the weapons and armour tabs are all random items, the other tab keeps its potions and gems and adds random ones. (The game only had random stock on Extreme, 17 / 17 / 8 items that came out the same every visit; on the other difficulties every shopkeeper sells a fixed list per act.) Takes effect at the next shop visit." />
+                                <controls:HelpText Text="Shops sell new random items each time they open."
+                                                   More="The three-player mod's shop group: shops roll their stock afresh each time they open; the weapons and armour tabs are all random items, the other tab keeps its potions and gems and adds random ones. (The game only had random stock on Extreme, 17 / 17 / 8 items that came out the same every visit; on the other difficulties every shopkeeper sells a fixed list per act.) Takes effect at the next shop visit." />
 
                                 <TextBlock Text="GOLD VALUE OF A RANDOM ITEM, PER ACT" Style="{StaticResource Heading}" />
-                                <TextBlock Style="{StaticResource Help}" Text="Each random item is priced between the lowest and the highest value of its kind for the act the level is in (1 to 5,000,000 gold)." />
+                                <controls:HelpText Text="The price range for random items in each act."
+                                                   More="Each random item is priced between the lowest and the highest value of its kind for the act the level is in (1 to 5,000,000 gold)." />
                                 <DataGrid CanUserDeleteRows="False" x:Name="shopActGrid" ItemsSource="{Binding ShopActs}" AutoGenerateColumns="False" CanUserAddRows="False"
                                           HeadersVisibility="Column" HorizontalAlignment="Left" MinWidth="720" PreviewMouseWheel="NestedGrid_PreviewMouseWheel">
                                     <DataGrid.Columns>
@@ -300,7 +306,8 @@
                                 </DataGrid>
 
                                 <TextBlock Text="ITEMS PER TAB AND EXTREME" Style="{StaticResource Heading}" />
-                                <TextBlock Style="{StaticResource Help}" Text="How many random items each tab gets (0–64), and on Extreme the lowest value a random item can have from act 2 on (potions and gems keep their prices)." />
+                                <controls:HelpText Text="How many random items each shop tab gets."
+                                                   More="How many random items each tab gets (0–64), and on Extreme the lowest value a random item can have from act 2 on (potions and gems keep their prices)." />
                                 <DataGrid CanUserDeleteRows="False" x:Name="shopKindGrid" ItemsSource="{Binding ShopKinds}" AutoGenerateColumns="False" CanUserAddRows="False"
                                           HeadersVisibility="Column" HorizontalAlignment="Left" MinWidth="460" PreviewMouseWheel="NestedGrid_PreviewMouseWheel">
                                     <DataGrid.Columns>
@@ -317,10 +324,10 @@
                     <TabItem Header="Loot">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Margin="0,4,14,8">
-                                <TextBlock Style="{StaticResource Help}" Text="What a kill drops. A creature's death code rolls gold (one to three piles), a potion and an item with its own four values below; the level's gold and item value grow with its monster level and act, and Extreme adds 60 to that level (90 in the act-1 levels; Hard is Normal for loot). Every kill rolls on its own: twice the creatures is twice the loot." />
+                                <controls:HelpText Text="What each creature drops when killed. Grey cells can't be changed on their own."
+                                                   More="What a kill drops. A creature's death code rolls gold (one to three piles), a potion and an item with its own four values below; the level's gold and item value grow with its monster level and act, and Extreme adds 60 to that level (90 in the act-1 levels; Hard is Normal for loot). Every kill rolls on its own: twice the creatures is twice the loot.&#x0a;Gold × scales the creature's piles, the pile chance is each pile's chance (above 1 = always), the quality level (0–9) picks the row of the quality table, the drop chance is the chance of an item (a potion has twice that). A drop chance below 1 is halved first; 1.0 and more is not. Grey cells are shared with another value in the code (most gold scales are the 2.0 the throw speed uses too) or computed. The last two columns: the chance of an item and of a potion per kill, with one player and with two or three (the mod counts two), before the players' treasure bonus." />
 
                                 <TextBlock Text="DROPS BY CREATURE" Style="{StaticResource Heading}" Margin="0,4,0,6" />
-                                <TextBlock Style="{StaticResource Help}" Text="Gold × scales the creature's piles, the pile chance is each pile's chance (above 1 = always), the quality level (0–9) picks the row of the quality table, the drop chance is the chance of an item (a potion has twice that). A drop chance below 1 is halved first; 1.0 and more is not. Grey cells are shared with another value in the code (most gold scales are the 2.0 the throw speed uses too) or computed. The last two columns: the chance of an item and of a potion per kill, with one player and with two or three (the mod counts two), before the players' treasure bonus." />
                                 <DataGrid CanUserDeleteRows="False" x:Name="dropGrid" ItemsSource="{Binding Drops}" AutoGenerateColumns="False" CanUserAddRows="False"
                                           HeadersVisibility="Column" MaxHeight="420" FrozenColumnCount="1">
                                     <DataGrid.Columns>
@@ -334,7 +341,8 @@
                                 </DataGrid>
 
                                 <TextBlock Text="HOW A DROP IS ROLLED" Style="{StaticResource Heading}" />
-                                <TextBlock Style="{StaticResource Help}" Text="The drop routine, the same for every creature: the drop chance (below 1 times the first factor, plus the treasure bonus) decides an item; gold comes in one to three piles of ('least' + 0 .. 'spread' − 1) × the creature's 'Gold ×' × the 'gold factor' × the level's gold value; an item is worth the quality factor × 'item value' × the level's item value × ('least' + 0 .. 'spread')." />
+                                <controls:HelpText Text="How a drop is decided, for every creature."
+                                                   More="The drop routine, the same for every creature: the drop chance (below 1 times the first factor, plus the treasure bonus) decides an item; gold comes in one to three piles of ('least' + 0 .. 'spread' − 1) × the creature's 'Gold ×' × the 'gold factor' × the level's gold value; an item is worth the quality factor × 'item value' × the level's item value × ('least' + 0 .. 'spread')." />
                                 <DataGrid CanUserDeleteRows="False" ItemsSource="{Binding DropRules}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
                                           PreviewMouseWheel="NestedGrid_PreviewMouseWheel">
                                     <DataGrid.Columns>
@@ -346,7 +354,8 @@
                                 </DataGrid>
 
                                 <TextBlock Text="QUALITY TABLE" Style="{StaticResource Heading}" />
-                                <TextBlock Style="{StaticResource Help}" Text="The chance of a poor roll (item value × the poor factor, 0.5), a plain one (× 1) and a good one (× the good factor, 3) for each quality level; a creature's level between two rows mixes them (the goblin's 1.8: 74 % poor, 22.6 % plain, 3.4 % good). Good is the rest." />
+                                <controls:HelpText Text="Chances of a poor, plain or good item at each quality level."
+                                                   More="The chance of a poor roll (item value × the poor factor, 0.5), a plain one (× 1) and a good one (× the good factor, 3) for each quality level; a creature's level between two rows mixes them (the goblin's 1.8: 74 % poor, 22.6 % plain, 3.4 % good). Good is the rest." />
                                 <DataGrid CanUserDeleteRows="False" ItemsSource="{Binding Quality}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
                                           HorizontalAlignment="Left" MinWidth="460" PreviewMouseWheel="NestedGrid_PreviewMouseWheel">
                                     <DataGrid.Columns>
@@ -358,7 +367,8 @@
                                 </DataGrid>
 
                                 <TextBlock Text="GOLD AND ITEM VALUE OF A LEVEL" Style="{StaticResource Heading}" />
-                                <TextBlock Style="{StaticResource Help}" Text="((monster level + the act's offset) × per level + base) × 0.5 × scale. Gold piles and items scale with these. Acts 2 and 3 share their gold 'per level' and 'base', acts 3 and 4 their item value ones (one constant in the code): a change shows in both rows." />
+                                <controls:HelpText Text="How gold and item value grow with the monster level in each act."
+                                                   More="((monster level + the act's offset) × per level + base) × 0.5 × scale. Gold piles and items scale with these. Acts 2 and 3 share their gold 'per level' and 'base', acts 3 and 4 their item value ones (one constant in the code): a change shows in both rows." />
                                 <DataGrid CanUserDeleteRows="False" x:Name="curveGrid" ItemsSource="{Binding Curves}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
                                           HorizontalAlignment="Left" MinWidth="760" PreviewMouseWheel="NestedGrid_PreviewMouseWheel">
                                     <DataGrid.Columns>
@@ -386,10 +396,11 @@
                                         <ComboBoxItem Content="Extreme" />
                                     </ComboBox>
                                 </WrapPanel>
-                                <TextBlock Style="{StaticResource Help}" Margin="0,6,0,0" Text="{Binding LootExample}" />
+                                <controls:HelpText Margin="0,6,0,0" Full="{Binding LootExample}" />
 
                                 <TextBlock Text="POTIONS" Style="{StaticResource Heading}" />
-                                <TextBlock Style="{StaticResource Help}" Text="A dropped potion is healing, recall or rejuvenation (the rest). Its tier (monster level × per level, + the act's bonus, or the Extreme tier) plus a random part makes it lesser, normal or extra." />
+                                <controls:HelpText Text="Which potion drops, and how strong it is."
+                                                   More="A dropped potion is healing, recall or rejuvenation (the rest). Its tier (monster level × per level, + the act's bonus, or the Extreme tier) plus a random part makes it lesser, normal or extra." />
                                 <DataGrid CanUserDeleteRows="False" ItemsSource="{Binding PotionRules}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
                                           PreviewMouseWheel="NestedGrid_PreviewMouseWheel">
                                     <DataGrid.Columns>
@@ -401,7 +412,8 @@
                                 </DataGrid>
 
                                 <TextBlock Text="RANSACK (BORADOR)" Style="{StaticResource Heading}" />
-                                <TextBlock Style="{StaticResource Help}" Text="Borador's feat Ransack (102), in the player's own code: when it fires, the target drops extra loot, with chance 'chance' + 'chance per rank' × rank, gold × 1 + 'gold scale per rank' × rank and quality 'quality per rank' × rank (pile chance and drop chance 1)." />
+                                <controls:HelpText Text="What Borador's Ransack feat adds to the loot."
+                                                   More="Borador's feat Ransack (102), in the player's own code: when it fires, the target drops extra loot, with chance 'chance' + 'chance per rank' × rank, gold × 1 + 'gold scale per rank' × rank and quality 'quality per rank' × rank (pile chance and drop chance 1)." />
                                 <DataGrid CanUserDeleteRows="False" ItemsSource="{Binding RansackRules}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column"
                                           PreviewMouseWheel="NestedGrid_PreviewMouseWheel">
                                     <DataGrid.Columns>
@@ -411,7 +423,8 @@
                                         <DataGridTextColumn Header="" Binding="{Binding Note}" IsReadOnly="True" Width="*" ElementStyle="{StaticResource Wrapped}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
-                                <TextBlock Style="{StaticResource Help}" Margin="0,8,0,0" Text="Two-player loot (gold and the drop chance × 2, the pile chance × 1.5) is on the Three Players tab. Chests and barrels take their contents from the level files." />
+                                <controls:HelpText Margin="0,8,0,0" Text="Two-player loot bonuses are on the Three Players tab."
+                                                   More="Two-player loot (gold and the drop chance × 2, the pile chance × 1.5) is on the Three Players tab. Chests and barrels take their contents from the level files." />
                                 <Button Content="Restore the game's loot" HorizontalAlignment="Left" Margin="0,6,0,0" Click="StockLoot_Click" />
                             </StackPanel>
                         </ScrollViewer>
@@ -430,17 +443,8 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" MinHeight="120" />
                     </Grid.RowDefinitions>
-                    <TextBlock Grid.Row="0" Style="{StaticResource Help}" Text="Per-monster multipliers for HP, armour, damage, attack and XP. The game computes a creature's HP as (random 12–17) × (monster level + 3.33) × 0.375 × the 'HP ×' multiplier × the difficulty's factor in act 1 (other acts: their own numbers), so a multiplier scales that creature everywhere, for every playthrough — no save editing. Grey cells can't be changed: they are computed, or shared with another value, in the game's code." />
-                    <Expander Grid.Row="1" Header="Details: editable cells, the formula, bosses and three players" Margin="0,0,0,8">
-                        <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
-                            <StackPanel Margin="0,0,8,0">
-                                <TextBlock Style="{StaticResource Help}" Text="Changing a shared cell (variants that use one value) changes all of its rows. Most multipliers are the upper half of a float in the code (lui only), so they are rounded to the nearest value that fits (1.5, 2, 2.5, 3, 4, 5 … are exact)." />
-                                <TextBlock Style="{StaticResource Help}" Text="The formula, with L the level's monster level (Levels tab), R a random roll: act 1: HP R(12–17) × (L + 3.33) × 0.375, damage up to (L + 4) × 1.1, armour (L + 9) × 0.8, XP (L + 3) × 7, attack (L + 4) × 2.42 + 3; act 2: R(12–19) × (L + 10.3) × 0.44, (L + 8) × 1.925, L + 14, (L + 14) × 8.5, (L + 8) × 3.575; act 3: R(15–22) × (L + 15) × 0.4, (L + 12) × 2.75, (L + 20) × 1.2, (L + 21) × 9, (L + 12) × 3.75; act 4: R(15–22) × (L + 35.3) × 0.35, (L + 15) × 2.42, (L + 35) × 1.4, (L + 25) × 9.5, (L + 15) × 3.52 — each times its multiplier. A placed creature's own properties (hpscale=, damagescale= …) come on top." />
-                                <TextBlock Style="{StaticResource Help}" Text="The four difficulty columns show the predicted HP range and update as you type — here and in the difficulty scaling on the Three Players tab (Extreme adds 30 to the monster level as well). With two or three players the mod keeps the game's own player count at 2, so a three-player game uses the two-player factors (HP × 1.7, damage × 1.4, XP rating × 3.5)." />
-                                <TextBlock Style="{StaticResource Help}" Text="The XP rating is what a kill is worth before it is shared out (XP per Level tab). Bosses with a fixed HP (below) ignore the formula: their HP is multiplied by the boss factor of the difficulty and × 1.7 with two or three players." />
-                            </StackPanel>
-                        </ScrollViewer>
-                    </Expander>
+                    <controls:HelpText Grid.Row="0" Text="Multiplies each creature's health, armour, damage, attack and XP. Grey cells can't be changed."
+                                       More="Per-monster multipliers for HP, armour, damage, attack and XP. The game computes a creature's HP as (random 12–17) × (monster level + 3.33) × 0.375 × the 'HP ×' multiplier × the difficulty's factor in act 1 (other acts: their own numbers), so a multiplier scales that creature everywhere, for every playthrough — no save editing. Grey cells can't be changed: they are computed, or shared with another value, in the game's code.&#x0a;Changing a shared cell (variants that use one value) changes all of its rows. Most multipliers are the upper half of a float in the code (lui only), so they are rounded to the nearest value that fits (1.5, 2, 2.5, 3, 4, 5 … are exact).&#x0a;The formula, with L the level's monster level (Levels tab), R a random roll: act 1: HP R(12–17) × (L + 3.33) × 0.375, damage up to (L + 4) × 1.1, armour (L + 9) × 0.8, XP (L + 3) × 7, attack (L + 4) × 2.42 + 3; act 2: R(12–19) × (L + 10.3) × 0.44, (L + 8) × 1.925, L + 14, (L + 14) × 8.5, (L + 8) × 3.575; act 3: R(15–22) × (L + 15) × 0.4, (L + 12) × 2.75, (L + 20) × 1.2, (L + 21) × 9, (L + 12) × 3.75; act 4: R(15–22) × (L + 35.3) × 0.35, (L + 15) × 2.42, (L + 35) × 1.4, (L + 25) × 9.5, (L + 15) × 3.52 — each times its multiplier. A placed creature's own properties (hpscale=, damagescale= …) come on top.&#x0a;The four difficulty columns show the predicted HP range and update as you type — here and in the difficulty scaling on the Three Players tab (Extreme adds 30 to the monster level as well). With two or three players the mod keeps the game's own player count at 2, so a three-player game uses the two-player factors (HP × 1.7, damage × 1.4, XP rating × 3.5).&#x0a;The XP rating is what a kill is worth before it is shared out (XP per Level tab). Bosses with a fixed HP (below) ignore the formula: their HP is multiplied by the boss factor of the difficulty and × 1.7 with two or three players." />
                     <WrapPanel Grid.Row="2" Margin="0,0,0,8">
                         <TextBlock Style="{StaticResource FieldLabel}" Text="Predict for level" />
                         <ComboBox x:Name="predictionLevelCombo" Width="190" Margin="0,0,16,0" ItemsSource="{Binding Levels}"
@@ -482,13 +486,14 @@
             <TabItem Header="Three Players">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,2,14,8">
-                        <TextBlock Style="{StaticResource Help}" Text="Three-player co-op through the three-player mod (build 51): the multitap on port 1 with a third pad bound to [Pad3], and the [3P] disc (Tools ▸ Build Three-Player ISO); 'Three Player' in the main menu starts a three-player game, and player 3 can join a loaded one. One- and two-player games play as before. Nothing is written until you save." />
+                        <controls:HelpText Text="Adds three-player co-op. Needs a multitap and the [3P] disc (Tools, Build Three-Player ISO)."
+                                           More="Three-player co-op through the three-player mod (build 51): the multitap on port 1 with a third pad bound to [Pad3], and the [3P] disc (Tools ▸ Build Three-Player ISO); 'Three Player' in the main menu starts a three-player game, and player 3 can join a loaded one. One- and two-player games play as before. Nothing is written until you save." />
 
                         <Border Style="{StaticResource Card}" Margin="0,4,0,4" Padding="14,12">
                             <StackPanel>
                                 <CheckBox Content="Enable three players  [3 Player mod]" IsChecked="{Binding IncludeMain}" FontWeight="SemiBold" />
                                 <TextBlock Style="{StaticResource Help}" Margin="24,6,0,0" Text="The mod itself (about 21,500 words of new code, moved tables and hooks). The other groups need it." />
-                                <TextBlock x:Name="mainStatusText" Style="{StaticResource Help}" Margin="24,0,0,0" />
+                                <controls:HelpText x:Name="mainStatusText" Margin="24,0,0,0" />
                                 <ItemsControl x:Name="notesList" Margin="24,0,0,0">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
@@ -503,8 +508,8 @@
                                     </StackPanel>
                                     <StackPanel Margin="0,0,16,0">
                                         <TextBlock Text="CHEAT FILE" Style="{StaticResource Text.Section}" FontSize="11" />
-                                        <TextBlock x:Name="cheatPathText" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                        <TextBlock x:Name="otherGroupsText" Style="{StaticResource Help}" Margin="0,4,0,0" />
+                                        <controls:HelpText x:Name="cheatPathText" Margin="0,4,0,0" />
+                                        <controls:HelpText x:Name="otherGroupsText" Margin="0,4,0,0" />
                                     </StackPanel>
                                 </DockPanel>
                             </StackPanel>
@@ -515,11 +520,13 @@
                             <TextBlock Style="{StaticResource FieldLabel}" Text="Sizes (%)" />
                             <TextBox Width="220" Margin="0,3,0,3" Text="{Binding HudSizes, UpdateSourceTrigger=PropertyChanged}" />
                         </StackPanel>
-                        <TextBlock Style="{StaticResource Help}" Margin="0,4,0,0" Text="One [HUD size N%] group per size, from 25 to 100 % (up to 12; leave the box empty for none). Tick one in PCSX2; with none ticked the HUD is 70 %. Build 51 has 100, 85, 60 and 50." />
+                        <controls:HelpText Margin="0,4,0,0" Text="HUD sizes to choose from in PCSX2's cheat list. With none ticked it is 70%."
+                                           More="One [HUD size N%] group per size, from 25 to 100 % (up to 12; leave the box empty for none). Tick one in PCSX2; with none ticked the HUD is 70 %. Build 51 has 100, 85, 60 and 50." />
 
                         <TextBlock Text="PLAYER 3 AND THE DA1 HEROES" Style="{StaticResource Heading}" />
                         <CheckBox Content="[P3 character - …] groups" IsChecked="{Binding IncludePlayerThree}" Style="{StaticResource Option}" />
-                        <TextBlock Style="{StaticResource OptionHelp}" Text="Ten groups that choose player 3's class: Dorn, Vhaidra, Ysuran, Borador, Allessia, Drizzt and Artemis (when player 3 joins a loaded game without one), and the DA1 heroes Vahn, Adrianna and Kromlech (forced). Without one ticked, a 'Three Player' new game lets player 3 pick on the game's character screen." />
+                        <controls:HelpText Text="Choose player 3's class from PCSX2's cheat list. With none ticked, player 3 picks in the game."
+                                           More="Ten groups that choose player 3's class: Dorn, Vhaidra, Ysuran, Borador, Allessia, Drizzt and Artemis (when player 3 joins a loaded game without one), and the DA1 heroes Vahn, Adrianna and Kromlech (forced). Without one ticked, a 'Three Player' new game lets player 3 pick on the game's character screen." />
                         <CheckBox Content="[DA1 heroes - shouts kept in sound memory]" IsChecked="{Binding IncludeShouts}" Style="{StaticResource Option}" />
                         <TextBlock Style="{StaticResource OptionHelp}" Text="The DA1 heroes' voices stay in sound memory instead of being streamed from the disc." />
 
@@ -536,10 +543,12 @@
                         </StackPanel>
                         <CheckBox Content="[TEST - Trade Way goblins with player spells]" IsChecked="{Binding IncludeTradeWay}" Style="{StaticResource Option}" FontWeight="Normal" />
                         <TextBlock Style="{StaticResource OptionHelp}" Text="Three goblins after the caravan guard on the Trade Way use Shock Arrow, Repulsion and Ball Lightning." />
-                        <TextBlock Style="{StaticResource Help}" Margin="0,10,0,0" Text="The shops and the feat prices of the mod are on the Items and Feats &amp; Spells tabs, creatures it places in levels on the Creatures tab." />
+                        <controls:HelpText Margin="0,10,0,0" Text="Shops are on the Items tab, feat prices on Feats &amp; Spells, and placed creatures on Creatures."
+                                           More="The shops and the feat prices of the mod are on the Items and Feats &amp; Spells tabs, creatures it places in levels on the Creatures tab." />
 
                         <TextBlock Text="THREE-PLAYER BALANCE" Style="{StaticResource Heading}" />
-                        <TextBlock Style="{StaticResource Help}" Text="The mod keeps the game's own player count at 2, so a three-player game has two-player monsters and loot: these factors, on top of the difficulty, apply to two- and three-player games alike (one player gets none of them). The kill XP shares are on the XP per Level tab." />
+                        <controls:HelpText Text="Monster and loot bonuses for two- and three-player games alike."
+                                           More="The mod keeps the game's own player count at 2, so a three-player game has two-player monsters and loot: these factors, on top of the difficulty, apply to two- and three-player games alike (one player gets none of them). The kill XP shares are on the XP per Level tab." />
                         <DataGrid CanUserDeleteRows="False" x:Name="twoPlayerGrid" ItemsSource="{Binding TwoPlayer}" AutoGenerateColumns="False" CanUserAddRows="False"
                                   HeadersVisibility="Column" HorizontalAlignment="Left" MinWidth="640" PreviewMouseWheel="NestedGrid_PreviewMouseWheel">
                             <DataGrid.Columns>
@@ -551,7 +560,8 @@
                         </DataGrid>
 
                         <TextBlock Text="DIFFICULTY SCALING (EVERY PLAYER COUNT)" Style="{StaticResource Heading}" />
-                        <TextBlock Style="{StaticResource Help}" Text="How each difficulty scales monsters, in one-, two- and three-player games alike; the factors above apply on top. The level bonus is added to the monster level on Extreme, which raises HP, damage and XP together. Boss HP applies to the bosses with a fixed HP (Monster HP tab). Grey cells are fixed in the game's code. Factors are 0.01–100, the level bonus 0–200." />
+                        <controls:HelpText Text="How each difficulty changes monsters, for any number of players."
+                                           More="How each difficulty scales monsters, in one-, two- and three-player games alike; the factors above apply on top. The level bonus is added to the monster level on Extreme, which raises HP, damage and XP together. Boss HP applies to the bosses with a fixed HP (Monster HP tab). Grey cells are fixed in the game's code. Factors are 0.01–100, the level bonus 0–200." />
                         <DataGrid CanUserDeleteRows="False" x:Name="difficultyGrid" ItemsSource="{Binding Difficulty}" AutoGenerateColumns="False" CanUserAddRows="False"
                                   HeadersVisibility="Column" HorizontalAlignment="Left" MinWidth="560" PreviewMouseWheel="NestedGrid_PreviewMouseWheel">
                             <DataGrid.Columns>
@@ -559,7 +569,8 @@
                                 <!-- HP, damage, level and boss columns are added by the code-behind -->
                             </DataGrid.Columns>
                         </DataGrid>
-                        <TextBlock Style="{StaticResource Help}" Margin="0,6,0,0" Text="Stock: monster HP ×0.85 / 1.2 / 1.6 / 1.3, damage ×0.85 / 1 / 1.3 / 2.3, level +0 / 0 / 0 / 30, boss HP ×0.7 / 1 / 1.3 / 1.8. Easy uses one value for HP and damage. The Normal boss factor and the Extreme level bonus are the upper half of a float (rounded to the nearest value that fits)." />
+                        <controls:HelpText Margin="0,6,0,0" Text="The game's own values, for reference."
+                                           More="Stock: monster HP ×0.85 / 1.2 / 1.6 / 1.3, damage ×0.85 / 1 / 1.3 / 2.3, level +0 / 0 / 0 / 30, boss HP ×0.7 / 1 / 1.3 / 1.8. Easy uses one value for HP and damage. The Normal boss factor and the Extreme level bonus are the upper half of a float (rounded to the nearest value that fits)." />
                         <Button Content="Restore stock difficulty" HorizontalAlignment="Left" Margin="0,4,0,0" Click="StockDifficulty_Click" />
                     </StackPanel>
                 </ScrollViewer>
@@ -568,15 +579,8 @@
             <!-- ═════════════════════════════ Creatures ═════════════════════════════ -->
             <TabItem Header="Creatures">
                 <DockPanel Margin="0,2,0,0">
-                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="Creatures the three-player mod places in a level the first time it loads, one cheat group each (tick it in PCSX2). Build 51 places the three DA1 bosses in Trollbark Forest (level trollb). Position x, y, z is in the level's units; facing is 65,536 to a full turn (16,384 = a quarter). Properties are placement properties, separated by spaces: hpscale and damagescale multiply HP and damage, armorscale armour, scale the size; attackscale and xpscale are added." />
-                    <Expander DockPanel.Dock="Top" Header="Details: room in a level, the spawn table, DA1 creatures and what is tested" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Style="{StaticResource Help}" Text="Room: the creature-sized objects (creatures, the three players, summons) the level has at load in the stock game, with the ones placed here. The game has 256 slots and crashes when they run out (dropped items and creatures from portals and containers use them too), so keep at most about 200 at load — the Levels tab shows every level's room." />
-                            <TextBlock Style="{StaticResource Help}" Text="With build 51's three bosses (any of them left out, renamed or not) the groups are written exactly as build 51 has them — tested in the game. Any other set of creatures moves the spawn table to 0xAE200 (up to 24 creatures, one enable word each): the moved table is checked by running the mod's spawn code in an emulator, not yet in the game." />
-                            <TextBlock Style="{StaticResource Help}" Text="Lilivarra and the Minotaur are DA1 creatures: their models are LILVARRA.LMP and MINOTAUR.LMP on the [3P] disc (Tools ▸ Build Three-Player ISO). Lilivarra's group also makes her hostile." />
-                            <TextBlock Style="{StaticResource Help}" Text="Fixed-HP bosses ignore hpscale (of the DA1 bosses it works on the Minotaur only); GelCube, OchreJelly and GhostMale ignore every property, and orcs apply them twice. HP above 32,767 wraps to 1. A creature type the level doesn't already have loads its model into the level's memory (Levels tab: free memory)." />
-                        </StackPanel>
-                    </Expander>
+                    <controls:HelpText DockPanel.Dock="Top" Text="Creatures added to a level. Tick each one in PCSX2's cheat list. Keep a level under about 200."
+                                       More="Creatures the three-player mod places in a level the first time it loads, one cheat group each (tick it in PCSX2). Build 51 places the three DA1 bosses in Trollbark Forest (level trollb). Position x, y, z is in the level's units; facing is 65,536 to a full turn (16,384 = a quarter). Properties are placement properties, separated by spaces: hpscale and damagescale multiply HP and damage, armorscale armour, scale the size; attackscale and xpscale are added.&#x0a;Room: the creature-sized objects (creatures, the three players, summons) the level has at load in the stock game, with the ones placed here. The game has 256 slots and crashes when they run out (dropped items and creatures from portals and containers use them too), so keep at most about 200 at load — the Levels tab shows every level's room.&#x0a;With build 51's three bosses (any of them left out, renamed or not) the groups are written exactly as build 51 has them — tested in the game. Any other set of creatures moves the spawn table to 0xAE200 (up to 24 creatures, one enable word each): the moved table is checked by running the mod's spawn code in an emulator, not yet in the game.&#x0a;Lilivarra and the Minotaur are DA1 creatures: their models are LILVARRA.LMP and MINOTAUR.LMP on the [3P] disc (Tools ▸ Build Three-Player ISO). Lilivarra's group also makes her hostile.&#x0a;Fixed-HP bosses ignore hpscale (of the DA1 bosses it works on the Minotaur only); GelCube, OchreJelly and GhostMale ignore every property, and orcs apply them twice. HP above 32,767 wraps to 1. A creature type the level doesn't already have loads its model into the level's memory (Levels tab: free memory)." />
                     <StackPanel DockPanel.Dock="Bottom" Style="{StaticResource GridButtons}">
                         <Button Content="Add" Style="{StaticResource GridButton}" controls:ControlAssist.Icon="{StaticResource Icon.Add}" Click="AddPlacement_Click" />
                         <Button Content="Duplicate" Style="{StaticResource GridButton}" controls:ControlAssist.Icon="{StaticResource Icon.Duplicate}" Click="DuplicatePlacement_Click" />
@@ -631,13 +635,8 @@
             <!-- ═════════════════════════════ Levels ═════════════════════════════ -->
             <TabItem Header="Levels">
                 <DockPanel Margin="0,2,0,0">
-                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="The monster level of every level of the game (0–100): creatures' HP, damage, armour, attack and XP grow with it, with the act's formula (Monster HP tab), and so do its gold and item value (Items ▸ Loot). Raising it makes a level harder and worth more." />
-                    <Expander DockPanel.Dock="Top" Header="Details: room for more creatures, memory and the game's limits" Margin="0,0,0,8">
-                        <StackPanel>
-                            <TextBlock Style="{StaticResource Help}" Text="The other columns are each level at load in the stock game, read from its level file (the scan of 4 October with build 43; later builds use no more of the heap, except the DA1 bosses' models in Trollbark Forest when their groups are ticked): its living creatures, the creature-sized slots in use (192 of 0x400 and 64 of 0x600 bytes: creatures, the three players and other big objects), the small objects (1,280 slots: props, chests, torches, gold piles …), the heap left with the heaviest party (Adrianna + Ysuran + Dorn) and the lumps loaded (the table holds 128)." />
-                            <TextBlock Style="{StaticResource Help}" Text="The game crashes when a pool runs out (the drop code and the creature factories don't check), and dropped items, summons and creatures from portals and containers take creature-sized slots while you play. Room = how many more creatures fit at load while keeping 56 slots spare (200 of 256). More of a creature type the level already has costs no more memory; a new type loads its model once (the memory column). Twice the creatures fits nearly everywhere except mausoleu (about 1.1×), battleb (1.25×), dcastle (1.5×), lyran2 (1.6×), goblair and sewers (1.8×)." />
-                        </StackPanel>
-                    </Expander>
+                    <controls:HelpText DockPanel.Dock="Top" Text="Raise a level's monster level to make it harder and worth more."
+                                       More="The monster level of every level of the game (0–100): creatures' HP, damage, armour, attack and XP grow with it, with the act's formula (Monster HP tab), and so do its gold and item value (Items ▸ Loot). Raising it makes a level harder and worth more.&#x0a;The other columns are each level at load in the stock game, read from its level file (the scan of 4 October with build 43; later builds use no more of the heap, except the DA1 bosses' models in Trollbark Forest when their groups are ticked): its living creatures, the creature-sized slots in use (192 of 0x400 and 64 of 0x600 bytes: creatures, the three players and other big objects), the small objects (1,280 slots: props, chests, torches, gold piles …), the heap left with the heaviest party (Adrianna + Ysuran + Dorn) and the lumps loaded (the table holds 128).&#x0a;The game crashes when a pool runs out (the drop code and the creature factories don't check), and dropped items, summons and creatures from portals and containers take creature-sized slots while you play. Room = how many more creatures fit at load while keeping 56 slots spare (200 of 256). More of a creature type the level already has costs no more memory; a new type loads its model once (the memory column). Twice the creatures fits nearly everywhere except mausoleu (about 1.1×), battleb (1.25×), dcastle (1.5×), lyran2 (1.6×), goblair and sewers (1.8×)." />
                     <DataGrid CanUserDeleteRows="False" ItemsSource="{Binding Levels}" AutoGenerateColumns="False" CanUserAddRows="False" HeadersVisibility="Column">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Level" Binding="{Binding Name}" IsReadOnly="True" Width="110" />

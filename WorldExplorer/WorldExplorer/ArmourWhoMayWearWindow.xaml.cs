@@ -139,12 +139,12 @@ public partial class ArmourWhoMayWearWindow : Window
     private void Refresh()
     {
         var notes = _model?.Notes() ?? new List<string>();
-        notesText.Text = string.Join("\n", notes);
+        notesText.Full = string.Join("\n", notes);
         notesText.Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var looks = _model?.LooksNote();
-        looksText.Text = looks ?? "";
+        looksText.Full = looks ?? "";
         looksText.Visibility = looks != null ? Visibility.Visible : Visibility.Collapsed;
-        filesText.Text = _model?.FilesText() ??
+        filesText.Full = _model?.FilesText() ??
                          (_exePath == null ? "No executable." : $"{_exePath} ({_where})") +
                          (_namesPath == null ? "" : $"\n{_namesPath}");
         saveButton.IsEnabled = _model?.CanSave == true;

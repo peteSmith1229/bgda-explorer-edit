@@ -35,6 +35,15 @@ public sealed class AreaBuilderDoorFields
     public string[] Prompts = { "", "", "", "", "" };
 }
 
+/// <summary>A level found in the folders. One that is in both is the work folder's.</summary>
+public sealed record AreaBuilderLevel(string Name, bool InWork)
+{
+    /// <summary>What to say beside its name.</summary>
+    public string Where => InWork ? "yours" : "the game's";
+
+    public override string ToString() => Name;
+}
+
 public sealed class AreaBuilderModel
 {
     /// <summary>The game's own level files (BG\DATA): read, never written, unless it is the work folder too.</summary>
@@ -73,6 +82,90 @@ public sealed class AreaBuilderModel
         return null;
     }
 
+    /// <summary>Every level whose two files are in the work folder or the game's: the work folder's first, each by name.</summary>
+    public List<AreaBuilderLevel> Levels()
+    {
+        var result = new List<AreaBuilderLevel>();
+        foreach (var (folder, work) in new[] { (WorkFolder, true), (GameFolder, false) })
+        {
+            if (folder.Length == 0 || !Directory.Exists(folder)) continue;
+            var files = Directory.EnumerateFiles(folder).Select(f => Path.GetFileName(f)!.ToLowerInvariant()).ToHashSet();
+            result.AddRange(files.Where(f => f.EndsWith(".gob", StringComparison.Ordinal) && files.Contains(f[..^4] + ".tex")).Select(f => f[..^4])
+                .Where(n => result.All(r => r.Name != n)).OrderBy(n => n, StringComparer.Ordinal).Select(n => new AreaBuilderLevel(n, work)).ToList());
+        }
+
+        return result;
+    }
+
+    /// <summary>Why a new level can't have this name, or null when it can.</summary>
+    public string? NameProblem(string name)
+    {
+        name = CleanName(name);
+        if (BgdaNewArea.CheckName(name) is { } problem) return problem;
+        return Find(name) == null ? null : $"There is a level named {name} already.";
+    }
+
+    /// <summary>A level's two files, to look at.</summary>
+    public (string Name, byte[] Gob, byte[] Tex) Load(string level) => Read(level, "the level");
+
+    // ── undo ──
+
+    private sealed record Step(string What, List<(string Path, byte[]? Before, byte[] After)> Files);
+
+    private readonly List<Step> _steps = new();
+    private Step? _step;
+
+    /// <summary>What <see cref="Undo"/> would undo, or null when there is nothing.</summary>
+    public string? UndoName => _steps.Count == 0 ? null : _steps[^1].What;
+
+    /// <summary>Does one step: the files it writes can be put back by <see cref="Undo"/>.</summary>
+    public string Do(string what, Func<string> step)
+    {
+        _step = new Step(what, new List<(string, byte[]?, byte[])>());
+        try
+        {
+            return step();
+        }
+        finally
+        {
+            if (_step.Files.Count > 0) _steps.Add(_step);
+            _step = null;
+        }
+    }
+
+    /// <summary>
+    /// Puts the files of the last step back as they were, and takes away the ones it made. A file that something else
+    /// has changed since is left alone, and nothing is undone.
+    /// </summary>
+    public string Undo()
+    {
+        if (_steps.Count == 0) throw new AreaBuilderException("There is nothing to undo.");
+        var step = _steps[^1];
+        foreach (var (path, _, after) in step.Files)
+        {
+            if (!File.Exists(path) || !File.ReadAllBytes(path).AsSpan().SequenceEqual(after))
+            {
+                throw new AreaBuilderException($"{Path.GetFileName(path)} was changed by something else since, so this step can't be undone.");
+            }
+        }
+
+        var text = new StringBuilder();
+        text.AppendLine($"Undone: {step.What}.");
+        foreach (var (path, before, _) in Enumerable.Reverse(step.Files))
+        {
+            if (before == null)
+            {
+                File.Delete(path);
+                Written.Remove(path);
+            }
+            else File.WriteAllBytes(path, before);
+            text.AppendLine(before == null ? $"  taken away: {path}" : $"  as it was: {path}");
+        }
+
+        _steps.RemoveAt(_steps.Count - 1);
+        return text.ToString();
+    }
+
     private (string Name, byte[] Gob, byte[] Tex) Read(string level, string what)
     {
         var name = CleanName(level);
@@ -103,9 +196,11 @@ public sealed class AreaBuilderModel
         {
             if (data == null) continue;
             var path = FileIn(WorkFolder, level.ToUpperInvariant() + extension) ?? Path.Combine(WorkFolder, level.ToUpperInvariant() + extension);
+            byte[]? before = null;
             if (File.Exists(path))
             {
-                if (File.ReadAllBytes(path).AsSpan().SequenceEqual(data)) continue;
+                before = File.ReadAllBytes(path);
+                if (before.AsSpan().SequenceEqual(data)) continue;
                 if (!File.Exists(path + ".bak"))
                 {
                     File.Copy(path, path + ".bak");
@@ -114,6 +209,7 @@ public sealed class AreaBuilderModel
             }
 
             File.WriteAllBytes(path, data);
+            _step?.Files.Add((path, before, data));
             Written.Remove(path);
             Written.Add(path);
             text.AppendLine($"  written: {path} ({data.Length:N0} bytes)");
@@ -186,6 +282,22 @@ public sealed class AreaBuilderModel
         }
     }
 
+    /// <summary>Piece numbers as they are typed: 10, 11, 12, 16 is "10-12, 16".</summary>
+    public static string PieceText(IEnumerable<int> pieces)
+    {
+        var sorted = pieces.Distinct().OrderBy(i => i).ToList();
+        var parts = new List<string>();
+        for (var i = 0; i < sorted.Count;)
+        {
+            var j = i;
+            while (j + 1 < sorted.Count && sorted[j + 1] == sorted[j] + 1) j++;
+            parts.Add(j == i ? $"{sorted[i]}" : j == i + 1 ? $"{sorted[i]}, {sorted[j]}" : $"{sorted[i]}-{sorted[j]}");
+            i = j + 1;
+        }
+
+        return string.Join(", ", parts);
+    }
+
     private static string Notes(IEnumerable<string> notes) => string.Concat(notes.Select(n => "  " + n + Environment.NewLine));
 
     // ── new areas ──
@@ -248,18 +360,23 @@ public sealed class AreaBuilderModel
         return text.ToString();
     }
 
-    /// <summary>The level's plain floor pieces, the most evenly lit first.</summary>
-    public string FloorPieces(string level)
+    /// <summary>What <see cref="NewEmpty"/> would write, without writing it: to look at first.</summary>
+    public (byte[] Gob, byte[] Tex) PreviewEmpty(string name, string floorLevel, int piece, int columns, int rows)
     {
-        var source = Open(level, "the level to look for floor pieces in");
-        var pieces = BgdaNewArea.FloorPieces(source);
-        if (pieces.Count == 0) return $"{source.Name} has no plain square floor piece (32 to 256 units a side, nothing but flat floor).{Environment.NewLine}";
-        var text = new StringBuilder();
-        text.AppendLine($"{source.Name} has {pieces.Count} plain square floor pieces. The most evenly lit lay best (a patch of light on a piece shows as a pattern):");
-        foreach (var p in pieces.Take(12)) text.AppendLine($"  piece {p.Element}: {p.Side:0} units a side, unevenness {p.Unevenness:0.000}");
-        if (pieces.Count > 12) text.AppendLine($"  … and {pieces.Count - 12} more.");
-        return text.ToString();
+        var source = Open(floorLevel, "the level the floor piece comes from");
+        CheckPieces(source, new[] { piece });
+        try
+        {
+            return BgdaNewArea.Empty(name, columns, rows, source, piece, out _);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException)
+        {
+            throw new AreaBuilderException(ex.Message);
+        }
     }
+
+    /// <summary>The level's plain floor pieces, the most evenly lit first: a patch of light on a piece shows as a pattern.</summary>
+    public static List<BgdaNewArea.FloorPiece> FloorPieces(BgdaArea level) => BgdaNewArea.FloorPieces(level);
 
     // ── pieces ──
 

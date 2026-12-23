@@ -394,6 +394,19 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Opens a level's GOB and goes straight to its level, past its overview.</summary>
+    private async void OpenLevel(string path)
+    {
+        try
+        {
+            if (await OpenFileAsync(path) && FindLevelNode() is { } level) RevealAndSelect(level);
+        }
+        catch (Exception ex)
+        {
+            ReportError($"Couldn't open {Path.GetFileName(path)}", ex);
+        }
+    }
+
     public async Task<bool> OpenFileAsync(string path)
     {
         if (!File.Exists(path))
@@ -752,6 +765,14 @@ public partial class MainWindow : Window
     private void ToggleTheme_Executed(object sender, ExecutedRoutedEventArgs e)
         => ApplyTheme(ThemeManager.Current == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark);
 
+    /// <summary>Opens (or shuts) the "More info" of every text, in every window; kept in the settings.</summary>
+    private void MenuShowMoreInfo_Click(object sender, RoutedEventArgs e)
+    {
+        Controls.HelpText.ShowAll = MenuShowMoreInfo.IsChecked;
+        App.Settings[Controls.HelpText.ShowAllSetting] = Controls.HelpText.ShowAll;
+        App.SaveSettings();
+    }
+
     private void MenuThemeDark_Click(object sender, RoutedEventArgs e) => ApplyTheme(AppTheme.Dark);
 
     private void MenuThemeLight_Click(object sender, RoutedEventArgs e) => ApplyTheme(AppTheme.Light);
@@ -765,6 +786,7 @@ public partial class MainWindow : Window
 
     private void UpdateThemeMenu()
     {
+        MenuShowMoreInfo.IsChecked = Controls.HelpText.ShowAll;
         MenuThemeDark.IsChecked = ThemeManager.Current == AppTheme.Dark;
         MenuThemeLight.IsChecked = ThemeManager.Current == AppTheme.Light;
     }
@@ -800,6 +822,7 @@ public partial class MainWindow : Window
 
         var window = new SettingsWindow { Owner = this };
         if (window.ShowDialog() != true) return;
+        UpdateThemeMenu();
 
         if (App.HexDumpLengthSetting != previousHexDumpLength)
         {
@@ -1211,6 +1234,12 @@ public partial class MainWindow : Window
         switch (node)
         {
             case GobTreeViewModel when world.WorldGob is { } gob:
+                if (FindLevelNode() is { } level)
+                {
+                    yield return new OverviewAction("Open Level", "Icon.View.Level",
+                        new RelayCommand(() => RevealAndSelect(level)), IsPrimary: !world.HasUnsavedChanges());
+                }
+
                 yield return new OverviewAction("Save GOB…", "Icon.Save",
                     new RelayCommand(() => SaveGob()), IsPrimary: world.HasUnsavedChanges());
                 yield return new OverviewAction("Add Archive…", "Icon.Add",
@@ -1675,13 +1704,13 @@ public partial class MainWindow : Window
         {
             var item = new MenuItem
             {
-                Header = tool.MenuHeader.Replace("_", "__"),
+                Header = tool.Name.Replace("_", "__"),
                 Command = AppCommands.RunTool,
                 CommandParameter = tool.Id,
                 // Context-menu items sit outside the window's tree: route to the window explicitly.
                 CommandTarget = this,
                 Icon = new Controls.GeometryIcon { Data = (Geometry)FindResource(tool.IconKey) },
-                ToolTip = tool.Description,
+                ToolTip = tool.Summary,
                 Tag = ToolMenuTag
             };
             ToolTipService.SetShowOnDisabled(item, true);
@@ -1742,8 +1771,16 @@ public partial class MainWindow : Window
     /// <summary>Opens Build Area; if it wrote the file that is open here, offers to reload it.</summary>
     private void OpenBuildArea()
     {
-        var window = new AreaBuilderWindow { Owner = this };
+        // it reads and writes the files on disc, so edits that aren't saved yet would be missed, and could overwrite it later
+        if (!ConfirmDiscardChanges("opening Build Area")) return;
+        var window = new AreaBuilderWindow(ViewModel.World?.FilePath) { Owner = this };
         window.ShowDialog();
+        if (window.OpenAfter is { } level)
+        {
+            OpenLevel(level);
+            return;
+        }
+
         if (ViewModel.World?.FilePath is { } openPath && window.Written.Any(w => SamePath(openPath, w)))
         {
             ViewModel.Notifications.Show("Level rebuilt", "The open level was rewritten on disc by Build Area.", ToastKind.Success,

@@ -31,8 +31,8 @@
         <!-- Settings -->
         <StackPanel>
             <TextBlock x:Name="headerText" Style="{StaticResource Text.Subtitle}" />
-            <TextBlock Style="{StaticResource Text.Secondary}" Margin="0,4,0,10"
-                       Text="Scales the piece about its own centre (a pair of gloves or boots: each one about its own), then pushes its surface out along its normals. The armour still follows the skeleton. Export Shape as OBJ for any other change." />
+            <controls:HelpText Margin="0,4,0,10" Text="Makes the piece bigger, smaller or thicker. It still moves with the character."
+                               More="Scales the piece about its own centre (a pair of gloves or boots: each one about its own), then pushes its surface out along its normals. The armour still follows the skeleton. Export Shape as OBJ for any other change." />
 
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -67,16 +67,15 @@
                         IsSnapToTickEnabled="True" VerticalAlignment="Center" ValueChanged="AnyValueChanged" />
                 <TextBlock Grid.Row="3" Grid.Column="2" Style="{StaticResource Value}" Text="{Binding Value, ElementName=inflateSlider, StringFormat={}{0:0.00} units}" />
             </Grid>
-            <TextBlock Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,2,0,0"
-                       Text="The human is about 76 units tall. For a pair, width and depth are of each piece; with the arms out (the model's pose), gloves run left to right along the arm." />
+            <controls:HelpText Margin="0,2,0,0" Text="For scale: the human is about 76 units tall."
+                               More="The human is about 76 units tall. For a pair, width and depth are of each piece; with the arms out (the model's pose), gloves run left to right along the arm." />
 
             <TextBlock Text="Characters" Style="{StaticResource Text.Section}" />
             <WrapPanel x:Name="characterPanel" />
             <CheckBox x:Name="keepBox" Content="Keep the character's own skin, face and hair still" IsChecked="True"
                       Margin="0,10,0,0" Visibility="Collapsed" />
-            <TextBlock x:Name="keepText" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,2,0,0"
-                       Visibility="Collapsed" />
-            <TextBlock x:Name="sizeText" Style="{StaticResource Text.Secondary}" Margin="0,10,0,0" />
+            <controls:HelpText x:Name="keepText" Margin="0,2,0,0" Visibility="Collapsed" />
+            <controls:HelpText x:Name="sizeText" Margin="0,10,0,0" />
         </StackPanel>
 
         <!-- Live preview: the reshaped piece as WorldExplorer's model view would show it -->

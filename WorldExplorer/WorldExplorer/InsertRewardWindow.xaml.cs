@@ -26,6 +26,7 @@ public partial class InsertRewardWindow : Window
     public InsertRewardWindow(byte[] scrBytes)
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _scrBytes = scrBytes;
 
