@@ -35,7 +35,7 @@ public static class LevelShadowCheck
         if (path == null)
         {
             check = BgdaExecutable.DescribeShadow(className, properties, null);
-            tail = " There is no executable to check against: open yours in Executable Tuning, or keep SLES_506.72 next to the " +
+            tail = " There is no executable to check against: open yours in Executable Tuning, or keep SLES_506.72 (US: SLUS_200.35) next to the " +
                    "game's data.";
         }
         else if (LevelItemPropCheck.LoadExecutable(path) is ({ } exe, _))

@@ -4,7 +4,7 @@
 // What an ItemProp object lays on the ground, for the level view (LevelObjectPropertiesArea, AddObjectWindow):
 // its item= property read as the game reads it, checked against the executable that will run the level
 // (BgdaExecutable.CheckItemProp): the ItemProp fix, the item's name and words, Corrosive's words. The
-// executable is the one last opened or saved in Executable Tuning (ExecutableSetting), or else SLES_506.72
+// executable is the one last opened or saved in Executable Tuning (ExecutableSetting), or else SLES_506.72 or SLUS_200.35
 // next to the game's data (two folders up from BG\DATA, as on the disc); the names the game shows come from
 // GTEXT.LMP found like the Items tab finds it. Both are read once and again only when the file changes.
 // No WPF types, so it runs in tests.
@@ -30,7 +30,8 @@ public static class LevelItemPropCheck
     /// <summary>The setting that keeps the executable last opened or saved in Executable Tuning.</summary>
     public const string ExecutableSetting = "Bgda.Executable";
 
-    private const string ExecutableName = "SLES_506.72";
+    /// <summary>The executable's name on the disc: the EU version's, then the US one's.</summary>
+    private static readonly string[] ExecutableNames = { "SLES_506.72", "SLUS_200.35" };
 
     private static readonly object Lock = new();
     private static (string Path, DateTime Written, long Length, BgdaExecutable? Exe, string? Error)? _exe;
@@ -38,7 +39,7 @@ public static class LevelItemPropCheck
 
     /// <summary>
     /// The executable to check against and where it came from: <paramref name="remembered"/> (the one last opened or saved in
-    /// Executable Tuning) when it is there, else SLES_506.72 in one of <paramref name="dataFolders"/> or the two folders above
+    /// Executable Tuning) when it is there, else SLES_506.72 (or the US version's SLUS_200.35) in one of <paramref name="dataFolders"/> or the two folders above
     /// it; null when there is none.
     /// </summary>
     public static string? FindExecutable(string? remembered, IEnumerable<string?> dataFolders, out string where)
@@ -55,7 +56,7 @@ public static class LevelItemPropCheck
             var dir = new DirectoryInfo(folder);
             for (var up = 0; up < 3 && dir != null; up++, dir = dir.Parent)
             {
-                foreach (var name in new[] { ExecutableName, ExecutableName.ToLowerInvariant() })
+                foreach (var name in ExecutableNames.SelectMany(n => new[] { n, n.ToLowerInvariant() }))
                 {
                     var path = Path.Combine(dir.FullName, name);
                     if (!File.Exists(path)) continue;
@@ -80,7 +81,7 @@ public static class LevelItemPropCheck
         if (path == null)
         {
             return new ItemPropNote(
-                "There is no executable to check the item against: open yours in Executable Tuning, or keep SLES_506.72 next to " +
+                "There is no executable to check the item against: open yours in Executable Tuning, or keep SLES_506.72 (US: SLUS_200.35) next to " +
                 "the game's data. The game needs the ItemProp fix (Executable Tuning: Items, In levels) to read item=.",
                 unread.Count > 0 ? string.Join(" ", unread) : null);
         }

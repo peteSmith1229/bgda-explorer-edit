@@ -119,6 +119,12 @@ public partial class BgdaExecutable
     /// </summary>
     public WisdomCharismaState GetWisdomCharismaState(out string detail)
     {
+        if (NotOnUs("Wisdom & Charisma isn't converted") is { } us)
+        {
+            detail = us;
+            return WisdomCharismaState.Unknown;
+        }
+
         if (!WichFits)
         {
             detail = "The file is too short to be this game's executable.";

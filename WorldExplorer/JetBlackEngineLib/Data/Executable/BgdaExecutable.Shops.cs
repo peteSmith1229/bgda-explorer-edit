@@ -305,7 +305,7 @@ public partial class BgdaExecutable
         var hi = Math.Min(_data.Length, FileOffset((int)(FarHigh << 16) + 0x8000));
         for (var at = lo + 1; at < hi; at++)
         {
-            if (_data[at - 1] != 0 || _data[at] == 0) continue;
+            if (_data[at - 1] != 0 || _data[at] == 0 || !UsReaches(at + VaToFile, FarHigh)) continue;
             var text = StringAt((uint)(at + VaToFile));
             if (text != null && ItemText.Parse(text, items).IsValid && !list.Contains(text)) list.Add(text);
         }
@@ -452,7 +452,7 @@ public partial class BgdaExecutable
             if (_data[at - 1] != 0 || _data[at] != pattern[0]) continue;
             if (!_data.AsSpan(at, pattern.Length).SequenceEqual(pattern)) continue;
             var va = at + VaToFile;
-            if (allowed(va)) return va;
+            if (allowed(va) && UsReaches(va, high)) return va;
         }
 
         return -1;

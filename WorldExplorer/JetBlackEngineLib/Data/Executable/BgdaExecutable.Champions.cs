@@ -137,6 +137,12 @@ public partial class BgdaExecutable
     /// sentence.</summary>
     public ChampionsState GetChampionsState(out string detail)
     {
+        if (NotOnUs("Champions aren't converted") is { } us)
+        {
+            detail = us;
+            return ChampionsState.Unrecognized;
+        }
+
         if (!ChampionsFit)
         {
             detail = "The file is too short to be this game's executable.";

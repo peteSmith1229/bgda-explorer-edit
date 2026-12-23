@@ -58,7 +58,7 @@ public partial class ArmourWhoMayWearWindow : Window
         if (exePath == null)
         {
             ShowNoItems("There's no executable to keep the items in. WorldExplorer uses the one last opened or saved in Executable " +
-                        "Tuning, or else SLES_506.72 next to the game's data: choose yours with Other Executable….");
+                        "Tuning, or else SLES_506.72 (US: SLUS_200.35) next to the game's data: choose yours with Other Executable….");
             Refresh();
             return;
         }
@@ -156,8 +156,8 @@ public partial class ArmourWhoMayWearWindow : Window
     {
         var open = new OpenFileDialog
         {
-            Title = "The Dark Alliance executable to keep the items in (e.g. SLES_506.72)",
-            Filter = "PS2 Executable|SLES_506.72;SLUS_*;SLES_*;*.*|All Files|*.*"
+            Title = "The Dark Alliance executable to keep the items in (SLES_506.72, or SLUS_200.35 for the US version)",
+            Filter = "PS2 Executable|SLES_506.72;SLUS_200.35;SLES_*;SLUS_*;*.*|All Files|*.*"
         };
         if (_exePath != null && Path.GetDirectoryName(_exePath) is { } folder && Directory.Exists(folder))
         {

@@ -66,7 +66,7 @@ public static class GameTools
         new GameTool(ExecutableTuning, "Executable Tuning",
             "Change levelling, heroes, spells, items, shops and monsters, or add new ones.",
             "XP per level, starting stats, feats and spells, monster HP, three players and difficulty, " +
-            "written to a copy of the game executable (SLES_506.72).",
+            "written to a copy of the game executable (SLES_506.72, or SLUS_200.35 for the US version).",
             "Icon.Tools", needsScript: false, GameOption.DarkAlliance),
         new GameTool(Da2ExecutableTuning, "Executable Tuning",
             "Change levelling, heroes, spells, items, loot and monsters.",

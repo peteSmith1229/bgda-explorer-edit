@@ -436,6 +436,12 @@ public partial class BgdaExecutable
     /// <summary>Whether this executable has the Corrosive patch; <paramref name="detail"/> says why in a sentence.</summary>
     public CorrosiveState GetCorrosiveState(out string detail)
     {
+        if (NotOnUs("Corrosive isn't converted") is { } us)
+        {
+            detail = us;
+            return CorrosiveState.Unknown;
+        }
+
         if (_data.Length < FileOffset(0x00324058) + 32)
         {
             detail = "The file is too short to be this build.";

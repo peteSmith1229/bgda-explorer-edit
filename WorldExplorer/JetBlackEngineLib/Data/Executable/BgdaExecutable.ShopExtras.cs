@@ -107,6 +107,12 @@ public partial class BgdaExecutable
     /// <summary>Off, On (version 1) or Unrecognized; <paramref name="detail"/> says what was found.</summary>
     public ShopExtrasState GetShopExtrasState(out string detail)
     {
+        if (NotOnUs("More shop items aren't converted") is { } us)
+        {
+            detail = us;
+            return ShopExtrasState.Unrecognized;
+        }
+
         if (!ShopExtrasFit)
         {
             detail = "The file is too short for the shops' code.";

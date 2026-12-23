@@ -235,6 +235,12 @@ public partial class BgdaExecutable
     /// </summary>
     public WhoMayUseState GetWhoMayUseState(out string detail)
     {
+        if (NotOnUs("\"Who may use it\" isn't converted") is { } us)
+        {
+            detail = us;
+            return WhoMayUseState.Unknown;
+        }
+
         if (!WhoFits)
         {
             detail = "The file is too short to be this game's executable.";

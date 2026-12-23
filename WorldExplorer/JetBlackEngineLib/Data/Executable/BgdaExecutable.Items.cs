@@ -584,6 +584,7 @@ public partial class BgdaExecutable
     /// </summary>
     public string? ItemRoomProblem()
     {
+        if (NotOnUs("Adding items needs the three-player patch, which isn't converted") is { } us) return us;
         var reason = RoomReason(out var stock);
         if (reason == null) return null;
         return stock

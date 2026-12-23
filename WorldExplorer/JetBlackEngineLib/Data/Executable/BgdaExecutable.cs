@@ -1,7 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // COMPLETE FILE — replace WorldExplorer/JetBlackEngineLib/Data/Executable/BgdaExecutable.cs
 //
-// Reads/writes tuning tables in the BGDA main executable (SLES_506.72, PAL).
+// Reads/writes tuning tables in the BGDA main executable (SLES_506.72, PAL; the US one, SLUS_200.35, through
+// its EU twin: Us/BgdaUsVersion.cs).
 // All offsets are FILE offsets. Values confirmed in-game:
 //   • XP-to-level curve        file 0x00134DA0, 16 × int32
 //   • Character starting stats file 0x0020A510, 4 classes × 6 ability scores int32
@@ -74,8 +75,11 @@ public sealed class FeatSpell
     /// </summary>
     public bool DamageIsEditable { get; init; }
 
-    /// <summary>Energy per second as the game displays it (PAL: 50 frames/sec).</summary>
-    public float EnergyPerSecond => EnergyCost * 50f;
+    /// <summary>Energy per second as the game displays it (PAL: 50 frames/sec, NTSC: 60).</summary>
+    public float EnergyPerSecond => EnergyCost * FramesPerSecond;
+
+    /// <summary>The frames the game shows in a second (<see cref="BgdaExecutable.FramesPerSecond"/>).</summary>
+    public int FramesPerSecond { get; init; } = 50;
 }
 
 public partial class BgdaExecutable
@@ -133,10 +137,11 @@ public partial class BgdaExecutable
     private byte[] _data;
     public string FilePath { get; }
 
-    private BgdaExecutable(byte[] data, string path)
+    private BgdaExecutable(byte[] data, string path, UsFile? us = null)
     {
         _data = data;
         FilePath = path;
+        _us = us;
     }
 
     /// <summary>
@@ -158,12 +163,30 @@ public partial class BgdaExecutable
             throw new NotSupportedException("Not a PS2 executable (missing ELF header).");
         }
 
+        if (UsVersion.Is(data))
+        {
+            var (us, twin) = UsVersion.Open(data);
+            var american = new BgdaExecutable(twin, path, us) { IsUsDiscFile = data.Length == UsVersion.StockLength };
+            try
+            {
+                american.FileBytes(); // so that a file that opens can always be saved again
+            }
+            catch (UsConversionException e)
+            {
+                throw new NotSupportedException(
+                    $"This US engine file ({UsVersion.FileName}) has a change this version of WorldExplorer can't work with: it was saved by another " +
+                    $"version. ({e.Message})");
+            }
+
+            return american;
+        }
+
         var exe = new BgdaExecutable(data, path);
         if (!exe.LooksLikeSupportedBuild())
         {
             throw new NotSupportedException(
-                "This executable isn't the recognized Baldur's Gate: Dark Alliance build " +
-                "(PAL SLES-506.72). The tuning tables live at build-specific offsets, so " +
+                "This executable isn't a recognized Baldur's Gate: Dark Alliance build " +
+                "(PAL SLES-506.72 or US SLUS-200.35). The tuning tables live at build-specific offsets, so " +
                 "editing an unrecognized build is disabled to avoid corrupting it.");
         }
 
@@ -293,7 +316,8 @@ public partial class BgdaExecutable
                 LightG           = ReadU16(rec + FeatLightG),
                 LightB           = ReadU16(rec + FeatLightB),
                 Coefficient      = BitConverter.ToSingle(_data, rec + FeatCoef),
-                DamageIsEditable = DamageEditableSpells.Contains(name)
+                DamageIsEditable = DamageEditableSpells.Contains(name),
+                FramesPerSecond  = FramesPerSecond
             });
         }
 
@@ -367,10 +391,11 @@ public partial class BgdaExecutable
 
     // ---- io ----
 
-    public void Save(string path) => File.WriteAllBytes(path, _data);
+    /// <summary>Writes the file. Throws <see cref="UsConversionException"/>, and writes nothing, when a US file has a change that can't be converted for it.</summary>
+    public void Save(string path) => File.WriteAllBytes(path, FileBytes());
 
-    /// <summary>A copy of the file's bytes as they are now (edits included).</summary>
-    public byte[] ToArray() => (byte[])_data.Clone();
+    /// <summary>A copy of the file's bytes as they are now (edits included), as <see cref="Save"/> writes them.</summary>
+    public byte[] ToArray() => FileBytes();
 
     private int ReadInt(int off) => BitConverter.ToInt32(_data, off);
 

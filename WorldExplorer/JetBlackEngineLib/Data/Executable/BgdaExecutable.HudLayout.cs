@@ -303,6 +303,12 @@ public partial class BgdaExecutable
     /// </summary>
     public HudLayoutState GetHudLayoutState(out string detail)
     {
+        if (NotOnUs("The HUD layout isn't converted") is { } us)
+        {
+            detail = us;
+            return HudLayoutState.Unrecognized;
+        }
+
         var tp = GetThreePlayerState();
         if (tp is not (ThreePlayerState.On or ThreePlayerState.Outdated))
         {
