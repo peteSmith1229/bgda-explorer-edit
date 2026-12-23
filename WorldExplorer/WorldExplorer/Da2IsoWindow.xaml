@@ -32,7 +32,8 @@
             <DockPanel>
                 <controls:GeometryIcon Data="{StaticResource Icon.Info}" Margin="0,1,10,0" VerticalAlignment="Top"
                                        Fill="{DynamicResource Brush.Accent}" />
-                <TextBlock TextWrapping="Wrap" FontSize="12" Text="Makes the [3P] copy of the Dark Alliance II disc image (USA, SLUS_206.75 v1.03) that the three-player mod plays from: the original image plus, in its BG\0MOD folder, the multitap driver and the Dark Alliance 1 files the DA1 heroes and bosses use. The original image is only read; a [3P] copy that already exists is updated (files already on it are skipped). Close PCSX2 first." />
+                <controls:HelpText Text="Makes the disc image that three-player games are played from. Your original image is only read. Close PCSX2 first."
+                                   More="Makes the [3P] copy of the Dark Alliance II disc image (USA, SLUS_206.75 v1.03) that the three-player mod plays from: the original image plus, in its BG\0MOD folder, the multitap driver and the Dark Alliance 1 files the DA1 heroes and bosses use. The original image is only read; a [3P] copy that already exists is updated (files already on it are skipped). Close PCSX2 first." />
             </DockPanel>
         </Border>
 
@@ -74,7 +75,8 @@
             <Button Grid.Row="3" Grid.Column="2" Style="{StaticResource Browse}" Tag="da1" Click="BrowseFolder_Click" />
         </Grid>
 
-        <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Margin="0,10,0,6" Text="The files are found in the two folders of extracted disc files (BG\0MOD and BG\DATA in them, or the folders themselves); a file can also be picked by hand. Only the multitap driver is needed for three players: the DA1 files are for the DA1 heroes (Vahn, Kromlech and their voices) and the DA1 bosses on the Creatures tab of Executable Tuning." />
+        <controls:HelpText DockPanel.Dock="Top" Margin="0,10,0,6" Text="Files are found in the two folders, or pick them by hand. Only the multitap driver is required."
+                           More="The files are found in the two folders of extracted disc files (BG\0MOD and BG\DATA in them, or the folders themselves); a file can also be picked by hand. Only the multitap driver is needed for three players: the DA1 files are for the DA1 heroes (Vahn, Kromlech and their voices) and the DA1 bosses on the Creatures tab of Executable Tuning." />
 
         <Grid>
             <Grid.RowDefinitions>

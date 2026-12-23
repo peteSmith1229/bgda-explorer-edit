@@ -157,7 +157,7 @@ public partial class LevelObjectPropertiesArea : UserControl
             editor_TextureBox.ItemsSource = labels;
             editor_TextureBox.SelectedIndex = labels.Count > 0 ? 0 : -1;
             editor_TextureBox.IsEnabled = labels.Count > 1 && level is { IsEditable: true };
-            editor_TextureNote.Text = donors.Count > 0
+            editor_TextureNote.Full = donors.Count > 0
                 ? "A shadow painted on this piece stays when what cast it is moved or deleted. Another copy's texture " +
                   "may not have it; its light is that other spot's."
                 : "No other copy of this piece has its texture in the same texture cell, so there is none to borrow.";
@@ -314,7 +314,7 @@ public partial class LevelObjectPropertiesArea : UserControl
                     dataFolders);
         }
 
-        editor_Obj_ItemNote.Text = note?.Note ?? "";
+        editor_Obj_ItemNote.Full = note?.Note ?? "";
         editor_Obj_ItemNote.Visibility = note == null ? Visibility.Collapsed : Visibility.Visible;
         editor_Obj_ItemProblem.Text = note?.Problem ?? "";
         editor_Obj_ItemProblem.Visibility = note?.Problem == null ? Visibility.Collapsed : Visibility.Visible;

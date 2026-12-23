@@ -752,6 +752,14 @@ public partial class MainWindow : Window
     private void ToggleTheme_Executed(object sender, ExecutedRoutedEventArgs e)
         => ApplyTheme(ThemeManager.Current == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark);
 
+    /// <summary>Opens (or shuts) the "More info" of every text, in every window; kept in the settings.</summary>
+    private void MenuShowMoreInfo_Click(object sender, RoutedEventArgs e)
+    {
+        Controls.HelpText.ShowAll = MenuShowMoreInfo.IsChecked;
+        App.Settings[Controls.HelpText.ShowAllSetting] = Controls.HelpText.ShowAll;
+        App.SaveSettings();
+    }
+
     private void MenuThemeDark_Click(object sender, RoutedEventArgs e) => ApplyTheme(AppTheme.Dark);
 
     private void MenuThemeLight_Click(object sender, RoutedEventArgs e) => ApplyTheme(AppTheme.Light);
@@ -765,6 +773,7 @@ public partial class MainWindow : Window
 
     private void UpdateThemeMenu()
     {
+        MenuShowMoreInfo.IsChecked = Controls.HelpText.ShowAll;
         MenuThemeDark.IsChecked = ThemeManager.Current == AppTheme.Dark;
         MenuThemeLight.IsChecked = ThemeManager.Current == AppTheme.Light;
     }
@@ -800,6 +809,7 @@ public partial class MainWindow : Window
 
         var window = new SettingsWindow { Owner = this };
         if (window.ShowDialog() != true) return;
+        UpdateThemeMenu();
 
         if (App.HexDumpLengthSetting != previousHexDumpLength)
         {
@@ -1675,13 +1685,13 @@ public partial class MainWindow : Window
         {
             var item = new MenuItem
             {
-                Header = tool.MenuHeader.Replace("_", "__"),
+                Header = tool.Name.Replace("_", "__"),
                 Command = AppCommands.RunTool,
                 CommandParameter = tool.Id,
                 // Context-menu items sit outside the window's tree: route to the window explicitly.
                 CommandTarget = this,
                 Icon = new Controls.GeometryIcon { Data = (Geometry)FindResource(tool.IconKey) },
-                ToolTip = tool.Description,
+                ToolTip = tool.Summary,
                 Tag = ToolMenuTag
             };
             ToolTipService.SetShowOnDisabled(item, true);

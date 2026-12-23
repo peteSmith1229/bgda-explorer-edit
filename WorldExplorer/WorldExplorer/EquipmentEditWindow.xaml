@@ -31,11 +31,11 @@
         <!-- Settings -->
         <StackPanel>
             <TextBlock x:Name="headerText" Style="{StaticResource Text.Subtitle}" TextWrapping="Wrap" />
-            <TextBlock x:Name="mountText" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            <controls:HelpText x:Name="mountText" Margin="0,4,0,0" />
 
             <TextBlock Text="Shape" Style="{StaticResource Text.Section}" />
-            <TextBlock Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,6"
-                       Text="Scales the model from the grip, which stays in the hero's hand. Its effect points (where Flaming flames and Shock arcs appear) move with it. Export Model as glTF for any other change." />
+            <controls:HelpText Margin="0,0,0,6" Text="Makes the model bigger or smaller. The grip stays in the hero's hand."
+                               More="Scales the model from the grip, which stays in the hero's hand. Its effect points (where Flaming flames and Shock arcs appear) move with it. Export Model as glTF for any other change." />
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -126,7 +126,7 @@
                     </Border>
                 </StackPanel>
             </Grid>
-            <TextBlock x:Name="textureText" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            <controls:HelpText x:Name="textureText" Margin="0,4,0,0" />
         </StackPanel>
 
         <!-- Live preview: the model as it will be written, on its own or in a hero's hand -->

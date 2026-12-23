@@ -221,6 +221,8 @@
                             <Separator />
                             <MenuItem Command="{x:Static infra:AppCommands.ToggleExplorer}" Header="_Explorer Panel"
                                       IsChecked="{Binding IsExplorerVisible, RelativeSource={RelativeSource AncestorType=Window}, Mode=OneWay}" />
+                            <MenuItem x:Name="MenuShowMoreInfo" Header="Always Show _More Info" IsCheckable="True" Click="MenuShowMoreInfo_Click"
+                                      ToolTip="Opens every &quot;More info&quot; text, in every window" />
                             <MenuItem Header="T_heme">
                                 <MenuItem.Icon><controls:GeometryIcon Data="{StaticResource Icon.Theme}" /></MenuItem.Icon>
                                 <MenuItem x:Name="MenuThemeDark" Header="_Dark" Click="MenuThemeDark_Click" />
@@ -237,7 +239,7 @@
                             <Separator x:Name="MenuToolsStart" />
                             <!-- The selected game's tools are inserted here when the menu opens. -->
                             <Separator />
-                            <MenuItem Command="{x:Static infra:AppCommands.Settings}" Header="_Settings…">
+                            <MenuItem Command="{x:Static infra:AppCommands.Settings}" Header="_Settings">
                                 <MenuItem.Icon><controls:GeometryIcon Data="{StaticResource Icon.Settings}" /></MenuItem.Icon>
                             </MenuItem>
                         </MenuItem>

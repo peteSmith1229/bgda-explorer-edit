@@ -52,7 +52,7 @@
                 <TextBlock Grid.Column="6" Text="Facing" Style="{StaticResource Label}" />
                 <ComboBox Grid.Column="7" x:Name="FacingBox" />
             </Grid>
-            <TextBlock x:Name="PlacementHint" Style="{StaticResource Hint}" />
+            <controls:HelpText x:Name="PlacementHint" />
 
             <TextBlock Text="PROPERTIES" Style="{StaticResource Heading}" />
             <TextBox x:Name="PropertiesBox" AcceptsReturn="True" Height="74" VerticalContentAlignment="Top"
@@ -90,8 +90,8 @@
                              controls:ControlAssist.Placeholder="Search, e.g. barrel, guard, tavern or tman1.lmp"
                              TextChanged="ClassFilter_TextChanged" />
                 </Grid>
-                <TextBlock x:Name="GroupInfo" DockPanel.Dock="Top" Style="{StaticResource Hint}" />
-                <TextBlock x:Name="ClassInfo" DockPanel.Dock="Bottom" Style="{StaticResource Hint}" />
+                <controls:HelpText x:Name="GroupInfo" DockPanel.Dock="Top" />
+                <controls:HelpText x:Name="ClassInfo" DockPanel.Dock="Bottom" />
                 <ListBox x:Name="ClassList" Margin="0,8,0,0" SelectionChanged="ClassList_SelectionChanged"
                          MouseDoubleClick="ClassList_MouseDoubleClick" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          VirtualizingPanel.IsVirtualizingWhenGrouping="True">
@@ -143,7 +143,7 @@
                     <ComboBox Grid.Row="3" Grid.Column="1" x:Name="AnimationBox" />
                 </Grid>
                 <CheckBox x:Name="NoCollideBox" Content="Characters can walk through it" Margin="0,12,0,0" />
-                <TextBlock x:Name="ModelInfo" Style="{StaticResource Hint}" Margin="0,10,0,0" />
+                <controls:HelpText x:Name="ModelInfo" Margin="0,10,0,0" />
 
                 <!-- The model's parts (a bar patron's tankard, hats and hair): the ones ticked go into animMask=. -->
                 <StackPanel x:Name="PartsPanel" Visibility="Collapsed">
@@ -163,7 +163,7 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock x:Name="PartsInfo" Style="{StaticResource Hint}" />
+                    <controls:HelpText x:Name="PartsInfo" />
                     <TextBlock x:Name="PartsProblem" Style="{StaticResource Hint}" Foreground="{DynamicResource Brush.Danger}"
                                Visibility="Collapsed" />
                 </StackPanel>

@@ -184,16 +184,15 @@
         <!-- Why the cutscene is read-only -->
         <Border DockPanel.Dock="Top" Style="{StaticResource Callout}" Margin="12,10,12,0"
                 Visibility="{Binding ReadOnlyReason, Converter={StaticResource NullToVisibility}}">
-            <TextBlock Text="{Binding ReadOnlyReason}" TextWrapping="Wrap" />
+            <controls:HelpText Full="{Binding ReadOnlyReason}" />
         </Border>
 
         <!-- How editing works, or why the last value wasn't applied -->
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Chrome}"
                 BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0" Padding="14,6">
             <Grid>
-                <TextBlock Style="{StaticResource Text.Caption}" TextTrimming="CharacterEllipsis"
-                           Visibility="{Binding HasError, Converter={StaticResource InverseBoolToVisibility}}"
-                           Text="Change a value and press Enter. Changes go into the open file: save (Ctrl+S) to write them into the GOB, or undo them with Ctrl+Z." />
+                <controls:HelpText Visibility="{Binding HasError, Converter={StaticResource InverseBoolToVisibility}}" Text="Change a value and press Enter. Save with Ctrl+S."
+                                   More="Change a value and press Enter. Changes go into the open file: save (Ctrl+S) to write them into the GOB, or undo them with Ctrl+Z." />
                 <StackPanel Orientation="Horizontal"
                             Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
                     <controls:GeometryIcon Data="{StaticResource Icon.Error}" Width="14" Height="14" Margin="0,0,7,0"
@@ -264,8 +263,7 @@
                                             <StackPanel Grid.Column="1">
                                                 <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource BoxTemplate}"
                                                                   HorizontalAlignment="Left" />
-                                                <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Caption}"
-                                                           TextWrapping="Wrap" Margin="0,4,0,0" />
+                                                <controls:HelpText Margin="0,4,0,0" Full="{Binding Description}" />
                                             </StackPanel>
                                         </Grid>
                                     </DataTemplate>
@@ -278,8 +276,8 @@
                             <StackPanel>
                                 <ItemsControl ItemsSource="{Binding PositionValues}" ItemTemplate="{StaticResource ValueTemplate}"
                                               ItemsPanel="{StaticResource WrapPanelTemplate}" />
-                                <TextBlock Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,6,0,0"
-                                           Text="A point in the level stored with the scene, in world units. Its exact use isn't known; it may be where the player is placed when the scene ends." />
+                                <controls:HelpText Margin="0,6,0,0" Text="A point stored with the scene. What the game uses it for isn't known."
+                                                   More="A point in the level stored with the scene, in world units. Its exact use isn't known; it may be where the player is placed when the scene ends." />
                             </StackPanel>
                         </Border>
 
@@ -296,9 +294,8 @@
 
                 <!-- Cast -->
                 <DockPanel Visibility="{Binding ShowCast, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Text.Caption}" TextWrapping="Wrap"
-                               Margin="16,12,16,4" MaxWidth="760" HorizontalAlignment="Left"
-                               Text="Keyframes refer to cast members by their number. A copy goes at the end of the cast, with copies of the member's keyframes, so nothing else changes. Removing a member removes its keyframes and renumbers the members after it. Player and Player2 are players 1 and 2, and Player3 is player 3 (three-player games, ADRIANNA23 or later). Any other name is a character class: pick one from the name's list to make a copy someone else." />
+                    <controls:HelpText DockPanel.Dock="Top" Margin="16,12,16,4" MaxWidth="760" HorizontalAlignment="Left" Text="The characters in the scene. Player, Player2 and Player3 are the heroes."
+                                       More="Keyframes refer to cast members by their number. A copy goes at the end of the cast, with copies of the member's keyframes, so nothing else changes. Removing a member removes its keyframes and renumbers the members after it. Player and Player2 are players 1 and 2, and Player3 is player 3 (three-player games, ADRIANNA23 or later). Any other name is a character class: pick one from the name's list to make a copy someone else." />
                     <ListBox ItemsSource="{Binding Cast}" Padding="6" ItemContainerStyle="{StaticResource RowItem}"
                              KeyboardNavigation.TabNavigation="Continue">
                         <ListBox.ItemTemplate>

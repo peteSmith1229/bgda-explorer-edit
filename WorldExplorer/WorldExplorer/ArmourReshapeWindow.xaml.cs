@@ -84,7 +84,7 @@ public partial class ArmourReshapeWindow : Window
 
         if (ArmourScene.OwnPartsText(_own) is { } ownText)
         {
-            keepText.Text = ownText + " Ticked, the clothes change around them and stay joined to them.";
+            keepText.Full = ownText + " Ticked, the clothes change around them and stay joined to them.";
             keepBox.Visibility = Visibility.Visible;
             keepText.Visibility = Visibility.Visible;
             keepBox.Checked += (_, _) => Update();
@@ -158,7 +158,7 @@ public partial class ArmourReshapeWindow : Window
             text.Append($"\n{ArmorYakInfo.Characters[c]}: {Size(before)}  →  {after}");
         }
 
-        sizeText.Text = text.ToString();
+        sizeText.Full = text.ToString();
         var previewed = previewBox.SelectedIndex;
         ShowPreview(frame, previewed >= 0 && shapes.TryGetValue(previewed, out var s) ? s : null);
     }

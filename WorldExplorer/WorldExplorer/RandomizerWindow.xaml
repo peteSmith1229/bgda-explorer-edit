@@ -31,7 +31,8 @@
             <DockPanel>
                 <controls:GeometryIcon Data="{StaticResource Icon.Info}" Margin="0,1,10,0" VerticalAlignment="Top"
                                        Fill="{DynamicResource Brush.Accent}" />
-                <TextBlock TextWrapping="Wrap" FontSize="12" Text="Gives each level a new layout of its things, from a seed: quest items, chests and containers, the urns that go on floor plates, and the monster groups move to new places. The same seed always makes the same levels, so players can share one. Every story step still comes in its original order: each level's locks and keys are played through first, everything stays in the part of the level it was in, and each randomized level is played through again and only kept if every door, switch and exit still opens in the same order. The rooms, doors, exits, levers, save crystals, NPCs, bosses and their arenas stay; Town, the Tavern and the Mine Camp are left as they are. The game files are only read: the randomized level GOBs go to the output folder (only objects.ob changes in them, in place, so each keeps its size)." />
+                <controls:HelpText Text="Moves quest items, chests, urns and monsters to new places. The same seed always gives the same result, and the story can still be finished."
+                                   More="Gives each level a new layout of its things, from a seed: quest items, chests and containers, the urns that go on floor plates, and the monster groups move to new places. The same seed always makes the same levels, so players can share one. Every story step still comes in its original order: each level's locks and keys are played through first, everything stays in the part of the level it was in, and each randomized level is played through again and only kept if every door, switch and exit still opens in the same order. The rooms, doors, exits, levers, save crystals, NPCs, bosses and their arenas stay; Town, the Tavern and the Mine Camp are left as they are. The game files are only read: the randomized level GOBs go to the output folder (only objects.ob changes in them, in place, so each keeps its size)." />
             </DockPanel>
         </Border>
 
@@ -88,7 +89,7 @@
                     Click="BrowseDisc_Click" HorizontalAlignment="Left" />
         </Grid>
 
-        <TextBlock DockPanel.Dock="Top" x:Name="discHelp" Style="{StaticResource Help}" Margin="0,8,0,4" />
+        <controls:HelpText DockPanel.Dock="Top" x:Name="discHelp" Margin="0,8,0,4" />
 
         <Grid>
             <Grid.RowDefinitions>

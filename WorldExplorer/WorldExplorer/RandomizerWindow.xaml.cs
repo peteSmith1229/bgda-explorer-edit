@@ -132,7 +132,7 @@ public partial class RandomizerWindow : Window
         discCheck.IsEnabled = disc;
         discBox.IsEnabled = disc && discCheck.IsChecked == true;
         discBrowse.IsEnabled = discBox.IsEnabled;
-        discHelp.Text = disc
+        discHelp.Full = disc
             ? discCheck.IsChecked == true
                 ? "The copy of the disc image gets the randomized levels written over the stock ones where they lie; play it in PCSX2 and start a new game."
                 : "Only the GOBs are written: put them in BG\\DATA of your copy of the game files or disc image, then start a new game."

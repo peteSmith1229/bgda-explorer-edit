@@ -84,11 +84,10 @@
 
         <Border DockPanel.Dock="Top" Style="{StaticResource Callout}" Margin="12,10,12,0"
                 Visibility="{Binding ReadOnlyReason, Converter={StaticResource NullToVisibility}}">
-            <TextBlock Text="{Binding ReadOnlyReason}" TextWrapping="Wrap" />
+            <controls:HelpText Full="{Binding ReadOnlyReason}" />
         </Border>
 
-        <TextBlock DockPanel.Dock="Top" Text="{Binding About}" Style="{StaticResource Text.Caption}"
-                   TextWrapping="Wrap" Margin="14,8,14,4" />
+        <controls:HelpText DockPanel.Dock="Top" Margin="14,8,14,4" Full="{Binding About}" />
 
         <Grid>
             <Grid.ColumnDefinitions>
@@ -211,8 +210,8 @@
                             HorizontalAlignment="Left" Margin="0,8,0,0" controls:ControlAssist.Icon="{StaticResource Icon.Add}" />
 
                     <TextBlock Text="A QUEST'S TEXTS" Style="{StaticResource Section}" />
-                    <TextBlock Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,6"
-                               Text="Adds a quest's six texts in every language, to write and translate: its Quest Log title and description (NameQuestTitle, NameQuestBody), the counter's NameLeftMany (%d is the number), the done message (NameDoneTitle, NameDoneInfo) and the reward's NameReward. The Code view's templates use these keys." />
+                    <controls:HelpText Margin="0,0,0,6" Text="Adds the six texts a quest needs, in every language, for you to write."
+                                       More="Adds a quest's six texts in every language, to write and translate: its Quest Log title and description (NameQuestTitle, NameQuestBody), the counter's NameLeftMany (%d is the number), the done message (NameDoneTitle, NameDoneInfo) and the reward's NameReward. The Code view's templates use these keys." />
                     <TextBox Text="{Binding QuestPrefix, UpdateSourceTrigger=PropertyChanged}" FontFamily="{StaticResource Font.Mono}"
                              FontSize="12" MinHeight="26" Padding="5,2" controls:ControlAssist.Placeholder="Quest name, e.g. Shells" />
                     <Border Style="{StaticResource Callout}" Margin="0,8,0,0"

@@ -164,7 +164,7 @@ public partial class MenuVideosWindow : Window
         {
             folderText.Text = archivePath;
             statusText.Text = "Couldn't read the menu videos: " + ex.Message;
-            previewNote.Text = "Press Change… to pick PMAINMNU.LMP in the game's BG\\DATA folder (the .SMG files must be beside it).";
+            previewNote.Full = "Press Change… to pick PMAINMNU.LMP in the game's BG\\DATA folder (the .SMG files must be beside it).";
             UpdateButtons();
             return;
         }
@@ -211,22 +211,22 @@ public partial class MenuVideosWindow : Window
         var clip = row.Clip;
         var archiveName = _set?.Definition.ArchiveName ?? "";
         clipTitle.Text = clip.Definition.Title;
-        clipDescription.Text = clip.Definition.Description;
-        clipLayout.Text = clip.Layout(archiveName) +
+        clipDescription.Full = clip.Definition.Description;
+        clipLayout.Full = clip.Layout(archiveName) +
                           $" — {clip.TotalFrames / PicturesPerSecond:0.0} seconds at {PicturesPerSecond:0} pictures a second.";
         ShowSource(row);
         UpdateButtons();
 
         if (row.Original == null && _ffmpeg != null && _busy == null)
         {
-            previewNote.Text = "Reading the video…";
+            previewNote.Full = "Reading the video…";
             try
             {
                 row.Original = await _ffmpeg.DecodeStreamsAsync(clip.PlayingOrder(), _set!.Definition.Width, _set.Definition.Height);
             }
             catch (Exception ex)
             {
-                previewNote.Text = "Couldn't read it: " + ex.Message;
+                previewNote.Full = "Couldn't read it: " + ex.Message;
                 return;
             }
         }
@@ -244,22 +244,22 @@ public partial class MenuVideosWindow : Window
         if (row.Source == null)
         {
             showOriginal.IsChecked = true;
-            sourceText.Text = "New pictures: none yet.";
+            sourceText.Full = "New pictures: none yet.";
             fitRow.Visibility = Visibility.Collapsed;
-            fitNote.Text = clip.IsLoop
+            fitNote.Full = clip.IsLoop
                 ? $"Bring in {clip.TotalFrames} pictures for a loop that fits exactly; make the last lead into the first so it doesn't jump."
                 : $"Bring in {clip.TotalFrames} pictures for an exact fit; other lengths are stretched.";
             _updating = false;
             return;
         }
 
-        sourceText.Text = $"New pictures: {row.SourceName} — {row.Source.Count} picture{(row.Source.Count == 1 ? "" : "s")}.";
+        sourceText.Full = $"New pictures: {row.SourceName} — {row.Source.Count} picture{(row.Source.Count == 1 ? "" : "s")}.";
         var modes = Modes(clip);
         fitBox.ItemsSource = modes.Select(m => m.Label).ToList();
         fitBox.SelectedIndex = Math.Max(0, modes.FindIndex(m => m.Mode == row.Fit));
         var exact = row.Source.Count == clip.TotalFrames;
         fitRow.Visibility = exact || row.Source.Count == 1 ? Visibility.Collapsed : Visibility.Visible;
-        fitNote.Text = FitNote(row);
+        fitNote.Full = FitNote(row);
         _updating = false;
     }
 
@@ -293,7 +293,7 @@ public partial class MenuVideosWindow : Window
         if (_updating || clipList.SelectedItem is not ClipRow row || row.Source == null || fitBox.SelectedIndex < 0) return;
         row.Fit = Modes(row.Clip)[fitBox.SelectedIndex].Mode;
         row.Status = NewStatus(row);
-        fitNote.Text = FitNote(row);
+        fitNote.Full = FitNote(row);
         ShowStore(row);
     }
 
@@ -314,13 +314,13 @@ public partial class MenuVideosWindow : Window
         if (_shownStore == null || _shownPositions == null)
         {
             previewImage.Source = null;
-            if (_ffmpeg == null) previewNote.Text = "The video can be shown once ffmpeg is found.";
+            if (_ffmpeg == null) previewNote.Full = "The video can be shown once ffmpeg is found.";
             frameSlider.Maximum = 0;
             frameText.Text = "";
             return;
         }
 
-        previewNote.Text = "";
+        previewNote.Full = "";
         var size = _shownStore.FrameSize;
         if (_frame.Length != size)
         {

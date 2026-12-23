@@ -112,13 +112,13 @@ public partial class Da2TuningWindow : Window
 
     private void RefreshStatus()
     {
-        cheatPathText.Text = _model.CheatPath ??
+        cheatPathText.Full = _model.CheatPath ??
                              $"None yet: Save asks where to write {Da2ThreePlayerMod.FileName}" +
                              (DefaultCheatsFolder() is { } folder ? $" (PCSX2's cheats folder is {folder})." : " (in PCSX2's cheats folder).");
-        mainStatusText.Text = _model.MainStatus();
+        mainStatusText.Full = _model.MainStatus();
         notesList.ItemsSource = _model.Notes.ToList();
         var others = _model.OtherGroups;
-        otherGroupsText.Text = others.Count == 0
+        otherGroupsText.Full = others.Count == 0
             ? ""
             : $"Kept as they are: {others.Count} group{(others.Count == 1 ? "" : "s")} of your own — " +
               string.Join(", ", others.Take(6).Select(g => "[" + g.Name + "]")) + (others.Count > 6 ? " …" : "") + ".";

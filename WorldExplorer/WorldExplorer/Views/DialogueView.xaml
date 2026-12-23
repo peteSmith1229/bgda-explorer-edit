@@ -231,7 +231,7 @@
         <!-- Why the tree is read-only -->
         <Border DockPanel.Dock="Top" Style="{StaticResource Callout}" Margin="12,10,12,0"
                 Visibility="{Binding ReadOnlyReason, Converter={StaticResource NullToVisibility}}">
-            <TextBlock Text="{Binding ReadOnlyReason}" TextWrapping="Wrap" />
+            <controls:HelpText Full="{Binding ReadOnlyReason}" />
         </Border>
 
         <!-- What to check -->
@@ -247,9 +247,8 @@
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Chrome}"
                 BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0" Padding="14,6">
             <Grid>
-                <TextBlock Style="{StaticResource Text.Caption}" TextTrimming="CharacterEllipsis"
-                           Visibility="{Binding HasError, Converter={StaticResource InverseBoolToVisibility}}"
-                           Text="Click a line or reply to edit it. Drag a reply's dot onto a line to link it, or onto empty space for a new line. Drag empty space or the middle button to move about. Changes go into the open file: save (Ctrl+S), or undo with Ctrl+Z." />
+                <controls:HelpText Visibility="{Binding HasError, Converter={StaticResource InverseBoolToVisibility}}" Text="Click a line or reply to edit it. Drag a reply's dot to link it. Save with Ctrl+S."
+                                   More="Click a line or reply to edit it. Drag a reply's dot onto a line to link it, or onto empty space for a new line. Drag empty space or the middle button to move about. Changes go into the open file: save (Ctrl+S), or undo with Ctrl+Z." />
                 <StackPanel Orientation="Horizontal"
                             Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
                     <controls:GeometryIcon Data="{StaticResource Icon.Error}" Width="14" Height="14" Margin="0,0,7,0"
@@ -323,8 +322,7 @@
                         <TextBlock Text="THE TREE" Style="{StaticResource Text.Section}" FontSize="11" Margin="0,0,0,8" />
                         <TextBlock Text="Started by" Style="{StaticResource Text.Caption}" />
                         <TextBlock Text="{Binding StartsText}" TextWrapping="Wrap" Margin="0,2,0,10" />
-                        <TextBlock Text="{Binding TextTablesText}" TextWrapping="Wrap" Style="{StaticResource Text.Secondary}"
-                                   Margin="0,0,0,10" />
+                        <controls:HelpText Margin="0,0,0,10" Full="{Binding TextTablesText}" />
                         <TextBlock TextWrapping="Wrap" Style="{StaticResource Text.Secondary}">
                             Click a line to edit its text in all five languages, its voice clip and face animation; click a
                             reply for its text, the condition that shows it, the action it runs and the line it leads to.

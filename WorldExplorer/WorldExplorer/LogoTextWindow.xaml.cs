@@ -73,7 +73,7 @@ public partial class LogoTextWindow : Window
         headerText.Text = editor.Preset.Description;
         if (!editor.IsStock)
         {
-            noteText.Text = "This texture is not the one on the disc (it has been edited before). Lines are taken off " +
+            noteText.Full = "This texture is not the one on the disc (it has been edited before). Lines are taken off " +
                             "where they are on the original picture, so anything added elsewhere stays. For a clean " +
                             "result, start from the original archive.";
             noteText.Visibility = Visibility.Visible;

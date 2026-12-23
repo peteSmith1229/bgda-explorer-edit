@@ -466,6 +466,11 @@ public sealed class NewAreasModel : ObservableObject
 
     public string LevelsHeading => "LEVEL SETTINGS";
 
+    /// <summary>The paragraphs of the introductions as one text each, for the tab's More info.</summary>
+    public string LevelsIntroText => string.Join("\n", LevelsIntro);
+
+    public string SavedIntroText => string.Join("\n", SavedIntro);
+
     public IReadOnlyList<string> LevelsIntro { get; } = new[]
     {
         "When a level loads, the game looks its name up in a table of settings, one row for each of its levels. A name the table " +
