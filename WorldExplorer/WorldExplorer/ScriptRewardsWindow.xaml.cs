@@ -37,6 +37,7 @@ public partial class ScriptRewardsWindow : Window
     public ScriptRewardsWindow(byte[] scrBytes)
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _scrBytes = scrBytes;
         _rows = ScriptRewardScanner.Scan(scrBytes)

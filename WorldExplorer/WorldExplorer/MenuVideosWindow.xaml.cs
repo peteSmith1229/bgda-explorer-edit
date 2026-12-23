@@ -87,6 +87,7 @@ public partial class MenuVideosWindow : Window
     public MenuVideosWindow(string archivePath)
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         clipList.ItemsSource = _rows;
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1 / PicturesPerSecond) };

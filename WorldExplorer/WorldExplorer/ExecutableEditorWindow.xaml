@@ -4,7 +4,7 @@
         xmlns:controls="clr-namespace:WorldExplorer.Controls"
         xmlns:views="clr-namespace:WorldExplorer.Views"
         Style="{StaticResource Window.Dialog}" WindowStartupLocation="CenterOwner"
-        Title="Executable Tuning" Height="680" Width="1120" MinHeight="460" MinWidth="760">
+        Title="Executable Tuning" Height="840" Width="1320" MinHeight="460" MinWidth="760">
     <Window.Resources>
         <Style x:Key="Help" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />

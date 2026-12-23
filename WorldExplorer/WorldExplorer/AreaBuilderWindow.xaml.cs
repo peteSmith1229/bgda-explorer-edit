@@ -64,6 +64,7 @@ public partial class AreaBuilderWindow : Window
     public AreaBuilderWindow(string? openFile = null)
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         var game = App.Settings.Get(GameSetting, "") ?? "";
         if (!Directory.Exists(game)) game = App.Settings.Get("Files.DataPath", "") ?? "";

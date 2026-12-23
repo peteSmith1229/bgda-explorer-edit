@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:WorldExplorer.Controls"
         Style="{StaticResource Window.Dialog}" WindowStartupLocation="CenterOwner"
-        Title="Executable Tuning — Dark Alliance II" Height="680" Width="1120" MinHeight="460" MinWidth="760">
+        Title="Executable Tuning — Dark Alliance II" Height="840" Width="1320" MinHeight="460" MinWidth="760">
     <!-- The same tabs, in the same order and layout, as Dark Alliance 1's Executable Tuning (ExecutableEditorWindow),
          then the two Dark Alliance II has more of: Creatures and Levels. DataContext: Da2TuningModel. -->
     <Window.Resources>

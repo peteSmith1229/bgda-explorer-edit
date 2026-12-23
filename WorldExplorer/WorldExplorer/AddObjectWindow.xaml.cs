@@ -64,6 +64,7 @@ public partial class AddObjectWindow : Window
         string? archive = null, string? dataPath = null)
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _gob = gob;
         _dataPath = dataPath;

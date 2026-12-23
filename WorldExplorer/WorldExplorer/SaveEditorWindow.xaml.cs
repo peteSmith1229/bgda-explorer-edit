@@ -77,6 +77,7 @@ public partial class SaveEditorWindow : Window
     public SaveEditorWindow(BgdaSave save)
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _save = save;
 

@@ -187,7 +187,7 @@ public class MainWindowViewModel : ObservableObject
             if (string.IsNullOrEmpty(_logText)) return "";
             var lines = 1;
             foreach (var c in _logText) if (c == '\n') lines++;
-            return $"{lines:N0} lines";
+            return Plural.Of(lines, "line");
         }
     }
 
@@ -2071,7 +2071,7 @@ public class MainWindowViewModel : ObservableObject
                 FreezeWorld(worldData, texFile);
 
                 var geometry = ElementGeometryCache.BuildFor(worldData);
-                return new DecodedWorld(worldData, geometry, worldData.ToString() ?? "");
+                return new DecodedWorld(worldData, geometry, LevelSummary.Describe(worldData));
             });
         }
         finally
@@ -2201,7 +2201,7 @@ public class MainWindowViewModel : ObservableObject
         }
 
         WarnIfLevelTexturesMissing();
-        LogText = summary ?? node.WorldData.ToString();
+        LogText = summary ?? LevelSummary.Describe(node.WorldData);
         DetailsTitle = "Level data";
         MainWindow.SetViewportText(ContentView.Level, node.Label,
             Plural.Of(node.WorldData.WorldElements.Count(e => !e.IsDeleted), "element"));

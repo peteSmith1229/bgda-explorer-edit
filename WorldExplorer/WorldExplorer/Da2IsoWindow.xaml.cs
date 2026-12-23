@@ -81,6 +81,7 @@ public partial class Da2IsoWindow : Window
     public Da2IsoWindow()
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _rows = Da2ThreePlayerIso.Files.Select(f => new FileRow { Info = f, Include = f.Required }).ToList();
         fileGrid.ItemsSource = _rows;

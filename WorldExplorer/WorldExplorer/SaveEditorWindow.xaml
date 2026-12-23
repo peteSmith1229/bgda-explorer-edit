@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="clr-namespace:WorldExplorer.Controls"
         Style="{StaticResource Window.Dialog}" WindowStartupLocation="CenterOwner"
-        Title="Save Game Editor" Height="520" Width="1120" MinHeight="380" MinWidth="760">
+        Title="Save Game Editor" Height="720" Width="1240" MinHeight="380" MinWidth="760">
     <Window.Resources>
         <Style x:Key="Help" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />

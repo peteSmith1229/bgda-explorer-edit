@@ -68,6 +68,7 @@ public partial class RandomizerWindow : Window
     public RandomizerWindow()
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _rows = RandomizerRun.Acts
             .SelectMany(a => a.Levels.Select(l => new LevelRow { Act = $"{a.Act}: {a.Title}", Level = l }))

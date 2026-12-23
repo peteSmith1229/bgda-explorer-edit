@@ -68,6 +68,7 @@ public partial class LogoTextWindow : Window
             ? look.Clone()
             : LogoLineLook.For(editor.Preset.Anchors[l]));
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
 
         headerText.Text = editor.Preset.Description;

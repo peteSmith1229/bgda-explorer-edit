@@ -40,6 +40,7 @@ public partial class Da2TuningWindow : Window
     public Da2TuningWindow(Da2Executable exe)
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _model = new Da2TuningModel(exe);
         DataContext = _model;

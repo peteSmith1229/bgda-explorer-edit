@@ -323,6 +323,7 @@ public partial class ExecutableEditorWindow : Window
     public ExecutableEditorWindow(BgdaExecutable exe)
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _exe = exe;
         _openedBytes = exe.ToArray();

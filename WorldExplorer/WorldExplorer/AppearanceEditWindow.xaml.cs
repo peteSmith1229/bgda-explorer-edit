@@ -148,6 +148,7 @@ public partial class AppearanceEditWindow : Window
         _bytesOf = bytesOf;
         _exists = exists;
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
 
         costumeBox.ItemsSource = costumes.Select(c => c.Texture).ToList();
