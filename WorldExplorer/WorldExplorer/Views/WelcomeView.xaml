@@ -177,7 +177,7 @@
                                                                        controls:IconAssist.DataKey="{Binding IconKey}" />
                                                 <StackPanel Grid.Column="1">
                                                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                                    <TextBlock Text="{Binding Description}" Style="{StaticResource Text.Caption}"
+                                                    <TextBlock Text="{Binding Summary}" Style="{StaticResource Text.Caption}"
                                                                TextWrapping="Wrap" Margin="0,2,0,0" />
                                                 </StackPanel>
                                             </Grid>

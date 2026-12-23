@@ -323,9 +323,11 @@ public partial class ExecutableEditorWindow : Window
     public ExecutableEditorWindow(BgdaExecutable exe)
     {
         InitializeComponent();
+        Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _exe = exe;
         _openedBytes = exe.ToArray();
+        ShowVersion();
         _gameFolders = new[] { System.IO.Path.GetDirectoryName(_exe.FilePath), App.Settings.Get("Files.DataPath", "") };
 
         var xp = _exe.GetXpTable();
@@ -427,8 +429,8 @@ public partial class ExecutableEditorWindow : Window
             },
             Notes      = mon.Kind switch
             {
-                MonsterHpKind.Immediate => $"multiplier — patch at 0x{mon.PatchFileOffset:X6}",
-                MonsterHpKind.DirectHp  => $"fixed HP, overrides the formula — patch at 0x{mon.PatchFileOffset:X6}",
+                MonsterHpKind.Immediate => $"multiplier — patch at 0x{_monsters.PatchOffsetInFile(mon):X6}",
+                MonsterHpKind.DirectHp  => $"fixed HP, overrides the formula — patch at 0x{_monsters.PatchOffsetInFile(mon):X6}",
                 MonsterHpKind.Global    => "shared global value — read-only here",
                 _                       => $"{mon.BranchCount} runtime branches — read-only here"
             }
@@ -484,6 +486,22 @@ public partial class ExecutableEditorWindow : Window
         RefreshMonsterPredictions();
     }
 
+    /// <summary>A US executable: the top of the window says what works on it, and the feats can be read but not changed.</summary>
+    private void ShowVersion()
+    {
+        if (_exe.Version != BgdaVersion.Us) return;
+        versionHelp.Text = "Changes the US game's executable (SLUS-200.35). Keep a backup of your original.";
+        versionHelp.More =
+            "Edits the US game's executable (NTSC SLUS-200.35). These work on it: XP per level, starting stats, items, shops and loot, monster HP, " +
+            "difficulty (at the end of the Three Players tab), new areas and story flags. The feats and spells, three players, the Enhancements and " +
+            "the Items tab's own patches are for the EU version (SLES-506.72) so far, and are switched off here.\n" +
+            "Stats and XP apply to NEW characters and future level-ups; items, shops and loot to every game, saved ones too. Save writes a modified " +
+            "executable. Only WorldExplorer should change that file afterwards: to go on editing it, open it here again.\n" + BgdaExecutable.UsStateRoomNote;
+        featsProblem.Text = _exe.FeatsProblem();
+        featsProblem.Visibility = Visibility.Visible;
+        featGrid.IsReadOnly = true;
+    }
+
     /// <summary>Shortest text that reads back as the same float (0.7, 1.3, 2.4 ...).</summary>
     private static string Format(float value) => value.ToString(CultureInfo.InvariantCulture);
 
@@ -517,7 +535,7 @@ public partial class ExecutableEditorWindow : Window
 
             ApplyXpEdits();
             ApplyStatEdits();
-            ApplyFeatEdits();
+            if (_exe.FeatsProblem() is null) ApplyFeatEdits();
             ApplyMonsterEdits();
             _items.Apply(); // checks every item box, then writes them all or none
             newAreas = _newAreas.Read(); // after the Items tab's writes, so it is checked against the file they have made
@@ -532,7 +550,7 @@ public partial class ExecutableEditorWindow : Window
 
         var dialog = new SaveFileDialog
         {
-            Filter = "PS2 Executable|SLES_506.72;SLUS_*;*.*|All Files|*.*",
+            Filter = "PS2 Executable|SLES_506.72;SLUS_200.35;*.*|All Files|*.*",
             FileName = System.IO.Path.GetFileName(_exe.FilePath)
         };
         if (dialog.ShowDialog(this) != true) return;
@@ -559,10 +577,20 @@ public partial class ExecutableEditorWindow : Window
             return; // nothing written to disk
         }
 
-        _exe.Save(dialog.FileName);
+        try
+        {
+            _exe.Save(dialog.FileName);
+            WriteMonsterEdits(dialog.FileName);
+        }
+        catch (UsConversionException ex)
+        {
+            // (a change to a US executable that can't be carried over to it: the pages leave none open, so this names it for a report)
+            MessageBox.Show(this, ex.Message, "Executable Tuning", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         App.Settings[LevelItemPropCheck.ExecutableSetting] = dialog.FileName; // what the level view checks ItemProp objects against
         App.SaveSettings();
-        WriteMonsterEdits(dialog.FileName);
         _items.RoomChanged(); // three players turned on make room for added items
         UpdateThreePlayerStatus();
         UpdateDifficultyStatus();
@@ -634,7 +662,8 @@ public partial class ExecutableEditorWindow : Window
                 SavedPath = savedPath,
                 SavedBytes = saved,
                 OpenedPath = _exe.FilePath,
-                OpenedIsOriginal = BgdaPatchNotes.IsOriginalGame(_openedBytes),
+                OpenedIsOriginal = _exe.IsUsDiscFile || BgdaPatchNotes.IsOriginalGame(_openedBytes),
+                Version = _exe.Version,
                 OtherFiles = otherFiles,
                 Notes = notes
             });
@@ -988,7 +1017,7 @@ public partial class ExecutableEditorWindow : Window
         var want = hudLayoutCheck.IsChecked == true;
         hudLayoutCheck.IsEnabled = state != HudLayoutState.Unrecognized;
         hudLayoutCheck.ToolTip = state == HudLayoutState.Unrecognized ? detail : null;
-        hudLayoutStatus.Text = state switch
+        hudLayoutStatus.Full = state switch
         {
             HudLayoutState.Unrecognized => detail,
             HudLayoutState.On or HudLayoutState.Outdated when !want =>
@@ -1027,7 +1056,7 @@ public partial class ExecutableEditorWindow : Window
     {
         var state = _exe.GetThreePlayerState(out var detail);
         var want = threePlayerCheck.IsChecked == true;
-        threePlayerStatus.Text = state switch
+        threePlayerStatus.Full = state switch
         {
             ThreePlayerState.Off when want =>
                 "Three players will be turned on when you save. The file grows from " +
@@ -1120,7 +1149,7 @@ public partial class ExecutableEditorWindow : Window
             text = state is ThreePlayerState.On or ThreePlayerState.Outdated ? ThreePlayerCutscenes.DescribeTurnOff(_cutscenes) : null;
         }
 
-        threePlayerCutscenesStatus.Text = text ?? "";
+        threePlayerCutscenesStatus.Full = text ?? "";
         threePlayerCutscenesStatus.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
@@ -1241,7 +1270,7 @@ public partial class ExecutableEditorWindow : Window
     }
 
     private void UpdateDifficultyStatus() =>
-        difficultyStatus.Text = _exe.GetDifficultyState() switch
+        difficultyStatus.Full = _exe.GetDifficultyState() switch
         {
             DifficultyCodeState.Stock => "This executable has the original difficulty code.",
             DifficultyCodeState.Table => "This executable has edited difficulty scaling.",

@@ -20,6 +20,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Windows;
@@ -152,6 +153,11 @@ public static class Conversions
         var dm = GetMaterial(texture);
 
         model.Material = dm;
+        // A mesh that already has each triangle in both windings is drawn from both sides by its material alone. A back
+        // material would draw everything a second time in the same place, lit from behind (WPF turns the normals round
+        // for it), and which of the two showed changed from triangle to triangle: blotches on faces and folds.
+        if (meshGroups.Count > 0 && meshGroups.All(m => m.WindingDuplicated && m.NormalsFaceOut)) return model;
+
         // Render the underside of each triangle too. PS2 character meshes use
         // mixed winding orders across their VIF chunks (named-NPC bodies that
         // have multiple sub-meshes show wrong-side shading otherwise — the

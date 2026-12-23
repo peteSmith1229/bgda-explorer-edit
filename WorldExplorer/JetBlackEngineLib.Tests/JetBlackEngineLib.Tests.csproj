@@ -32,6 +32,9 @@
     <Compile Include="..\WorldExplorer\ZoomMath.cs" Link="ZoomMath.cs" />
     <!-- and what the Build Area window's buttons do -->
     <Compile Include="..\WorldExplorer\AreaBuilderModel.cs" Link="AreaBuilderModel.cs" />
+    <Compile Include="..\WorldExplorer\AreaBuilderDoor.cs" Link="AreaBuilderDoor.cs" />
+    <Compile Include="..\WorldExplorer\Controls\TextSummary.cs" Link="TextSummary.cs" />
+    <Compile Include="..\WorldExplorer\Infrastructure\ObservableObject.cs" Link="ObservableObject.cs" />
   </ItemGroup>
 
   <ItemGroup>

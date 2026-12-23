@@ -120,6 +120,12 @@ public partial class BgdaExecutable
     /// a sentence.</summary>
     public WyrmlingsState GetWyrmlingsState(out string detail)
     {
+        if (NotOnUs("Wyrmlings aren't converted") is { } us)
+        {
+            detail = us;
+            return WyrmlingsState.Unrecognized;
+        }
+
         if (!WyrmlingsFit)
         {
             detail = "The file is too short to be this game's executable.";

@@ -150,6 +150,7 @@ public partial class BgdaExecutable
     /// <summary>Why the model table can't be moved (so models can't be added), or null.</summary>
     public string? ModelTableMoveProblem()
     {
+        if (NotOnUs("Adding models needs the three-player patch, which isn't converted") is { } us) return us;
         var state = GetModelTableState();
         if (state == ModelTableState.Moved) return "The model table has already been moved.";
         if (state == ModelTableState.Unknown) return "The instructions that point at the model table aren't the game's.";

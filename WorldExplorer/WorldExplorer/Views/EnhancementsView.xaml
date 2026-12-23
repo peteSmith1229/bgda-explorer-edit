@@ -1,6 +1,7 @@
 <UserControl x:Class="WorldExplorer.Views.EnhancementsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:WorldExplorer.Controls"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:local="clr-namespace:WorldExplorer"
@@ -41,6 +42,14 @@
             <Setter Property="FontSize" Value="12" />
             <Setter Property="Margin" Value="0,6,0,0" />
             <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+        </Style>
+
+        <!-- what an enhancement does, in a line beside its name -->
+        <Style x:Key="CardSummary" TargetType="TextBlock" BasedOn="{StaticResource Text.Secondary}">
+            <Setter Property="Margin" Value="14,0,0,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
         <!-- a further box of a rank's row (Inferno Arrow's, Entangle's, Insect Plague's, Poison Gas Arrow's): "blast [72]", "for [3] s", "slower [40] %", "cloud [50]" -->
@@ -89,12 +98,14 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Description}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Status}" />
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
 
                         <StackPanel Margin="6,4,0,0" IsEnabled="{Binding On}">
                             <TextBlock Text="SETTINGS" Style="{StaticResource Heading}" />
@@ -149,12 +160,14 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Description}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Status}" />
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
                     </StackPanel>
                 </Expander>
             </Border>
@@ -165,12 +178,14 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Description}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Status}" />
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
                     </StackPanel>
                 </Expander>
             </Border>
@@ -180,12 +195,14 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Description}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Status}" />
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
                     </StackPanel>
                 </Expander>
             </Border>
@@ -195,12 +212,14 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Description}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Status}" />
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
                     </StackPanel>
                 </Expander>
             </Border>
@@ -210,12 +229,14 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Description}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Status}" />
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
                     </StackPanel>
                 </Expander>
             </Border>
@@ -225,12 +246,14 @@
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
                 <Expander IsExpanded="False">
                     <Expander.Header>
-                        <CheckBox Content="{Binding Title}" FontWeight="SemiBold"
-                                  IsChecked="{Binding On}" IsEnabled="{Binding Usable}" ToolTip="{Binding Description}" />
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
                     </Expander.Header>
                     <StackPanel>
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Status}" />
-                        <TextBlock Style="{StaticResource Help}" Margin="6,0,0,0" Text="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
                     </StackPanel>
                 </Expander>
             </Border>
@@ -247,7 +270,8 @@
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="0,2,14,8">
-            <TextBlock Style="{StaticResource Help}" Text="Additions to the game that work with or without three players. Each one is turned on or off by itself here, and taking one out puts the game's own code back exactly. Nothing is written until you save." />
+            <controls:HelpText Text="Tick what you want to add to the game. Nothing changes until you save."
+                               More="Additions to the game that work with or without three players. Each one is turned on or off by itself here, and taking one out puts the game's own code back exactly. Nothing is written until you save." />
             <!-- every card on the tab, the heroes' feats and the monsters' -->
             <WrapPanel Margin="0,2,0,2">
                 <ToggleButton Content="{Binding AllText}" IsChecked="{Binding AllOn, Mode=TwoWay}" IsEnabled="{Binding AllUsable}" Margin="0,0,12,4"
@@ -255,16 +279,17 @@
             </WrapPanel>
 
             <TextBlock Text="NEW FEATS: SPELLS BORROWED FROM THE GAME'S MONSTERS, AND THE GAME'S OWN CUT FEATS" Style="{StaticResource Heading}" Margin="0,8,0,6" />
-            <TextBlock Style="{StaticResource Help}" Text="{Binding StateText}" />
-            <TextBlock Style="{StaticResource Help}" Text="Each is a feat on its hero's level-up screen. Eight are spells borrowed from the game's monsters, and Entangle is the game's own vines, which nothing in it casts; Power Attack, Sorcerer's Blood and Inferno Arrow are the game's own feats, which it never offers; Expert Focus, Phase Axe and Shatter are new: Power Attack for Vahn's bow, a magic axe Kromlech throws through every monster in its path, and a ring of frost that freezes the monsters round Adrianna. The spells, Power Attack and the arrows have 5 ranks (Dimension Door 3), cost mana like the game's own spells, and the HUD shows their icons and their numbers for the rank. Sorcerer's Blood is passive: it adds to Adrianna's mana as she gains levels." />
+            <controls:HelpText Full="{Binding StateText}" />
+            <controls:HelpText Text="New feats for each hero's level-up screen."
+                               More="Each is a feat on its hero's level-up screen. Eight are spells borrowed from the game's monsters, and Entangle is the game's own vines, which nothing in it casts; Power Attack, Sorcerer's Blood and Inferno Arrow are the game's own feats, which it never offers; Expert Focus, Phase Axe and Shatter are new: Power Attack for Vahn's bow, a magic axe Kromlech throws through every monster in its path, and a ring of frost that freezes the monsters round Adrianna. The spells, Power Attack and the arrows have 5 ranks (Dimension Door 3), cost mana like the game's own spells, and the HUD shows their icons and their numbers for the rank. Sorcerer's Blood is passive: it adds to Adrianna's mana as she gains levels." />
             <ItemsControl ItemsSource="{Binding Groups}" Focusable="False" />
 
             <TextBlock Text="NAMES AND ICONS" Style="{StaticResource Heading}" />
-            <TextBlock Style="{StaticResource Help}" Text="{Binding NamesStatus}" />
+            <controls:HelpText Full="{Binding NamesStatus}" />
             <DockPanel Margin="0,0,0,6">
                 <Button DockPanel.Dock="Right" Content="Open ICONS.LMP…" Margin="8,0,0,0" Click="OpenIcons_Click"
                         ToolTip="ICONS.LMP, in the game's data folder, holds the HUD's spell icons." />
-                <TextBlock Style="{StaticResource Help}" VerticalAlignment="Center" Margin="0" Text="{Binding IconStatus}" />
+                <controls:HelpText VerticalAlignment="Center" Margin="0" Full="{Binding IconStatus}" />
             </DockPanel>
             <TextBlock Style="{StaticResource Help}" Text="GTEXT.LMP and ICONS.LMP are saved after the executable, each where you say: put them in your game image with it." />
 
@@ -272,7 +297,8 @@
             <Separator Height="1" Margin="0,18,0,2" />
 
             <TextBlock Text="ENEMY AI" Style="{StaticResource Heading}" />
-            <TextBlock Style="{StaticResource Help}" Text="Changes to how the game's monsters fight. Each card is turned on or off by itself, with or without the new feats and the other cards, and taking one out puts the game's own code back exactly." />
+            <controls:HelpText Text="Make the game's monsters fight better."
+                               More="Changes to how the game's monsters fight. Each card is turned on or off by itself, with or without the new feats and the other cards, and taking one out puts the game's own code back exactly." />
             <ContentControl Content="{Binding SmarterEnemies}" Focusable="False" />
             <ContentControl Content="{Binding EnemiesUseFeats}" Focusable="False" />
             <ContentControl Content="{Binding AggressiveBosses}" Focusable="False" />
@@ -280,7 +306,8 @@
             <Separator Height="1" Margin="0,10,0,2" />
 
             <TextBlock Text="NEW ENEMIES" Style="{StaticResource Heading}" />
-            <TextBlock Style="{StaticResource Help}" Text="New monsters made from the game's own, which levels can then have: the level editor's Add Object puts them in (Champions also turn up by chance). Each is turned on or off by itself, with or without the new feats, the Enemy AI cards and three players, and taking one out puts the game's own code back exactly." />
+            <controls:HelpText Text="New monsters you can place in levels with Add Object."
+                               More="New monsters made from the game's own, which levels can then have: the level editor's Add Object puts them in (Champions also turn up by chance). Each is turned on or off by itself, with or without the new feats, the Enemy AI cards and three players, and taking one out puts the game's own code back exactly." />
             <ContentControl Content="{Binding MiniBeholders}" Focusable="False" />
             <ContentControl Content="{Binding Spiders}" Focusable="False" />
             <ContentControl Content="{Binding Champions}" Focusable="False" />
@@ -290,8 +317,9 @@
             <Separator Height="1" Margin="0,10,0,2" />
 
             <TextBlock Text="ROOM IN THE EXECUTABLE" Style="{StaticResource Heading}" />
-            <TextBlock Style="{StaticResource Help}" Text="{Binding PoolText}" />
-            <TextBlock Style="{StaticResource Help}" Text="That code is loaded with the rest of the game, so nothing is copied at start-up and the executable keeps its size. The three-player patch never touches it, so three players can be turned on or off on their tab with any of these in, the Enemy AI cards, Mini Beholders, the spiders, the Champions, the Shadows and the wyrmlings too." />
+            <controls:HelpText Full="{Binding PoolText}" />
+            <controls:HelpText Text="The additions don't make the executable bigger, and work with or without three players."
+                               More="That code is loaded with the rest of the game, so nothing is copied at start-up and the executable keeps its size. The three-player patch never touches it, so three players can be turned on or off on their tab with any of these in, the Enemy AI cards, Mini Beholders, the spiders, the Champions, the Shadows and the wyrmlings too." />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

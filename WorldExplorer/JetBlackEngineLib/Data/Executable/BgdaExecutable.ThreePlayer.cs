@@ -211,8 +211,14 @@ public partial class BgdaExecutable
     /// (ADRIANNA28, or one of ADRIANNA27 to 19), or null when there is none.</summary>
     public ThreePlayerState GetThreePlayerState(out string detail, out string? build)
     {
-        var (runs, _, older) = Patch.Value;
         build = null;
+        if (NotOnUs("Three players aren't converted") is { } us)
+        {
+            detail = us;
+            return ThreePlayerState.Unrecognized;
+        }
+
+        var (runs, _, older) = Patch.Value;
 
         if (_data.Length == ThreePlayerPatch.StockLength)
         {

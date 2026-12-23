@@ -47,7 +47,7 @@ internal partial class FileTreeViewContextManager
 
         AddSeparator();
         Add("Export as PNG and OBJ…", "Icon.Export", () => ExportArmour(yak, e));
-        Add("Recolour…", "Icon.Theme", () => Recolour(yak, e, null));
+        Add("Recolour…", "Icon.Palette", () => Recolour(yak, e, null));
         Add("Reshape…", "Icon.View.Model", () => Reshape(yak, e, null));
         var allGlow = Enumerable.Range(0, 4).All(c => ArmorModel.GlowsIn(yak.GetChild(e, c).Vif));
         Add(allGlow ? "Stop the Enchant Glow" : "Glow When Enchanted", "Icon.Light",
@@ -77,7 +77,7 @@ internal partial class FileTreeViewContextManager
 
         Add("Import Model from glTF…", "Icon.Import", () => ImportArmourGltf(node));
         AddSeparator();
-        Add("Recolour…", "Icon.Theme", () => Recolour(yak, node.EntryIndex, node.ChildIndex));
+        Add("Recolour…", "Icon.Palette", () => Recolour(yak, node.EntryIndex, node.ChildIndex));
         Add("Reshape…", "Icon.View.Model", () => Reshape(yak, node.EntryIndex, node.ChildIndex));
         Add("Hidden Body Parts…", "Icon.View.Skeleton", () => EditHiddenParts(node));
         var glows = ArmorModel.GlowsIn(node.Value.Vif);

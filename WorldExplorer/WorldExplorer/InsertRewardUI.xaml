@@ -23,8 +23,8 @@
 
     <DockPanel Margin="20,16,20,16">
         <Border DockPanel.Dock="Top" Style="{StaticResource Callout}">
-            <TextBlock TextWrapping="Wrap" FontSize="12"
-                       Text="The rewards run just before the chosen call, which then runs unchanged — the original behaviour still happens. Anchor on an event that occurs when you want the reward (a line of dialogue, a spawn…). Reward functions the script doesn't import yet are added automatically." />
+            <controls:HelpText Text="The reward is given just before the call you pick. The call itself still runs."
+                               More="The rewards run just before the chosen call, which then runs unchanged — the original behaviour still happens. Anchor on an event that occurs when you want the reward (a line of dialogue, a spawn…). Reward functions the script doesn't import yet are added automatically." />
         </Border>
 
         <TextBlock DockPanel.Dock="Top" Text="1 · ANCHOR CALL" Style="{StaticResource Step}" />

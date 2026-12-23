@@ -187,7 +187,7 @@ public class MainWindowViewModel : ObservableObject
             if (string.IsNullOrEmpty(_logText)) return "";
             var lines = 1;
             foreach (var c in _logText) if (c == '\n') lines++;
-            return $"{lines:N0} lines";
+            return Plural.Of(lines, "line");
         }
     }
 
@@ -349,15 +349,18 @@ public class MainWindowViewModel : ObservableObject
         _updatingViews = true;
         try
         {
+            // The new ones go in, then one is selected, then the old ones go: cleared and filled again, the switcher
+            // lost its highlight when the view selected was in the list both before and after.
             var ordered = ViewOption.All.Where(v => offered.Contains(v.Kind)).ToList();
-            if (!ordered.SequenceEqual(AvailableViews))
+            foreach (var option in ordered.Where(o => !AvailableViews.Contains(o)))
             {
-                AvailableViews.Clear();
-                foreach (var option in ordered) AvailableViews.Add(option);
+                var at = ViewOption.All.TakeWhile(v => !ReferenceEquals(v, option)).Count(v => AvailableViews.Contains(v));
+                AvailableViews.Insert(at, option);
             }
 
             _selectedView = null;   // force a change notification even if unchanged
             SelectedView = ViewOption.For(target);
+            foreach (var option in AvailableViews.Where(v => !ordered.Contains(v)).ToList()) AvailableViews.Remove(option);
         }
         finally
         {
@@ -665,7 +668,13 @@ public class MainWindowViewModel : ObservableObject
         {
             root.ApplyFilter(filter.Length == 0 ? null : filter);
         }
+
+        FilterFoundNothing = filter.Length > 0 && RootNodes.Count > 0 && RootNodes.All(r => !r.IsVisible);
+        OnPropertyChanged(nameof(FilterFoundNothing));
     }
+
+    /// <summary>True while the filter hides everything, so that the explorer can say so instead of standing empty.</summary>
+    public bool FilterFoundNothing { get; private set; }
 
     // ─────────────────────────────────────────────────────────────────────────
     // Opening / closing files
@@ -733,6 +742,8 @@ public class MainWindowViewModel : ObservableObject
         _filterText = "";
         OnPropertyChanged(nameof(FilterText));
         OnPropertyChanged(nameof(IsFiltering));
+        FilterFoundNothing = false;
+        OnPropertyChanged(nameof(FilterFoundNothing));
 
         _selectedNode = null;
         _selectionVersion++;
@@ -865,8 +876,7 @@ public class MainWindowViewModel : ObservableObject
                     ? $"{World.WorldTex.FileName} (companion .TEX)"
                     : $"Not found — put {CompanionTexName(World)} next to the GOB"));
                 AddLevelBudget(overview, gob);
-                overview.Note = "Expand an archive to browse its contents. Level files (.world) open in the " +
-                                "Level editor; Ctrl+click objects and elements there to select them.";
+                overview.Note = "Click a file under Contents or in the Explorer to open it. In the Level view, Ctrl+click selects things.";
                 break;
             }
             case LmpTreeViewModel lmpNode:
@@ -2058,20 +2068,26 @@ public class MainWindowViewModel : ObservableObject
                 // Textures and mesh lists (Point3DCollection & co.) were created
                 // on this worker thread: freeze them so the UI thread may use them
                 // (and so texture materials can be cached).
-                texFile?.FreezeCachedBitmaps();
-                foreach (var element in worldData.WorldElements)
-                {
-                    if (element.Texture is { IsFrozen: false, CanFreeze: true } texture) texture.Freeze();
-                    FreezeMeshes(element.Model);
-                }
+                FreezeWorld(worldData, texFile);
 
                 var geometry = ElementGeometryCache.BuildFor(worldData);
-                return new DecodedWorld(worldData, geometry, worldData.ToString() ?? "");
+                return new DecodedWorld(worldData, geometry, LevelSummary.Describe(worldData));
             });
         }
         finally
         {
             _decodeGate.Release();
+        }
+    }
+
+    /// <summary>Freezes a decoded level's pictures and meshes, so that another thread than the one that made them may use them.</summary>
+    internal static void FreezeWorld(WorldData worldData, WorldTexFile? texFile)
+    {
+        texFile?.FreezeCachedBitmaps();
+        foreach (var element in worldData.WorldElements)
+        {
+            if (element.Texture is { IsFrozen: false, CanFreeze: true } texture) texture.Freeze();
+            FreezeMeshes(element.Model);
         }
     }
 
@@ -2185,7 +2201,7 @@ public class MainWindowViewModel : ObservableObject
         }
 
         WarnIfLevelTexturesMissing();
-        LogText = summary ?? node.WorldData.ToString();
+        LogText = summary ?? LevelSummary.Describe(node.WorldData);
         DetailsTitle = "Level data";
         MainWindow.SetViewportText(ContentView.Level, node.Label,
             Plural.Of(node.WorldData.WorldElements.Count(e => !e.IsDeleted), "element"));
@@ -2360,7 +2376,7 @@ public class MainWindowViewModel : ObservableObject
         if (path == null)
         {
             return ArmourWhoMayWear.DetailsLine(null, null, "There's no executable to read it from: open yours in Executable Tuning, " +
-                                                            "or keep SLES_506.72 next to the game's data.", null, node.EntryIndex, node.ChildIndex);
+                                                            "or keep SLES_506.72 (US: SLUS_200.35) next to the game's data.", null, node.EntryIndex, node.ChildIndex);
         }
 
         var (exe, error) = LevelItemPropCheck.LoadExecutable(path);

@@ -16,7 +16,11 @@ Alliance II files are read with the Dark Alliance formats for now.
   view has its bones alone). To see it on another of them, select that `.vif` first.
 - **Overview**: a GOB's or archive's Overview has its Contents beside the facts at the top: the files as a tree,
   grouped by kind (Animation, Texture, Model…) with how many and their size. Open a group to see its files (on a
-  GOB, each with the archive it is in) and click one to open it, just as clicking it in the explorer does.
+  GOB, each with the archive it is in) and click one to open it, just as clicking it in the explorer does. A level's GOB
+  has Open Level, which goes straight to its level. A level's Details lists its elements: where each stands, its size,
+  triangles and texture.
+- **More info**: explanations are one short line with a More info link. Point at it to read the rest, or click it to keep
+  the text open. View › Always Show More Info (also in Settings) opens them all, in every window.
 - **Edit levels**: Ctrl+click an object or element, then drag the gizmo or type values in the properties panel
   (Enter applies). Copy, paste, duplicate, delete, undo and redo are in the Edit menu, and all but the last two in
   the right-click menu, for elements as for objects. A copy is pasted where the mouse is; an element's only in the
@@ -126,7 +130,7 @@ Alliance II files are read with the Dark Alliance formats for now.
     the same soft edge. The texture gets a new set of 256 colours made for the picture, dithered the same on both
     lines of each pair so it doesn't flicker on a TV. If `langmenu.tex` already has a new background, the tool
     asks for the disc's own `LANGMENU.LMP` once, to learn the letters from.
-- **Menu Videos** (Dark Alliance; Tools › Menu Videos…, or right-click `PMAINMNU.LMP`): new moving pictures
+- **Menu Videos** (Dark Alliance; Tools › Menu Videos, or right-click `PMAINMNU.LMP`): new moving pictures
   behind the main menu and character select. Each of the nine videos (main menu, the camera moves to and from
   the scene, the scene without heroes, character select, the heroes appearing and leaving, the hero-picked
   flashes) can be played, exported as numbered PNGs, MP4 or ProRes in the order the game plays it, and replaced
@@ -398,15 +402,37 @@ Alliance II files are read with the Dark Alliance formats for now.
   with its effect points following, and turns its 16-colour texture's hues, vividness and brightness, with a live
   3D preview on its own or in a hero's hand. Copy as a New Model adds a copy with its own texture; add it to the
   model table in Executable Tuning › Items › Models and point an item at it.
+- **Edit a character's appearance** (Dark Alliance): right-click a character's model or texture (`drunk.vif`,
+  `bartender.tex`, a costume such as `bp_costume2.tex`) and pick Edit Appearance. WorldExplorer finds the colour areas of
+  the texture itself (skin, hair or hat, each piece of clothing), and three numbered steps go from there. 1: pick a part in
+  the list, or click it on the character or the texture (Ctrl-click for several); a slider asks for more or fewer parts.
+  2: choose its colour. The part is named, with its colours before and now, and the ready-made colours that suit it are
+  offered (hair colours for hair, skin tones for skin, cloth, leather and metal for the rest; the others are under Other
+  colours). Any Colour makes shadows and highlights to match one colour, and Fine-tune has the shadows, middle and
+  highlights apart, hue, vividness, brightness and how much of the part's own pattern stays. 3: change this costume, or add
+  a new one. Folds, strands and shine stay where they were, and the parts that aren't picked keep their colours
+  (when the texture's 256 colours run out, the nearest ones share, and the window says how far any of the others moved).
+  The live 3D preview is what will be written. A character with a low copy, which the game draws from further away
+  (`lowdrunk`), gets the same colours on that too. The new look goes in place of the old one, or in the archive as a new
+  costume for model props. Monsters work the same way, and the files stay the same size.
 - **Tools** for the selected game are in the Tools menu, the Tools drop-down on the toolbar and the start page. For
   Dark Alliance: Executable Tuning (the XP each of the 40 levels needs, starting stats, feats and spells, items,
   monster HP, three-player co-op and difficulty scaling, enhancements, settings and saved state for new levels,
-  saved to a copy of `SLES_506.72`) and the Save
+  saved to a copy of `SLES_506.72`, or `SLUS_200.35` for the US version) and the Save
   Game Editor (memory-card exports, `.psu`). For Dark Alliance II: Executable Tuning, which makes the PCSX2 cheat
   file of the three-player mod, and Build Three-Player ISO. Games without tools yet say so. Edit Script Rewards and
   Insert Reward at Call Site work on one level script, so they are where a script is: right-click a `.scr` in the
   explorer, or use the Rewards… and Insert Reward… buttons of its Script view (for both games: Dark Alliance II's
   level scripts have Dark Alliance's format and reward commands).
+- **Work on the US version's engine file** (Dark Alliance, `SLUS_200.35`): open it in Executable Tuning as you would
+  `SLES_506.72`. XP per level, starting stats, items, shops and loot, monster HP, difficulty, new areas and story flags
+  work on it, and so do friendly cats (put in when you add a cat to a level). Feats and spells, three players, the
+  Enhancements and the Items tab's own patches are for the EU version so far: on a US file they are switched off and
+  say so. Open the file from the disc, or one WorldExplorer saved. A saved US file holds a small record of its changes
+  after the game's own bytes, which WorldExplorer reads them back from, so nothing else should change the file. It
+  also lets every level remember as much as in the EU version; 26 levels have less room for it in the US game, too
+  little for some levels made for the EU one. Two of the three kinds of Bugbear have less health in the US game, and
+  their health can't be changed there.
 - **Patch notes**: tick Generate Patch Notes in Settings (Executable Tuning) and, once Dark Alliance's Executable
   Tuning has saved the executable (and any names or icons with it), you are asked where to save its patch notes: a
   Markdown file with the title, date, the executable's size and SHA-256, the optional features on (three players,
@@ -683,19 +709,23 @@ Alliance II files are read with the Dark Alliance formats for now.
   enemies and features. It was played through in the game with a tripwire in every stretch (room test 3). The
   Shadows and the Shops page's More items use it; the tab's room text counts what they take.
 - **Build a new level** with Tools › Build Area (Dark Alliance). A level is its two files, `NAME.GOB` and `NAME.TEX`,
-  which the game finds by name; Build Area makes them and builds on them, step by step, each step written to a
-  work folder (the game's own folder is only read):
-  - **New Area**: a level starts as a copy of another under a new name (the building alone: its pieces,
-    collision, textures, lights, torches, doors and blockers, with no characters, script or text; or everything),
-    or as an empty floor of one floor piece laid again and again (Find Floor Pieces lists a level's plain ones,
-    the most evenly lit first).
-  - **Pieces**: set pieces of any level down in the level being built, by the numbers the Level view shows.
-    Pieces given together go down as one group (a bed frame and its bedding). Their meshes and textures come
-    along bit for bit, a collision record is made for them (their own shape, or the box round them), and their
-    colours can be tinted for the new level's light. Take Out removes pieces and makes the floor under them
-    walkable. The Level view then moves and turns the pieces as it does any other.
-  - **Way Between Levels**: a `PushTrigger`, an arrival point and the prompt's text in each of two levels.
-  - **Hole**: switches off every triangle wholly inside a box and closes the floor there (a stairwell).
+  which the game finds by name; Build Area makes them and builds on them in a 3D view of the level. Levels are picked from
+  a list of the ones in your levels folder and in the game's (which is only read). Pick the level you're building at the
+  top and a tool at the left; nothing is saved until you press the tool's blue button, and Undo puts the files of the last
+  step back. Open in Level View goes on to the level when it is built.
+  - **New Area**: a level starts as a copy of another under a new name (the building only: its pieces, collision,
+    textures, lights, torches, doors and blockers, with no characters, script or text; or everything), or as an empty
+    floor of one tile laid again and again. Click a tile of any level, or pick one from its plain ones, the most evenly
+    lit first, set the size, and look at the new floor before it is made.
+  - **Add Pieces**: click pieces of any level to pick them (Include What's on Them adds the bedding to a bed), then click
+    where they go in yours. They stand there as they will, to be moved and turned, until Add puts them in. Their meshes
+    and textures come along bit for bit, a collision record is made for them (their own shape, or a box round them), and
+    their colours can be matched to the new level's light. The Level view then moves and turns them as it does any piece.
+  - **Remove Pieces**: click the ones to take out; the floor under them can be made walkable.
+  - **Cut a Hole**: drag a box over the floor. The triangles that will go are red: only those wholly inside it, so Grow to
+    the Floor's Lines makes the box big enough for all it touches. The floor there is closed to walking (a stairwell).
+  - **Connect Levels**: in each of two levels, click where the door is and where the heroes arrive, and write its prompt.
+    That makes a `PushTrigger`, an arrival point and the prompt's text in both.
   - **Floor Shadows**: a level's light is painted into its textures, so a table taken out leaves its shadow
     and a piece brought in has none. This paints the old shadows out with clean floor from a flagstone repeat
     away, lays floor where the level had none under a piece that is gone, and paints shadows in for new

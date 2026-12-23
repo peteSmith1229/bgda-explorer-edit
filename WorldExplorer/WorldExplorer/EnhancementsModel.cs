@@ -201,6 +201,26 @@ public sealed class SpellCard : ObservableObject
     /// <summary>"Blade Barrier": the card is under its hero's heading, so the hero isn't named again.</summary>
     public string Title => Info.Title;
 
+    /// <summary>What the spell does, in a line (the card shows <see cref="Description"/> behind More info).</summary>
+    public string Summary => Spell switch
+    {
+        BorrowedSpell.XantamFire => "Trails of fire run along the ground and burn every monster in their path.",
+        BorrowedSpell.PowerAttack => "His next few melee hits do double damage.",
+        BorrowedSpell.BladeBarrier => "Axes whirl around him for 10 seconds and cut every monster near him.",
+        BorrowedSpell.AntimagicField => "Fire, cold, electricity and magic can't hurt him for a time. Weapons still do.",
+        BorrowedSpell.XantamOrbs => "Throws a fan of glowing orbs that burst on what they hit.",
+        BorrowedSpell.SorcerersBlood => "More mana every time she gains a level. Best taken early.",
+        BorrowedSpell.InfernoArrow => "An arrow that bursts into flames and leaves the ground burning.",
+        BorrowedSpell.Entangle => "Thorny vines seek out monsters, slow them down and hurt them.",
+        BorrowedSpell.InsectPlague => "Swarms of insects follow monsters, sting them and poison them.",
+        BorrowedSpell.PoisonGasArrow => "An arrow that bursts into a cloud of poison gas.",
+        BorrowedSpell.DimensionDoor => "Teleports her a short way ahead.",
+        BorrowedSpell.ExpertFocus => "His arrows do more damage for a time.",
+        BorrowedSpell.PhaseAxe => "Throws a magic axe that passes through every monster in its path.",
+        BorrowedSpell.Shatter => "A ring of frost hurts and freezes the monsters around her.",
+        _ => "He grows larger, hits harder and takes less damage for 10 seconds."
+    };
+
     /// <summary>What the spell does in the game.</summary>
     public string Description => Spell switch
     {
@@ -759,8 +779,9 @@ public sealed class EnemyAiCard : ObservableObject
     private readonly string _inText;
     private bool _on;
 
-    internal EnemyAiCard(EnhancementsModel owner, string title, int parts, string inText, string description)
+    internal EnemyAiCard(EnhancementsModel owner, string title, int parts, string inText, string summary, string description)
     {
+        Summary = summary;
         _owner = owner;
         Title = title;
         Parts = parts;
@@ -769,6 +790,9 @@ public sealed class EnemyAiCard : ObservableObject
     }
 
     public string Title { get; }
+
+    /// <summary>What it does, in a line.</summary>
+    public string Summary { get; }
 
     /// <summary>The parts of Improved Enemy AI this card puts in (some of <see cref="BgdaExecutable.EnemyAiParts"/>).</summary>
     public int Parts { get; }
@@ -860,6 +884,10 @@ public sealed class MiniBeholdersCard : ObservableObject
     internal MiniBeholdersCard(EnhancementsModel owner) => _owner = owner;
 
     public string Title => "Mini Beholders";
+
+    /// <summary>What it does, in a line.</summary>
+    public string Summary =>
+        "Smaller Xantams you can place in levels as ordinary monsters.";
 
     /// <summary>What it does in the game.</summary>
     public string Description =>
@@ -960,6 +988,10 @@ public sealed class SpidersCard : ObservableObject
 
     public string Title => BgdaExecutable.SpidersCardName;
 
+    /// <summary>What it does, in a line.</summary>
+    public string Summary =>
+        "Three new spiders: a fast one, one that teleports, and a broodmother that releases small spiders.";
+
     /// <summary>What it does in the game.</summary>
     public string Description =>
         "New monsters made from the game's spiders, with their model and skins. A SmallSpider or Spider (the giant one) in a " +
@@ -1059,6 +1091,10 @@ public sealed class ChampionsCard : ObservableObject
     internal ChampionsCard(EnhancementsModel owner) => _owner = owner;
 
     public string Title => BgdaExecutable.ChampionsCardName;
+
+    /// <summary>What it does, in a line.</summary>
+    public string Summary =>
+        "Now and then an ordinary monster appears as a stronger, rarer Champion.";
 
     /// <summary>What it does in the game.</summary>
     public string Description =>
@@ -1162,6 +1198,10 @@ public sealed class ShadowsCard : ObservableObject
 
     public string Title => BgdaExecutable.ShadowsCardName;
 
+    /// <summary>What it does, in a line.</summary>
+    public string Summary =>
+        "Ghosts that attack, for you to place in levels.";
+
     /// <summary>What it does in the game.</summary>
     public string Description =>
         "The crypt ghost made a monster. In a level, a GhostMale with shadow=1 is a Shadow; ghosts without it stay the game's " +
@@ -1256,6 +1296,10 @@ public sealed class WyrmlingsCard : ObservableObject
 
     public string Title => BgdaExecutable.WyrmlingsCardName;
 
+    /// <summary>What it does, in a line.</summary>
+    public string Summary =>
+        "Small white dragons you can place in levels.";
+
     /// <summary>What it does in the game.</summary>
     public string Description =>
         "Ciraxis made a monster. In a level, a Dragon with scale= is a wyrmling at that percentage of his size (" +
@@ -1346,7 +1390,8 @@ public sealed class EnhancementsModel : ObservableObject
         _names = names;
         Spells = BorrowedSpells.All.Select(s => new SpellCard(this, s)).ToList();
         SmarterEnemies = new EnemyAiCard(this, "Smarter Enemies", BgdaExecutable.EnemyAiSmarter,
-            "the monsters fight smarter in the four ways below.",
+            "the monsters fight smarter, in four ways.",
+            "Monsters pick better targets, surround you, call for help and fall back when badly hurt.",
             "The monsters fight smarter, in four ways. Smarter targeting: a monster goes for the nearest hero it may chase (the " +
             "game picks one by the monster's number, wherever the others are), turns on a hero who hurt it lately even from a " +
             "little further off, and switches to a hero who comes much nearer than the one it is after; with one player this part " +
@@ -1360,7 +1405,8 @@ public sealed class EnhancementsModel : ObservableObject
             "no friend near, fights on. The bosses (see Aggressive Bosses), gas spores, ghosts and the town's people don't " +
             "change. It works with or without the new feats, the other Enemy AI cards and three players.");
         EnemiesUseFeats = new EnemyAiCard(this, "Enemies Use Feats", BgdaExecutable.EnemyAiFeats,
-            "the monsters use their feats in the four ways below.",
+            "the monsters use their feats, in four ways.",
+            "Casters cast more, big monsters knock you back, drow teleport and archers use Vahn's arrows.",
             "The monsters use their feats, in four ways. Casters cast more: kobold shamans, lizardman shamans and drow " +
             "priestesses wait half as long between spells, and fire elementals throw fireballs twice as often. Brutes knock you " +
             "back: a plain melee blow from an ogre, minotaur, frost giant, yeti, umber hulk, bulette or golem that lands on a hero " +
@@ -1376,7 +1422,8 @@ public sealed class EnhancementsModel : ObservableObject
             "and the town's people don't change. It works with or without the new feats, the other Enemy AI cards and three " +
             "players.");
         AggressiveBosses = new EnemyAiCard(this, "Aggressive Bosses", BgdaExecutable.EnemyAiBosses,
-            "all six bosses fight harder in the ways below.",
+            "all six bosses fight harder.",
+            "All six bosses attack more often and have new attacks.",
             "All six bosses fight harder. Xantam attacks twice as often; from the start of the fight his fire beams are " +
             "green and his fire trails home in on you (the game's only once he is below 450 health); and his volleys are " +
             "bigger: ten Magic Missiles in a wider fan (the game's five), four Ball Lightnings (two) and five orbs (three). " +

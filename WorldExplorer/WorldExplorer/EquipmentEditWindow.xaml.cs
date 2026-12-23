@@ -65,12 +65,12 @@ public partial class EquipmentEditWindow : Window
         ThemeManager.Attach(this);
 
         headerText.Text = name;
-        mountText.Text = HeldModel.Describe(vif);
+        mountText.Full = HeldModel.Describe(vif);
         var (_, top) = HeldModel.Box(HeldModel.Mesh(vif));
         _top = top[1];
         gripSlider.Maximum = Math.Max(1, Math.Ceiling(_top));
 
-        textureText.Text = tex == null
+        textureText.Full = tex == null
             ? "No 16-colour texture was found by the model's name, so its colours can't be changed here."
             : $"{texName} ({new HeldTexture(tex)}). Only its palette changes: shading and shapes stay." +
               (sharingTexture.Count > 0 ? $" Also used by {string.Join(", ", sharingTexture)}, which change colour too." : "");

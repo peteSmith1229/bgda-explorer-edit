@@ -49,7 +49,7 @@ public static class LevelCatCheck
         if (path == null)
         {
             check = BgdaExecutable.DescribeCat(properties, null);
-            tail = " There is no executable to check against: open yours in Executable Tuning, or keep SLES_506.72 next to the " +
+            tail = " There is no executable to check against: open yours in Executable Tuning, or keep SLES_506.72 (US: SLUS_200.35) next to the " +
                    "game's data. Adding a cat then puts Friendly Cats into it.";
         }
         else if (LevelItemPropCheck.LoadExecutable(path) is ({ } exe, _))
@@ -77,7 +77,7 @@ public static class LevelCatCheck
         {
             return new FriendlyCatsResult(FriendlyCatsOutcome.NotPutIn, "No executable for Friendly Cats",
                 "There's no executable to put Friendly Cats into: open yours in Executable Tuning (WorldExplorer remembers it), or " +
-                "keep SLES_506.72 next to the game's data, then add the cat again or apply its changes. " + Blocks, null);
+                "keep SLES_506.72 (US: SLUS_200.35) next to the game's data, then add the cat again or apply its changes. " + Blocks, null);
         }
 
         var name = Path.GetFileName(path);

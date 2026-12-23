@@ -62,6 +62,9 @@ public sealed class StoryFlagsModel : ObservableObject
         $"\"{BgdaExecutable.MoreFlagsVersion}\". Its first version (\"flags1\", up to 20) was played in the game on 19 December 2026: set by " +
         "Crypt 1's levers, kept through a save and load, cleared by a new game.";
 
+    /// <summary>What the flags are, how to use one and which of the game's own are free: the tab's More info.</summary>
+    public string AboutText => string.Join("\n", Intro, UseText, GameFlagsText);
+
     public string UseText =>
         "Use a new flag as you would one of the game's: #name sets it and @name tests it in dialogue and in an object's action= and " +
         "key=, an object's exclamation=name shows the \"!\", and scripts read and set it with getv, setv and addv. Names are exact: the " +

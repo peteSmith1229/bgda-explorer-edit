@@ -58,7 +58,7 @@ public partial class ArmourWhoMayWearWindow : Window
         if (exePath == null)
         {
             ShowNoItems("There's no executable to keep the items in. WorldExplorer uses the one last opened or saved in Executable " +
-                        "Tuning, or else SLES_506.72 next to the game's data: choose yours with Other Executable….");
+                        "Tuning, or else SLES_506.72 (US: SLUS_200.35) next to the game's data: choose yours with Other Executable….");
             Refresh();
             return;
         }
@@ -110,7 +110,7 @@ public partial class ArmourWhoMayWearWindow : Window
                 Content = $"{HeroNames[c]} ({ArmorYakInfo.Characters[c].ToLowerInvariant()})",
                 IsChecked = row.IsTicked(c),
                 IsEnabled = _model!.CanEdit,
-                Margin = new Thickness(0, 0, 16, 0),
+                Margin = new Thickness(0, 0, 16, 6),
                 FontWeight = _child == c ? FontWeights.SemiBold : FontWeights.Normal,
                 ToolTip = $"Whether the {HeroNames[c]} may equip {row.Item.Name}; the {HeroNames[c]} wears the " +
                           $"{ArmorYakInfo.Characters[c].ToLowerInvariant()} look of each ARMOR.YAK entry."
@@ -139,12 +139,12 @@ public partial class ArmourWhoMayWearWindow : Window
     private void Refresh()
     {
         var notes = _model?.Notes() ?? new List<string>();
-        notesText.Text = string.Join("\n", notes);
+        notesText.Full = string.Join("\n", notes);
         notesText.Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         var looks = _model?.LooksNote();
-        looksText.Text = looks ?? "";
+        looksText.Full = looks ?? "";
         looksText.Visibility = looks != null ? Visibility.Visible : Visibility.Collapsed;
-        filesText.Text = _model?.FilesText() ??
+        filesText.Full = _model?.FilesText() ??
                          (_exePath == null ? "No executable." : $"{_exePath} ({_where})") +
                          (_namesPath == null ? "" : $"\n{_namesPath}");
         saveButton.IsEnabled = _model?.CanSave == true;
@@ -156,8 +156,8 @@ public partial class ArmourWhoMayWearWindow : Window
     {
         var open = new OpenFileDialog
         {
-            Title = "The Dark Alliance executable to keep the items in (e.g. SLES_506.72)",
-            Filter = "PS2 Executable|SLES_506.72;SLUS_*;SLES_*;*.*|All Files|*.*"
+            Title = "The Dark Alliance executable to keep the items in (SLES_506.72, or SLUS_200.35 for the US version)",
+            Filter = "PS2 Executable|SLES_506.72;SLUS_200.35;SLES_*;SLUS_*;*.*|All Files|*.*"
         };
         if (_exePath != null && Path.GetDirectoryName(_exePath) is { } folder && Directory.Exists(folder))
         {

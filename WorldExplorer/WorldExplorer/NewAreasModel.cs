@@ -466,7 +466,12 @@ public sealed class NewAreasModel : ObservableObject
 
     public string LevelsHeading => "LEVEL SETTINGS";
 
-    public IReadOnlyList<string> LevelsIntro { get; } = new[]
+    /// <summary>The paragraphs of the introductions as one text each, for the tab's More info.</summary>
+    public string LevelsIntroText => string.Join("\n", LevelsIntro);
+
+    public string SavedIntroText => string.Join("\n", SavedIntro);
+
+    public IReadOnlyList<string> LevelsIntro => new[]
     {
         "When a level loads, the game looks its name up in a table of settings, one row for each of its levels. A name the table " +
         "doesn't hold gets the last, default row: hostile, so the heroes can attack and use feats, and Act 3. A level added here gets " +
@@ -476,7 +481,7 @@ public sealed class NewAreasModel : ObservableObject
         "places too, and what else they change isn't known. No Recall sets the row's no-Recall bit. The whole flags word is shown in " +
         "hex and can be typed: the boxes and the word stay in step.",
         $"A level that uses one of the game's rows as it is costs no room, and its boxes show that row's flags. A row of its own is " +
-        $"a copy of the row it is copied from with these flags, and uses one of {BgdaExecutable.LevelRowsMostOwnRows} row slots; levels " +
+        $"a copy of the row it is copied from with these flags, and uses one of {_exe.LevelRowSlots} row slots; levels " +
         $"that ask for the same settings share one. At most {BgdaExecutable.LevelRowsMostLevels} levels fit."
     };
 
@@ -684,7 +689,7 @@ public sealed class NewAreasModel : ObservableObject
         }
     }
 
-    private BgdaExecutable Trial() => BgdaExecutable.FromBytes(_exe.ToArray(), _exe.FilePath);
+    private BgdaExecutable Trial() => _exe.Copy();
 
     private void Recompute()
     {
@@ -818,7 +823,7 @@ public sealed class NewAreasModel : ObservableObject
                 if (_levelsRoom is { } room)
                 {
                     text.Add($"Room in the patch's {BgdaExecutable.LevelRowsPoolStretches} stretches of unused game code{(LevelsChanged ? " after saving" : "")}: " +
-                             $"{room.FreeBytes} of {room.TotalBytes} bytes, {room.FreeRowSlots} of {BgdaExecutable.LevelRowsMostOwnRows} rows of its own.");
+                             $"{room.FreeBytes} of {room.TotalBytes} bytes, {room.FreeRowSlots} of {room.RowSlots} rows of its own.");
                 }
             }
 

@@ -20,6 +20,14 @@ public class Mesh
     /// </summary>
     public bool WindingDuplicated;
 
+    /// <summary>
+    /// True when <see cref="Normals"/> are known to face out of the model whichever way a triangle is wound, so that they
+    /// are all it needs to be lit, as the console lights it. True of Dark Alliance's models (on the 238 of its disc that
+    /// were looked at from six sides, all but a hood's or a skirt's inside faces the viewer); not looked at for the
+    /// other games' ("1.30").
+    /// </summary>
+    public bool NormalsFaceOut;
+
     public Mesh(IList<Vector3D> normals, IList<Point3D> positions, IList<Point> textureCoordinates,
         IList<int> triangleIndices, IList<VertexWeight> vertexWeights)
     {

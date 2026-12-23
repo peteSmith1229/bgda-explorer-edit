@@ -4,7 +4,7 @@
         xmlns:controls="clr-namespace:WorldExplorer.Controls"
         xmlns:views="clr-namespace:WorldExplorer.Views"
         Style="{StaticResource Window.Dialog}" WindowStartupLocation="CenterOwner"
-        Title="Executable Tuning" Height="680" Width="1120" MinHeight="460" MinWidth="760">
+        Title="Executable Tuning" Height="840" Width="1320" MinHeight="460" MinWidth="760">
     <Window.Resources>
         <Style x:Key="Help" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -45,7 +45,8 @@
             <DockPanel>
                 <controls:GeometryIcon Data="{StaticResource Icon.Warning}" Margin="0,1,10,0" VerticalAlignment="Top"
                                        Fill="{DynamicResource Brush.Warning}" />
-                <TextBlock TextWrapping="Wrap" FontSize="12" Text="Edits the game executable (PAL SLES-506.72). Stats and XP apply to NEW characters and future level-ups; items, shops and loot to every game, saved ones too. Save writes a modified executable — keep a backup of your original." />
+                <controls:HelpText x:Name="versionHelp" Text="Changes the game's executable (SLES-506.72). Keep a backup of your original."
+                                   More="Edits the game executable (PAL SLES-506.72). Stats and XP apply to NEW characters and future level-ups; items, shops and loot to every game, saved ones too. Save writes a modified executable — keep a backup of your original." />
             </DockPanel>
         </Border>
 
@@ -58,7 +59,8 @@
         <TabControl>
             <TabItem Header="XP per Level">
                 <DockPanel Margin="0,2,0,0">
-                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="Total XP required to reach each level, 1 to 40: the game's highest, because after level 40 it keeps 99,999,999 XP, which no one reaches. Must start at 0 and strictly increase. Lower values = faster leveling." />
+                    <controls:HelpText DockPanel.Dock="Top" Text="Total XP needed for each level, 1 to 40. Lower numbers mean faster levelling."
+                                       More="Total XP required to reach each level, 1 to 40: the game's highest, because after level 40 it keeps 99,999,999 XP, which no one reaches. Must start at 0 and strictly increase. Lower values = faster leveling." />
                     <DataGrid x:Name="xpGrid" AutoGenerateColumns="False" CanUserAddRows="False"
                               HeadersVisibility="Column">
                         <DataGrid.Columns>
@@ -97,9 +99,12 @@
             <TabItem Header="Feats &amp; Spells">
                 <DockPanel Margin="0,2,0,0">
                     <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="Energy cost, damage range, and effect colours for each feat/spell." />
+                    <TextBlock x:Name="featsProblem" DockPanel.Dock="Top" Style="{StaticResource Help}" Visibility="Collapsed"
+                               Foreground="{DynamicResource Brush.Warning}" />
                     <Expander DockPanel.Dock="Top" Header="How the columns work" Margin="0,0,0,8">
                         <StackPanel>
-                            <TextBlock Style="{StaticResource Help}" Text="A ★ marks spells whose Damage Min/Max change real combat damage (your character's stats add a spread on top — e.g. INT gives fireball ±5). For other spells the damage columns are secondary (multi-projectile spells, per-second channels and charge moves handle damage differently). Glow = the aura over the caster's hands (0–255). Light = the colour that effect casts on the environment (0–65535; some spells ship above 255). Channeled spells bill energy per frame; the /sec figure shown is that ×50. Coefficient is a per-level scaling value whose effect is still under investigation." />
+                            <controls:HelpText Text="★ marks spells whose damage numbers change real damage in combat."
+                                               More="A ★ marks spells whose Damage Min/Max change real combat damage (your character's stats add a spread on top — e.g. INT gives fireball ±5). For other spells the damage columns are secondary (multi-projectile spells, per-second channels and charge moves handle damage differently). Glow = the aura over the caster's hands (0–255). Light = the colour that effect casts on the environment (0–65535; some spells ship above 255). Channeled spells bill energy per frame; the /sec figure shown is that ×50. Coefficient is a per-level scaling value whose effect is still under investigation." />
                         </StackPanel>
                     </Expander>
                     <DataGrid x:Name="featGrid" AutoGenerateColumns="False" CanUserAddRows="False"
@@ -138,20 +143,8 @@
 
             <TabItem Header="Monster HP">
                 <DockPanel Margin="0,2,0,0">
-                    <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="Per-monster HP multiplier. The game computes enemy health as (random 12-17) × 1.299 × (Multiplier × difficulty), so this scales that enemy type everywhere, for every playthrough — no save editing." />
-                    <Expander DockPanel.Dock="Top" Header="Details: editable rows, resistances, bosses and co-op" Margin="0,0,0,8">
-                        <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
-                            <StackPanel Margin="0,0,8,0">
-                                <TextBlock Style="{StaticResource Help}" Text="Confirmed in-game: Slime 1.5→20 gave ~300 HP; Kobold 0.5→20 became very tough; SmallSpider 2.0→0.5 died in two hits." />
-                                <TextBlock Style="{StaticResource Help}" Text="Only rows marked Editable can be changed. 'Global' rows read a shared value used by several monsters; 'MultiBranch' rows pick between several values at runtime (GiantRat has four) — both are shown for reference only." />
-                                <TextBlock Style="{StaticResource Help}" Text="Resistances come from a bitmask at entity +0x3C: each damage type has a pair of bits, one halving damage and one nullifying it. Confirmed in-game — a FireElemental took 121 from melee and 0 from Burning Hands; a cold-immune creature took 3 from melee and 0 from Snowblind; a Wisp took 2 from melee and 0 from Lightning Bolt. Fire, cold, lightning, blunt and bladed are identified by name; the rest are shown by number rather than guessed at. Note the game does not distinguish slashing from piercing — dagger, sword and spear all use one 'bladed' type." />
-                                <TextBlock Style="{StaticResource Help}" Text="Values are stored as the upper half of a float, so entries are rounded to the nearest representable value (1.5, 2, 2.5, 3, 4, 5… are exact)." />
-                                <TextBlock Style="{StaticResource Help}" Text="Bosses (rows marked 'Editable (HP)') write a fixed HP that overrides the formula — for those the column holds the base HP, scaled by a separate boss table (stock: Easy ×0.7, Normal ×1.0, Hard ×1.3, Extreme ×5.0). Verified against Eldrith: base 1500 gives 1050 / 1500 / 1950 / 7500, and 7500 was read directly from memory during an Extreme fight." />
-                                <TextBlock Style="{StaticResource Help}" Text="These columns are SINGLE-PLAYER. Two-player co-op multiplies boss HP by a further ×1.7 (confirmed: Eldrith read exactly 12750 in 2-player Extreme)." />
-                                <TextBlock Style="{StaticResource Help}" Text="The four difficulty columns show the predicted HP range and update as you type — here and in the difficulty scaling on the Three Players tab. With the stock scaling they reproduce measured in-game values exactly for Kobold (4-5 / 5-8 / 7-11 / 77-110); a few monsters carry a higher internal base term, so their real HP can exceed the estimate." />
-                            </StackPanel>
-                        </ScrollViewer>
-                    </Expander>
+                    <controls:HelpText DockPanel.Dock="Top" Text="Multiplies each monster's health. Only rows marked Editable can be changed."
+                                       More="Per-monster HP multiplier. The game computes enemy health as (random 12-17) × 1.299 × (Multiplier × difficulty), so this scales that enemy type everywhere, for every playthrough — no save editing.&#x0a;Only rows marked Editable can be changed. 'Global' rows read a shared value used by several monsters; 'MultiBranch' rows pick between several values at runtime (GiantRat has four) — both are shown for reference only.&#x0a;Bosses (rows marked 'Editable (HP)') write a fixed HP that overrides the formula — for those the column holds the base HP, scaled by a separate boss table (stock: Easy ×0.7, Normal ×1.0, Hard ×1.3, Extreme ×5.0). Verified against Eldrith: base 1500 gives 1050 / 1500 / 1950 / 7500, and 7500 was read directly from memory during an Extreme fight.&#x0a;The four difficulty columns show the predicted HP range and update as you type — here and in the difficulty scaling on the Three Players tab. With the stock scaling they reproduce measured in-game values exactly for Kobold (4-5 / 5-8 / 7-11 / 77-110); a few monsters carry a higher internal base term, so their real HP can exceed the estimate.&#x0a;These columns are SINGLE-PLAYER. Two-player co-op multiplies boss HP by a further ×1.7 (confirmed: Eldrith read exactly 12750 in 2-player Extreme).&#x0a;Values are stored as the upper half of a float, so entries are rounded to the nearest representable value (1.5, 2, 2.5, 3, 4, 5… are exact).&#x0a;Resistances come from a bitmask at entity +0x3C: each damage type has a pair of bits, one halving damage and one nullifying it. Confirmed in-game — a FireElemental took 121 from melee and 0 from Burning Hands; a cold-immune creature took 3 from melee and 0 from Snowblind; a Wisp took 2 from melee and 0 from Lightning Bolt. Fire, cold, lightning, blunt and bladed are identified by name; the rest are shown by number rather than guessed at. Note the game does not distinguish slashing from piercing — dagger, sword and spear all use one 'bladed' type.&#x0a;Confirmed in-game: Slime 1.5→20 gave ~300 HP; Kobold 0.5→20 became very tough; SmallSpider 2.0→0.5 died in two hits." />
                     <DataGrid x:Name="monsterGrid" AutoGenerateColumns="False" CanUserAddRows="False"
                               HeadersVisibility="Column">
                         <DataGrid.Columns>
@@ -173,24 +166,26 @@
             <TabItem Header="Three Players">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="0,2,14,8">
-                        <TextBlock Style="{StaticResource Help}" Text="Three-player co-op: Adrianna the Elven Sorceress joins as player 3 through a new 'Three Player' entry in the main menu. Cutscenes show her too where the scene has a cast member called Player3: 'Add player 3 to the game's cutscenes' puts her in the game's own, and the Cutscene view edits any cutscene. One- and two-player games play as before. Nothing is written until you save." />
+                        <controls:HelpText Text="Adrianna joins as player 3, from a new Three Player entry in the main menu."
+                                           More="Three-player co-op: Adrianna the Elven Sorceress joins as player 3 through a new 'Three Player' entry in the main menu. Cutscenes show her too where the scene has a cast member called Player3: 'Add player 3 to the game's cutscenes' puts her in the game's own, and the Cutscene view edits any cutscene. One- and two-player games play as before. Nothing is written until you save." />
 
                         <Border Style="{StaticResource Card}" Margin="0,4,0,4" Padding="14,12">
                             <StackPanel>
                                 <CheckBox x:Name="threePlayerCheck" Content="Enable three players" FontWeight="SemiBold"
                                           Checked="ThreePlayerCheck_Changed" Unchecked="ThreePlayerCheck_Changed" />
-                                <TextBlock x:Name="threePlayerStatus" Style="{StaticResource Help}" Margin="24,6,0,0" />
+                                <controls:HelpText x:Name="threePlayerStatus" Margin="24,6,0,0" />
                                 <CheckBox x:Name="threePlayerCutscenesCheck" Content="Add player 3 to the game's cutscenes (GOB files)"
                                           Margin="24,10,0,0" IsChecked="True" ToolTipService.ShowOnDisabled="True"
                                           IsEnabled="{Binding IsChecked, ElementName=threePlayerCheck, FallbackValue=False}"
                                           Checked="ThreePlayerCutscenesCheck_Changed" Unchecked="ThreePlayerCutscenesCheck_Changed" />
-                                <TextBlock x:Name="threePlayerCutscenesStatus" Style="{StaticResource Help}" Margin="48,6,0,0" />
+                                <controls:HelpText x:Name="threePlayerCutscenesStatus" Margin="48,6,0,0" />
                             </StackPanel>
                         </Border>
 
                         <StackPanel x:Name="threePlayerSettingsPanel">
                             <TextBlock Text="THREE-PLAYER BALANCE" Style="{StaticResource Heading}" />
-                            <TextBlock Style="{StaticResource Help}" Text="Used only in three-player games. For comparison, two players get monster HP ×1.7, damage ×1.4, XP ×2, boss HP ×1.7, gold ×2, item chance ×2, gold chance ×1.5 and Orb of Undeath damage ÷2." />
+                            <controls:HelpText Text="Bonuses for monsters and loot in three-player games only."
+                                               More="Used only in three-player games. For comparison, two players get monster HP ×1.7, damage ×1.4, XP ×2, boss HP ×1.7, gold ×2, item chance ×2, gold chance ×1.5 and Orb of Undeath damage ÷2." />
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -222,7 +217,8 @@
                                 <TextBlock Grid.Row="3" Grid.Column="2" Style="{StaticResource FieldLabel}" Text="Orb of Undeath damage ÷" />
                                 <TextBox Grid.Row="3" Grid.Column="3" x:Name="tpOrbBox" Style="{StaticResource Field}" />
                             </Grid>
-                            <TextBlock Style="{StaticResource Help}" Margin="0,6,0,0" Text="XP value sets how much a kill is worth before it is shared out (the killer gets the larger share, as with two players). The Orb of Undeath divisor is a whole number from 1 to 10." />
+                            <controls:HelpText Margin="0,6,0,0" Text="XP value is what a kill is worth before it is shared out."
+                                               More="XP value sets how much a kill is worth before it is shared out (the killer gets the larger share, as with two players). The Orb of Undeath divisor is a whole number from 1 to 10." />
 
                             <TextBlock Text="AUTOMAP MARKERS" Style="{StaticResource Heading}" />
                             <TextBlock Style="{StaticResource Help}" Text="Colour of each player's arrow on the automap (L1), as red, green and blue from 0 to 255." />
@@ -265,7 +261,8 @@
                             </Grid>
 
                             <TextBlock Text="SMALL MAP (THREE PLAYERS)" Style="{StaticResource Heading}" />
-                            <TextBlock Style="{StaticResource Help}" Text="Where the small automap sits in three-player games, as an offset from the screen centre (positive Y is down), and its size. The default is the bottom middle, inside player 3's skill bar. Two players use the top middle (0, −120); the size is 120 × 100 for every player count." />
+                            <controls:HelpText Text="Where the small map sits on screen in three-player games, and its size."
+                                               More="Where the small automap sits in three-player games, as an offset from the screen centre (positive Y is down), and its size. The default is the bottom middle, inside player 3's skill bar. Two players use the top middle (0, −120); the size is 120 × 100 for every player count." />
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -289,10 +286,11 @@
                             </Grid>
 
                             <TextBlock Text="HUD LAYOUT (THREE PLAYERS)" Style="{StaticResource Heading}" />
-                            <TextBlock Style="{StaticResource Help}" Text="Moves and resizes each player's HUD in three-player games; one and two players keep the game's own layout. Health / mana / XP is the bar frame with the level-up icon; Potions / ammo is the potion and ammo symbols with their counts and the status icons; Gold is the gold total with its coin (picked-up gold flies to where it now is); Skills is the skill bar with the skill's name, energy and damage." />
+                            <controls:HelpText Text="Move and resize each player's part of the screen in three-player games."
+                                               More="Moves and resizes each player's HUD in three-player games; one and two players keep the game's own layout. Health / mana / XP is the bar frame with the level-up icon; Potions / ammo is the potion and ammo symbols with their counts and the status icons; Gold is the gold total with its coin (picked-up gold flies to where it now is); Skills is the skill bar with the skill's name, energy and damage." />
                             <CheckBox x:Name="hudLayoutCheck" Content="Custom HUD layout" FontWeight="SemiBold" ToolTipService.ShowOnDisabled="True"
                                       Checked="HudLayoutCheck_Changed" Unchecked="HudLayoutCheck_Changed" />
-                            <TextBlock x:Name="hudLayoutStatus" Style="{StaticResource Help}" Margin="24,6,0,0" />
+                            <controls:HelpText x:Name="hudLayoutStatus" Margin="24,6,0,0" />
                             <DataGrid x:Name="hudGrid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                                       CanUserSortColumns="False" HeadersVisibility="Column" HorizontalAlignment="Left" MinWidth="660"
                                       Margin="0,4,0,0" PreviewMouseWheel="DifficultyGrid_PreviewMouseWheel">
@@ -326,14 +324,16 @@
                                     </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
-                            <TextBlock Style="{StaticResource Help}" Margin="0,6,0,0" Text="X and Y move a part from where the game draws it, in the game's 640 × 448 screen units (positive Y is down), from −640 to 640 and −448 to 448. The game draws player 1 on the left, player 3 in the middle and player 2 on the right; the defaults (player 2's X −219 and player 3's 219; their gold −266 and 266) put player 2 in the middle and player 3 on the right, and 0, 0 and 100 everywhere gives the game's own places back. Size, from 25 to 300 %, scales a part towards its player's place, moving with it: player 1's towards the left edge of the screen, player 2's towards the centre and player 3's towards the right edge (the skill bars from the bottom, the rest from the top), so a smaller HUD stays tucked into its place. Player 3's potion, ammo and status icons, which the game draws off screen, always sit under his panel. Mirrored (skill bars only) turns a skill bar round within its player's place: its text on the left of the boxes and the row of boxes running left, as the game draws player 2's. By default no skill bar is mirrored, so all three are an L with the text on the right; mirroring player 3's keeps long skill names on screen at the right edge." />
+                            <controls:HelpText Margin="0,6,0,0" Text="X and Y move a part from its usual place; Size scales it. 0, 0 and 100 are the game's own."
+                                               More="X and Y move a part from where the game draws it, in the game's 640 × 448 screen units (positive Y is down), from −640 to 640 and −448 to 448. The game draws player 1 on the left, player 3 in the middle and player 2 on the right; the defaults (player 2's X −219 and player 3's 219; their gold −266 and 266) put player 2 in the middle and player 3 on the right, and 0, 0 and 100 everywhere gives the game's own places back. Size, from 25 to 300 %, scales a part towards its player's place, moving with it: player 1's towards the left edge of the screen, player 2's towards the centre and player 3's towards the right edge (the skill bars from the bottom, the rest from the top), so a smaller HUD stays tucked into its place. Player 3's potion, ammo and status icons, which the game draws off screen, always sit under his panel. Mirrored (skill bars only) turns a skill bar round within its player's place: its text on the left of the boxes and the row of boxes running left, as the game draws player 2's. By default no skill bar is mirrored, so all three are an L with the text on the right; mirroring player 3's keeps long skill names on screen at the right edge." />
                             <Button Content="Restore three-player defaults" HorizontalAlignment="Left" Margin="0,10,0,0"
                                     Click="ThreePlayerDefaults_Click" />
                         </StackPanel>
 
                         <TextBlock Text="DIFFICULTY SCALING (EVERY PLAYER COUNT)" Style="{StaticResource Heading}" />
-                        <TextBlock Style="{StaticResource Help}" Text="How each difficulty scales monsters, in one-, two- and three-player games alike; co-op factors apply on top. The level bonus is added to the monster level, which raises HP, damage and XP together. Boss HP applies to bosses with a fixed HP (the 'Editable (HP)' rows on the Monster HP tab)." />
-                        <TextBlock x:Name="difficultyStatus" Style="{StaticResource Help}" />
+                        <controls:HelpText Text="How each difficulty changes monsters, for any number of players."
+                                           More="How each difficulty scales monsters, in one-, two- and three-player games alike; co-op factors apply on top. The level bonus is added to the monster level, which raises HP, damage and XP together. Boss HP applies to bosses with a fixed HP (the 'Editable (HP)' rows on the Monster HP tab)." />
+                        <controls:HelpText x:Name="difficultyStatus" />
                         <DataGrid x:Name="difficultyGrid" AutoGenerateColumns="False" CanUserAddRows="False"
                                   HeadersVisibility="Column" HorizontalAlignment="Left" MinWidth="560"
                                   PreviewMouseWheel="DifficultyGrid_PreviewMouseWheel">
@@ -349,7 +349,8 @@
                                                     Binding="{Binding Boss, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                             </DataGrid.Columns>
                         </DataGrid>
-                        <TextBlock Style="{StaticResource Help}" Margin="0,6,0,0" Text="Stock: monster HP ×0.7 / 1 / 1.3 / 1.3, damage ×0.7 / 1 / 2 / 1.3, level +0 / 0 / 0 / 30, boss HP ×0.7 / 1 / 1.3 / 5. Changing any value rewrites the game's two difficulty checks into a lookup of these tables (same size, same place); with the stock values back in place the original code is restored exactly." />
+                        <controls:HelpText Margin="0,6,0,0" Text="The game's own values, for reference."
+                                           More="Stock: monster HP ×0.7 / 1 / 1.3 / 1.3, damage ×0.7 / 1 / 2 / 1.3, level +0 / 0 / 0 / 30, boss HP ×0.7 / 1 / 1.3 / 5. Changing any value rewrites the game's two difficulty checks into a lookup of these tables (same size, same place); with the stock values back in place the original code is restored exactly." />
                         <Button x:Name="difficultyStockButton" Content="Restore stock difficulty" HorizontalAlignment="Left"
                                 Margin="0,4,0,0" Click="DifficultyStock_Click" />
                     </StackPanel>

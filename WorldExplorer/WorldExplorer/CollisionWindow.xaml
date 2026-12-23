@@ -106,7 +106,7 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Margin="16,8,16,16">
                     <TextBlock Text="WHERE THE HEROES CAN GO" Style="{StaticResource Text.PanelHeader}" Margin="0,8,0,6" />
-                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontSize="12" />
+                    <controls:HelpText Full="{Binding Summary}" />
                     <TextBlock Text="Colour by" Style="{StaticResource SwatchText}" Margin="0,10,0,2" />
                     <StackPanel Orientation="Horizontal">
                         <RadioButton Content="Where they can go" IsChecked="{Binding ShowReach}" Margin="0,0,14,0" />
@@ -175,11 +175,10 @@
                     </ItemsControl>
 
                     <TextBlock Text="CHECK THE LEVEL" Style="{StaticResource Text.PanelHeader}" Margin="0,18,0,6" />
-                    <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,8"
-                               Text="Looks for script functions, dialogue files, cutscenes, levels, texts, flags and callNames that objects, conversations and the level script name but the level doesn't have; archives the game can't load; and things the heroes can't get to." />
+                    <controls:HelpText Margin="0,0,0,8" Text="Finds things the level refers to but doesn't have, and places the heroes can't reach."
+                                       More="Looks for script functions, dialogue files, cutscenes, levels, texts, flags and callNames that objects, conversations and the level script name but the level doesn't have; archives the game can't load; and things the heroes can't get to." />
                     <Button Content="Check the level" HorizontalAlignment="Left" Command="{Binding CheckCommand}" />
-                    <TextBlock Text="{Binding CheckSummary}" TextWrapping="Wrap" FontSize="12" Margin="0,6,0,6"
-                               Visibility="{Binding CheckSummary, Converter={StaticResource NullToVisibility}}" />
+                    <controls:HelpText Margin="0,6,0,6" Visibility="{Binding CheckSummary, Converter={StaticResource NullToVisibility}}" Full="{Binding CheckSummary}" />
                     <ItemsControl ItemsSource="{Binding Issues}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type local:LevelIssueItem}">
@@ -239,8 +238,7 @@
                     <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Brush.TextSecondary}" Margin="0,0,0,8"
                                Text="Placed on floor the heroes can walk to, away from walls, each facing the nearest start point." />
                     <ComboBox ItemsSource="{Binding Monsters}" SelectedItem="{Binding SelectedMonster}" DisplayMemberPath="Name" />
-                    <TextBlock Text="{Binding MonsterInfo}" TextWrapping="Wrap" FontSize="12" Margin="0,4,0,8"
-                               Foreground="{DynamicResource Brush.TextSecondary}" />
+                    <controls:HelpText Margin="0,4,0,8" Full="{Binding MonsterInfo}" />
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
@@ -271,13 +269,13 @@
                                Visibility="{Binding MonsterStatus, Converter={StaticResource NullToVisibility}}" />
 
                     <TextBlock Text="SAVED WITH THE LEVEL" Style="{StaticResource Text.PanelHeader}" Margin="0,18,0,6" />
-                    <TextBlock Text="{Binding EditsSummary}" TextWrapping="Wrap" FontSize="12" />
+                    <controls:HelpText Full="{Binding EditsSummary}" />
                     <Button Content="Remove every collision change" Style="{StaticResource Button.Link}" HorizontalAlignment="Left"
                             Margin="0,6,0,0" Command="{Binding RemoveAllCommand}" />
-                    <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,12,0,0" Foreground="{DynamicResource Brush.TextMuted}"
-                               Text="Only what the heroes and monsters walk on changes: the floor the game draws stays where it is, and monsters still find their way by the level's own path grid. A piece whose collision shape other pieces share gets a copy of its own, so only it changes." />
-                    <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0" Foreground="{DynamicResource Brush.TextMuted}"
-                               Text="Drag to pick cells (Shift adds), wheel to zoom, right-drag to pan, right-click for more. Ctrl+Z and Ctrl+Y undo and redo." />
+                    <controls:HelpText Margin="0,12,0,0" Text="Changes where characters can walk, not how the floor looks."
+                                       More="Only what the heroes and monsters walk on changes: the floor the game draws stays where it is, and monsters still find their way by the level's own path grid. A piece whose collision shape other pieces share gets a copy of its own, so only it changes." />
+                    <controls:HelpText Margin="0,8,0,0" Text="Drag to pick cells, scroll to zoom, right-drag to move."
+                                       More="Hold Shift to add to the picked cells. Right-click for more. Ctrl+Z and Ctrl+Y undo and redo." />
                 </StackPanel>
             </ScrollViewer>
         </Border>

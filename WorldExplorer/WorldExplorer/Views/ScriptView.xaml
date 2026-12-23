@@ -122,16 +122,15 @@
         <!-- Why the script is read-only -->
         <Border DockPanel.Dock="Top" Style="{StaticResource Callout}" Margin="12,10,12,0"
                 Visibility="{Binding ReadOnlyReason, Converter={StaticResource NullToVisibility}}">
-            <TextBlock Text="{Binding ReadOnlyReason}" TextWrapping="Wrap" />
+            <controls:HelpText Full="{Binding ReadOnlyReason}" />
         </Border>
 
         <!-- How editing works, or why the last value wasn't applied -->
         <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Chrome}"
                 BorderBrush="{DynamicResource Brush.Divider}" BorderThickness="0,1,0,0" Padding="14,6">
             <Grid>
-                <TextBlock Style="{StaticResource Text.Caption}" TextTrimming="CharacterEllipsis"
-                           Visibility="{Binding HasError, Converter={StaticResource InverseBoolToVisibility}}"
-                           Text="Change a value and press Enter. Changes go into the open file: save (Ctrl+S) to write them into the GOB, or undo them with Ctrl+Z." />
+                <controls:HelpText Visibility="{Binding HasError, Converter={StaticResource InverseBoolToVisibility}}" Text="Change a value and press Enter. Save with Ctrl+S."
+                                   More="Change a value and press Enter. Changes go into the open file: save (Ctrl+S) to write them into the GOB, or undo them with Ctrl+Z." />
                 <StackPanel Orientation="Horizontal"
                             Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}">
                     <controls:GeometryIcon Data="{StaticResource Icon.Error}" Width="14" Height="14" Margin="0,0,7,0"

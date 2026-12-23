@@ -49,7 +49,7 @@ public partial class BgdaExecutable
     /// <summary>Whose "Next Level" function this executable has.</summary>
     public FeatPreviewState GetFeatPreviewState()
     {
-        if (FileOffset(FeatPreviewPatch.Va) + FeatPreviewPatch.Size > _data.Length) return FeatPreviewState.Unrecognized;
+        if (_us != null || FileOffset(FeatPreviewPatch.Va) + FeatPreviewPatch.Size > _data.Length) return FeatPreviewState.Unrecognized;
         var caller = ReadU32(FileOffset(FeatPreviewPatch.CallerVa));
         if (caller == FeatPreviewPatch.CallerGame && BytesAre(FeatPreviewPatch.Va, FeatPreview.Value.Game)) return FeatPreviewState.Off;
         if (caller == FeatPreviewPatch.CallerPatched && BytesAre(FeatPreviewPatch.Va, FeatPreview.Value.Patched)) return FeatPreviewState.On;

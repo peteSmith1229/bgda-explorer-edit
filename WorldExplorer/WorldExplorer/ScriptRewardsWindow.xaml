@@ -1,6 +1,7 @@
 <Window x:Class="WorldExplorer.ScriptRewardsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:WorldExplorer.Controls"
         Style="{StaticResource Window.Dialog}" WindowStartupLocation="CenterOwner"
         Title="Script Rewards" Height="480" Width="720" MinHeight="320" MinWidth="560">
     <Window.Resources>
@@ -18,8 +19,8 @@
 
     <DockPanel Margin="20,16,20,16">
         <Border DockPanel.Dock="Top" Style="{StaticResource Callout}" Margin="0,0,0,12">
-            <TextBlock TextWrapping="Wrap" FontSize="12"
-                       Text="Gold and XP take any value. Item names must be the same length as the current name or shorter (they are edited in place). Changing a call between gold/XP and an item, or removing it, rewrites the script around the call. Leave a row unchanged to skip it." />
+            <controls:HelpText Text="Change what the script gives. Leave a row alone to keep it."
+                               More="Gold and XP take any value. Item names must be the same length as the current name or shorter (they are edited in place). Changing a call between gold/XP and an item, or removing it, rewrites the script around the call. Leave a row unchanged to skip it." />
         </Border>
 
         <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
