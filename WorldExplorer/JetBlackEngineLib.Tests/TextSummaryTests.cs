@@ -25,6 +25,15 @@ public class TextSummaryTests
     }
 
     [Test]
+    public void AListIsNotCutOffTheLineThatAnnouncesIt()
+    {
+        const string files = "Saving writes, in place:\nC:\\Games\\Baldur's Gate Dark Alliance\\BG\\SLES_506.72\n" +
+                             "C:\\Games\\Baldur's Gate Dark Alliance\\BG\\DATA\\GTEXT.LMP (the refusal's texts, in every language)";
+        Assert.That(files, Has.Length.GreaterThan(TextSummary.ShortEnough));
+        Assert.That(TextSummary.Split(files), Is.EqualTo((files, "")));
+    }
+
+    [Test]
     public void NothingIsLost()
     {
         foreach (var text in new[] { Long, Long.Replace(". Then", ", and then"), "See BG/DATA/TAVERN.GOB for the level. " + Long })
