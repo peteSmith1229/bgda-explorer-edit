@@ -674,13 +674,75 @@ public sealed class BgdaArea
         if (x1 < x0) (x0, x1) = (x1, x0);
         if (y1 < y0) (y0, y1) = (y1, y0);
         if (z1 < z0) (z0, z1) = (z1, z0);
-        const double slack = 0.01;
         var report = new HoleReport();
+        foreach (var (e, hidden, count) in Inside(x0, y0, x1, y1, z0, z1, elements).ToList())
+        {
+            e.Mesh = BgdaPieceMesh.Hide(e.Mesh, hidden);
+            e.MeshKey = World.NewMeshKey();
+            report.Triangles += count;
+            report.Pieces++;
+        }
+
+        if (closeCollision) report.CellsClosed = CloseCells(x0, y0, x1, y1, z0, z1);
+        return report;
+    }
+
+    /// <summary>The corners of every triangle <see cref="CutHole"/> would switch off, three to a triangle; nothing is changed.</summary>
+    public List<(double X, double Y, double Z)> HoleTriangles(double x0, double y0, double x1, double y1, double z0, double z1, IEnumerable<int>? elements = null)
+    {
+        if (x1 < x0) (x0, x1) = (x1, x0);
+        if (y1 < y0) (y0, y1) = (y1, y0);
+        if (z1 < z0) (z0, z1) = (z1, z0);
+        var corners = new List<(double X, double Y, double Z)>();
+        foreach (var (e, hidden, _) in Inside(x0, y0, x1, y1, z0, z1, elements))
+        {
+            var triangles = BgdaPieceMesh.Triangles(e.Mesh);
+            for (var t = 0; t < triangles.Count; t++)
+            {
+                if (hidden[t]) corners.AddRange(BgdaPieceMesh.Place(e, triangles[t]));
+            }
+        }
+
+        return corners;
+    }
+
+    /// <summary>
+    /// A box grown to hold every triangle between its heights that it covers a part of: a hole then takes all that was
+    /// drawn over, instead of leaving the triangles that stick out of the box.
+    /// </summary>
+    public (double X0, double Y0, double X1, double Y1) FitHole(double x0, double y0, double x1, double y1, double z0, double z1)
+    {
+        if (x1 < x0) (x0, x1) = (x1, x0);
+        if (y1 < y0) (y0, y1) = (y1, y0);
+        if (z1 < z0) (z0, z1) = (z1, z0);
+        const double touch = 0.5;   // sharing an edge with the box isn't being covered by it
+        var fit = (X0: x0, Y0: y0, X1: x1, Y1: y1);
+        foreach (var e in World.Elements)
+        {
+            if (e.Mesh.Length == 0 || e.Bounds[3] < x0 || e.Bounds[0] > x1 || e.Bounds[4] < y0 || e.Bounds[1] > y1 || e.Bounds[5] < z0 || e.Bounds[2] > z1) continue;
+            foreach (var triangle in BgdaPieceMesh.Triangles(e.Mesh))
+            {
+                var p = BgdaPieceMesh.Place(e, triangle);
+                if (p.Any(q => q.Z < z0 || q.Z > z1)) continue;
+                double ax = p.Min(q => q.X), ay = p.Min(q => q.Y), bx = p.Max(q => q.X), by = p.Max(q => q.Y);
+                if (bx <= x0 + touch || ax >= x1 - touch || by <= y0 + touch || ay >= y1 - touch) continue;
+                fit = (Math.Min(fit.X0, ax), Math.Min(fit.Y0, ay), Math.Max(fit.X1, bx), Math.Max(fit.Y1, by));
+            }
+        }
+
+        return fit;
+    }
+
+    // the pieces with triangles wholly inside a box, and which those are
+    private IEnumerable<(BgdaWorldParts.Element Element, bool[] Hidden, int Count)> Inside(double x0, double y0, double x1, double y1, double z0, double z1,
+        IEnumerable<int>? elements)
+    {
+        const double slack = 0.01;
         var chosen = elements?.ToHashSet();
         for (var index = 0; index < World.Elements.Count; index++)
         {
             var e = World.Elements[index];
-            if (chosen != null ? !chosen.Contains(index) : false) continue;
+            if (chosen != null && !chosen.Contains(index)) continue;
             if (e.Mesh.Length == 0 || e.Bounds[3] < x0 || e.Bounds[0] > x1 || e.Bounds[4] < y0 || e.Bounds[1] > y1 || e.Bounds[5] < z0 || e.Bounds[2] > z1) continue;
             var triangles = BgdaPieceMesh.Triangles(e.Mesh);
             var hidden = new bool[triangles.Count];
@@ -702,15 +764,40 @@ public sealed class BgdaArea
                 if (all) count++;
             }
 
-            if (count == 0) continue;
-            e.Mesh = BgdaPieceMesh.Hide(e.Mesh, hidden);
-            e.MeshKey = World.NewMeshKey();
-            report.Triangles += count;
-            report.Pieces++;
+            if (count > 0) yield return (e, hidden, count);
+        }
+    }
+
+    /// <summary>
+    /// The pieces that stand on the given ones and belong with them: the bedding on a bed frame, the books on a shelf.
+    /// They are no wider than what they stand on and lie within its box, seen from above, and don't start below its foot.
+    /// The building holds nothing in this sense: a stretch of wall or floor would bring all the furniture near it.
+    /// </summary>
+    public List<int> StandingOn(IReadOnlyCollection<int> pieces)
+    {
+        const double slack = 6;
+        var result = new List<int>();
+        var furniture = pieces.Where(p =>
+        {
+            var o = World.Elements[p].Bounds;
+            double side = Math.Max(o[3] - o[0], o[4] - o[1]), height = o[5] - o[2];
+            return side <= 180 && !(side > 100 && height > 100);   // the Tavern's rooms are cut into blocks 120 to 250 wide and 119 high
+        }).ToList();
+        for (var index = 0; index < World.Elements.Count; index++)
+        {
+            if (pieces.Contains(index)) continue;
+            var b = World.Elements[index].Bounds;
+            foreach (var other in furniture)
+            {
+                var o = World.Elements[other].Bounds;
+                if (b[0] < o[0] - slack || b[3] > o[3] + slack || b[1] < o[1] - slack || b[4] > o[4] + slack) continue;
+                if (b[2] < o[2] + 0.5 || b[2] > o[5] + slack) continue;
+                result.Add(index);
+                break;
+            }
         }
 
-        if (closeCollision) report.CellsClosed = CloseCells(x0, y0, x1, y1, z0, z1);
-        return report;
+        return result;
     }
 
     /// <summary>Closes to walking every collision cell inside the box. A patch other records share gets a copy first.</summary>
