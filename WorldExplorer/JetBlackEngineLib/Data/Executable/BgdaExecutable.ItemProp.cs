@@ -74,12 +74,6 @@ public partial class BgdaExecutable
     /// <summary>Whether this executable has the ItemProp fix; <paramref name="detail"/> says what that means in a sentence.</summary>
     public ItemPropFixState GetItemPropFixState(out string detail)
     {
-        if (NotOnUs("The ItemProp fix isn't converted") is { } us)
-        {
-            detail = us;
-            return ItemPropFixState.Unknown;
-        }
-
         foreach (var (va, words) in new[] { ItemPropConstructor, ItemPropFactoryCall })
         {
             if (FileOffset(va) + words.Length * 4 > _data.Length)

@@ -5,11 +5,13 @@
 // BgdaUsVersion.cs, how changes are carried over in BgdaUsConverter.cs.
 //
 // Works on it: XP per level, starting stats, items, shops, loot, materials, glow colours, monster HP, difficulty scaling, story flags,
-// friendly cats, and new areas (level settings and saved state). Everything else is refused in two places:
+// friendly cats, new areas (level settings and saved state), the ItemProp fix, the Sword, Phase and Broodmother spiders, and Shadows. Everything
+// else is refused in two places:
 //   - the feature's own state (GetSpidersState and so on) says it isn't there to be used, with NotOnUs's reason, so the windows show
 //     it switched off;
 //   - UsConverter lets nothing change outside UsPlaces, so a change that got past the windows can't be saved.
-// To add a feature: put its places in FindUsPlaces, its tables and text in UsShapeOf, take NotOnUs out of its state, and test it in the game.
+// To add a feature: put its places in FindUsPlaces, its tables, text and numbers in UsShapeOf, its frame counts (and whatever else the US game
+// counts differently) in UsConverter's Settled, take NotOnUs out of its state, and test it in the game.
 //
 // Level settings are the one feature laid out again for the US file (LevelRowsSite): a row must be a whole number of rows from the
 // game's table, and the table and the free stretches moved by different amounts, so the EU places don't do.
@@ -130,6 +132,12 @@ public partial class BgdaExecutable
         Words(ActListsPatch.NameWord1);
         Words(ActListsPatch.NameWord2);
         foreach (var i in ActListsPatch.Candidates) Bytes(Pool4.Stretches[i].Start, Pool4.Stretches[i].End - Pool4.Stretches[i].Start);
+
+        Words(ItemPropFixVa);
+        foreach (var hook in SpiderPatch.Hooks) Words(hook.Va);
+        foreach (var (start, end, _) in SpiderPatch.Stretches) Bytes(start, end - start);
+        foreach (var hook in ShadowPatch.Hooks) Words(hook.Va);
+        foreach (var (start, end, _) in ShadowPatch.Stretches) Bytes(start, end - start);
         return (list, numbers);
     }
 
@@ -151,6 +159,8 @@ public partial class BgdaExecutable
         UsStoryFlags(shape);
         UsActLists(shape);
         UsLevelRows(shape);
+        UsSpiders(shape);
+        UsShadows(shape);
         return shape;
     }
 
@@ -202,5 +212,44 @@ public partial class BgdaExecutable
         shape.Done.Add((LevelRowsPatch.HookAt, LevelRowsPatch.HookAt + 4));
         foreach (var p in LevelRowsPatch.Pool) shape.Done.Add((p.Start, p.Start + p.Bytes));
         shape.Writes.AddRange(LevelRowsWritesFor(LevelRowsSite.Us, GetLevelRowSettings()));
+    }
+
+    /// <summary>
+    /// The stretches of the spiders patch that hold data: their numbers and the names of their properties, the tints, and the Broodmother's.
+    /// The rest of its stretches are code.
+    /// </summary>
+    private static readonly int[] SpiderDataStretches = { SpiderPatch.DataVa, 0x00222F28, 0x00204C10 };
+
+    /// <summary>
+    /// The Shadows' draw is in two pieces, and the second (at 0x0019683C) reads the patch's numbers off the lui of the first: where that lui is, and
+    /// the loads.
+    /// </summary>
+    private const int ShadowDrawLui = 0x00208814;
+
+    private static readonly int[] ShadowDrawLoads = { 0x001969A0, 0x001969A8, 0x001969B0, 0x001969B8, 0x001969C0, 0x001969C8 };
+
+    private void UsSpiders(UsShape shape)
+    {
+        var state = GetSpidersState(out var detail);
+        if (state == SpidersState.Off) return;
+        if (state != SpidersState.On) throw new UsConversionException("the new spiders aren't as WorldExplorer writes them (" + detail.TrimEnd('.') + ")");
+        foreach (var data in SpiderDataStretches)
+        {
+            var (start, end, _) = SpiderPatch.Stretches.Single(s => s.Start == data);
+            shape.Numbers.Add((start, end));
+        }
+    }
+
+    /// <summary>The Shadows' numbers, their vtable, and the one address made in two pieces of their code.</summary>
+    private void UsShadows(UsShape shape)
+    {
+        var state = GetShadowsState(out var detail);
+        if (state == ShadowsState.Off) return;
+        if (state != ShadowsState.On) throw new UsConversionException("the Shadows aren't as WorldExplorer writes them (" + detail.TrimEnd('.') + ")");
+        var (start, end, _) = ShadowPatch.Stretches.Single(s => s.Start == ShadowPatch.DataVa);
+        shape.Numbers.Add((start, end));
+        (start, end, _) = ShadowPatch.Stretches.Single(s => s.Start == ShadowPatch.VtableVa);
+        shape.Tables.Add((start, end));
+        foreach (var low in ShadowDrawLoads) shape.Pairs.Add((ShadowDrawLui, low, false));
     }
 }
