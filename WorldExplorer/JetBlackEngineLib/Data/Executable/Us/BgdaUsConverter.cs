@@ -64,10 +64,32 @@ internal static class UsConverter
     public const int CodeStart = 0x00100000, CodeEnd = 0x0022F524;
 
     /// <summary>
-    /// Numbers in our own code that the US game needs different: the word's EU address, the EU word, the US one.
-    ///   0x00199264  the friendly cat's li a1, 250 (5 seconds at 50 frames a second) is 300 (5 seconds at 60), as in the US game's own cat
+    /// Numbers in our own code and data that the US game needs different: the word's EU address, the EU word, the US one. Times are in frames, 50 a
+    /// second in the EU game and 60 in the US one.
     /// </summary>
-    private static readonly Dictionary<int, (uint Eu, uint Us)> Settled = new() { [0x00199264] = (0x240500FA, 0x2405012C) };
+    private static readonly Dictionary<int, (uint Eu, uint Us)> Settled = new()
+    {
+        // the friendly cat's li a1, 250 (5 seconds) is 300, as in the US game's own cat
+        [0x00199264] = (0x240500FA, 0x2405012C),
+
+        // "held still" (sltiu t2, t2, 50): how slowed a creature is (+0x248) goes up to 50 in the EU game and 60 in the US one (0x00129A74), so at
+        // 50 a US one still moves: a Broodmother's waves, a Phase Spider's blink, a Shadow's
+        [0x0010E194] = (0x2D4A0032, 0x2D4A003C),
+        [0x0012ADE4] = (0x2D4A0032, 0x2D4A003C),
+        [0x0019840C] = (0x2D4A0032, 0x2D4A003C),
+
+        // the Phase Spiders' wait between blinks: 200 + 0 to 100 frames is 240 + 0 to 120 (4 to 6 seconds)
+        [0x00222FD0] = (0x006500C8, 0x007900F0),
+
+        // the Shadows': touches every 40 + 0 to 40 frames (0.8 to 1.6 seconds), 48 + 0 to 48; blinks as the Phase Spiders'; the fade of its death 50
+        // (1 second), 60, and the glow 24, 29; the pause after a hit 12, 15 (as the US game has its own pauses of 12), and when stuck 50, 60; a
+        // touch at least 30 after a blink, 36
+        [0x00311790] = (0x00290028, 0x00310030),
+        [0x00311794] = (0x006500C8, 0x007900F0),
+        [0x00311798] = (0x00180032, 0x001D003C),
+        [0x0031179C] = (0x0032000C, 0x003C000F),
+        [0x003117A0] = (0x0000001E, 0x00000024)
+    };
 
     private enum Kind { Code, Data, Table, Raw }
 
@@ -166,12 +188,9 @@ internal static class UsConverter
                         : throw No($"the US game has another number at 0x{at:X8} (0x{there:X8}) than the EU one (0x{old:X8})"),
                     _ => Code(twin, va, at, end, halves)
                 };
-                if (kind == Kind.Code)
-                {
-                    if (Settled.TryGetValue(va, out var settled) && settled.Eu == word) made = settled.Us;
-                    else if (tuned.TryGetValue(word, out var number))
-                        throw No($"the new code at 0x{va:X8} holds 0x{word:X8}, which the US game has as 0x{number:X8}");
-                }
+                if (Settled.TryGetValue(va, out var settled) && settled.Eu == word) made = settled.Us;
+                else if (kind == Kind.Code && tuned.TryGetValue(word, out var number))
+                    throw No($"the new code at 0x{va:X8} holds 0x{word:X8}, which the US game has as 0x{number:X8}");
 
                 BitConverter.GetBytes(made).CopyTo(us, at - UsVersion.VaToFile);
             }

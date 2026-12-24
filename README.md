@@ -428,9 +428,10 @@ Alliance II files are read with the Dark Alliance formats for now.
   level scripts have Dark Alliance's format and reward commands).
 - **Work on the US version's engine file** (Dark Alliance, `SLUS_200.35`): open it in Executable Tuning as you would
   `SLES_506.72`. XP per level, starting stats, items, shops and loot, monster HP, difficulty, new areas and story flags
-  work on it, and so do friendly cats (put in when you add a cat to a level). Feats and spells, three players, the
-  Enhancements and the Items tab's own patches are for the EU version so far: on a US file they are switched off and
-  say so. Open the file from the disc, or one WorldExplorer saved. A saved US file holds a small record of its changes
+  work on it, and so do friendly cats (put in when you add a cat to a level), the ItemProp fix, the Sword Spiders,
+  Phase Spiders and Broodmother, and Shadows. The new monsters' times are the same in seconds as in the EU game.
+  Feats and spells, three players, the other Enhancements and the Items tab's other patches are for the EU version so
+  far: on a US file they are switched off and say so. Open the file from the disc, or one WorldExplorer saved. A saved US file holds a small record of its changes
   after the game's own bytes, which WorldExplorer reads them back from, so nothing else should change the file. It
   also lets every level remember as much as in the EU version; 26 levels have less room for it in the US game, too
   little for some levels made for the EU one. Two of the three kinds of Bugbear have less health in the US game, and

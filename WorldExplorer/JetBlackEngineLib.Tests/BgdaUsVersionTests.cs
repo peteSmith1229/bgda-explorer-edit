@@ -385,6 +385,55 @@ public class BgdaUsVersionTests
         Assert.That(back.ToArray().AsSpan().SequenceEqual(Stock().ToArray()), Is.True, "taken out");
     }
 
+    // ═══════════════════════════════ the ItemProp fix, the spiders and Shadows ═══════════════════════════════
+
+    /// <summary>
+    /// The US files with these patches in, byte for byte (the game's own bytes, before the record). The code was assembled a second time for the
+    /// US game from the patches' sources, without the converter, and gave the same bytes; those passed the patches' emulated tests on the US game's code.
+    /// </summary>
+    [TestCase("i", "969da813f4dce31564e62a2625c44d26c4bc18676ce80926925a04a8450dc462")]
+    [TestCase("s", "30aecf3a8cc450f92415f0a6b83ba9b9bb2013d2bad78f8e43bcd552fe6c5b07")]
+    [TestCase("h", "0625ab441896f327cb8d5a86f0a29c3c79619e9e8059fe88fe0dba3c9e061f63")]
+    [TestCase("ish", "b9a96ee650f212b40281d71036158ec31f8d802ce4f8cc1ec585742f1770998e")]
+    public void NewMonstersAndTheItemPropFixComeOutAsTested(string which, string sha256)
+    {
+        var exe = Stock();
+        if (which.Contains('i')) exe.SetItemPropFix(true);
+        if (which.Contains('s')) exe.SetSpiders(true);
+        if (which.Contains('h')) exe.SetShadows(true);
+        var game = exe.ToArray().AsSpan(0, _us.Length).ToArray();
+        Assert.That(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(game)).ToLowerInvariant(), Is.EqualTo(sha256));
+
+        var back = Reopen(exe);
+        Assert.That(back.GetItemPropFixState(), Is.EqualTo(which.Contains('i') ? ItemPropFixState.On : ItemPropFixState.Off));
+        Assert.That(back.GetSpidersState(), Is.EqualTo(which.Contains('s') ? SpidersState.On : SpidersState.Off));
+        Assert.That(back.GetShadowsState(), Is.EqualTo(which.Contains('h') ? ShadowsState.On : ShadowsState.Off));
+        Assert.That(BgdaPatchNotes.Compare(Stock(), back, BgdaMonsters.FromBytes(_us, "x"), BgdaMonsters.FromBytes(exe.ToArray(), "x")).Features, Has.Count.EqualTo(which.Length), "the patch notes name each");
+
+        back.SetItemPropFix(false);
+        back.SetSpiders(false);
+        back.SetShadows(false);
+        Assert.That(back.ToArray().AsSpan().SequenceEqual(Stock().ToArray()), Is.True, "taken out");
+    }
+
+    /// <summary>The US game runs 60 frames a second to the EU's 50, and counts how slowed a creature is up to 60, not 50.</summary>
+    [Test]
+    public void NewMonstersKeepTheirTimesInSeconds()
+    {
+        var exe = Stock();
+        exe.SetSpiders(true);
+        exe.SetShadows(true);
+        var us = exe.ToArray();
+        uint At(int euVa) => BitConverter.ToUInt32(us, UsVersion.ToUs(euVa)!.Value - UsVersion.VaToFile);
+        Assert.That(At(0x00222FD0), Is.EqualTo(0x007900F0), "a Phase Spider's blinks: 240 + 0 to 120 frames");
+        Assert.That(At(0x00311790), Is.EqualTo(0x00310030), "a Shadow's touches: 48 + 0 to 48");
+        Assert.That(At(0x00311794), Is.EqualTo(0x007900F0), "its blinks: 240 + 0 to 120");
+        Assert.That(At(0x00311798), Is.EqualTo(0x001D003C), "its fade 60, its glow 29");
+        Assert.That(At(0x0031179C), Is.EqualTo(0x003C000F), "its pauses: 15 hit, 60 stuck");
+        Assert.That(At(0x003117A0), Is.EqualTo(0x00000024), "36 between a blink and a touch");
+        foreach (var held in new[] { 0x0010E194, 0x0012ADE4, 0x0019840C }) Assert.That(At(held), Is.EqualTo(0x2D4A003C), "sltiu t2, t2, 60");
+    }
+
     // ═══════════════════════════════ what isn't converted ═══════════════════════════════
 
     [Test]
@@ -403,15 +452,12 @@ public class BgdaUsVersionTests
         Off(exe.GetHudLayoutState(out d), d);
         Off(exe.GetBorrowedSpellsState(out d), d);
         Off(exe.GetMiniBeholdersState(out d), d);
-        Off(exe.GetSpidersState(out d), d);
         Off(exe.GetChampionsState(out d), d);
-        Off(exe.GetShadowsState(out d), d);
         Off(exe.GetWyrmlingsState(out d), d);
         Off(exe.GetCorrosiveState(out d), d);
         Off(exe.GetWisdomCharismaState(out d), d);
         Off(exe.GetWhoMayUseState(out d), d);
         Off(exe.GetGlowStylesState(out d), d);
-        Off(exe.GetItemPropFixState(out d), d);
         Off(exe.GetShopExtrasState(out d), d);
         details.AddRange(new[] { exe.FeatsProblem()!, exe.ItemRoomProblem()!, exe.ModelTableMoveProblem()! });
         Assert.That(details.All(t => t.EndsWith("for the US version (SLUS_200.35) yet.")), Is.True, string.Join("\n", details));
@@ -419,11 +465,8 @@ public class BgdaUsVersionTests
 
         Assert.Throws<InvalidOperationException>(() => exe.EnableThreePlayers());
         Assert.Throws<InvalidOperationException>(() => exe.SetMiniBeholders(true));
-        Assert.Throws<InvalidOperationException>(() => exe.SetSpiders(true));
         Assert.Throws<InvalidOperationException>(() => exe.SetChampions(true));
-        Assert.Throws<InvalidOperationException>(() => exe.SetShadows(true));
         Assert.Throws<InvalidOperationException>(() => exe.SetWyrmlings(true));
-        Assert.Throws<InvalidOperationException>(() => exe.SetItemPropFix(true));
         Assert.Throws<InvalidOperationException>(() => exe.SetWhoMayUse(true));
         Assert.Throws<InvalidOperationException>(() => exe.SetWisdomCharisma(true));
         Assert.That(exe.ToArray().AsSpan().SequenceEqual(Stock().ToArray()), Is.True, "nothing was changed");
@@ -472,12 +515,16 @@ public class BgdaUsVersionTests
                 exe.SetLevelRows(Enumerable.Range(1, r.Next(1, 6)).Select(i => LevelRowSetting.OwnRow($"lv{i}", "swamp1", (uint)r.Next(1 << 26))).ToList());
                 exe.SetActLists(new ActListsSettings(r.Next(2) == 0, new[] { new ActListLevel(4, "lv1", 2176 + 128 * r.Next(9)) }));
                 exe.SetFriendlyCats(r.Next(2) == 0);
+                exe.SetItemPropFix(r.Next(2) == 0);
+                exe.SetSpiders(r.Next(2) == 0);
+                exe.SetShadows(r.Next(2) == 0);
                 exe = Reopen(exe);
             }
 
             return string.Join("\n", exe.GetXpTable()) + string.Join("\n", exe.GetItems().Select(i => $"{i.Name} {i.Weight} {i.Price} {i.DamageMin} {i.Model}")) +
                    string.Join("\n", exe.GetShopEntries().Select(e => e.Text)) + string.Join(" ", exe.GetMoreFlags()) + string.Join("\n", exe.GetLevelRowSettings()) +
-                   string.Join("\n", exe.GetActListsSettings().Levels) + exe.GetActListsSettings().OwnNameAsKey + exe.GetFriendlyCatsState();
+                   string.Join("\n", exe.GetActListsSettings().Levels) + exe.GetActListsSettings().OwnNameAsKey + exe.GetFriendlyCatsState() +
+                   exe.GetItemPropFixState() + exe.GetSpidersState() + exe.GetShadowsState();
         }
 
         Assert.That(Edit(_us), Is.EqualTo(Edit(_eu!)));

@@ -493,8 +493,9 @@ public partial class ExecutableEditorWindow : Window
         versionHelp.Text = "Changes the US game's executable (SLUS-200.35). Keep a backup of your original.";
         versionHelp.More =
             "Edits the US game's executable (NTSC SLUS-200.35). These work on it: XP per level, starting stats, items, shops and loot, monster HP, " +
-            "difficulty (at the end of the Three Players tab), new areas and story flags. The feats and spells, three players, the Enhancements and " +
-            "the Items tab's own patches are for the EU version (SLES-506.72) so far, and are switched off here.\n" +
+            "difficulty (at the end of the Three Players tab), new areas, story flags, the ItemProp fix (Items, In levels), and the new spiders and " +
+            "Shadows (Enhancements). The feats and spells, three players, the other Enhancements and the Items tab's other patches are for the EU " +
+            "version (SLES-506.72) so far, and are switched off here.\n" +
             "Stats and XP apply to NEW characters and future level-ups; items, shops and loot to every game, saved ones too. Save writes a modified " +
             "executable. Only WorldExplorer should change that file afterwards: to go on editing it, open it here again.\n" + BgdaExecutable.UsStateRoomNote;
         featsProblem.Text = _exe.FeatsProblem();

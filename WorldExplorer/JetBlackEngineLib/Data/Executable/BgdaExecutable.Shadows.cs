@@ -109,12 +109,6 @@ public partial class BgdaExecutable
     /// sentence.</summary>
     public ShadowsState GetShadowsState(out string detail)
     {
-        if (NotOnUs("Shadows aren't converted") is { } us)
-        {
-            detail = us;
-            return ShadowsState.Unrecognized;
-        }
-
         if (!ShadowsFit)
         {
             detail = "The file is too short to be this game's executable.";
