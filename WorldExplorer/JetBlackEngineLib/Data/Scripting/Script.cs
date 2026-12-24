@@ -26,7 +26,33 @@ public class Script
     public string parseWarnings = "";
     public int stringsOffset;
 
+    /// <summary>
+    /// The data segment split into texts (where each starts, and the text). A variable in it whose starting value has no zero byte (-1, say)
+    /// hides the text after it, as nothing ends it: <see cref="TextAt"/> finds any text.
+    /// </summary>
     public readonly Dictionary<int, string> StringTable = new();
+
+    /// <summary>The data segment: variables and texts, a text's letters reversed within each four bytes.</summary>
+    internal byte[] StringData = Array.Empty<byte>();
+
+    /// <summary>
+    /// The text at <paramref name="offset"/> of the data segment; the offset itself when no text can start there (code can work out a text
+    /// argument, and then its place isn't known here).
+    /// </summary>
+    public string TextAt(int offset)
+    {
+        if (StringTable.TryGetValue(offset, out var known)) return known;
+        if (offset < 0 || offset >= StringData.Length || offset % 4 != 0) return $"0x{offset:X4}";
+        StringBuilder text = new();
+        for (var i = offset; i < StringData.Length; i++)
+        {
+            var letter = StringData[(i & ~3) + 3 - (i & 3)];
+            if (letter == 0) break;
+            text.Append((char)letter);
+        }
+
+        return text.ToString();
+    }
 
     public string Disassemble()
     {
@@ -238,7 +264,7 @@ public class Script
                 sb.AppendFormat("dec var {0}", inst.Args[0]);
                 break;
             case 0x7B:
-                sb.AppendFormat(DisasssembleExternal(inst, stack, externals != null ? externals[inst.Args[0]] : "[NULL]"));
+                sb.Append(DisasssembleExternal(inst, stack, externals != null ? externals[inst.Args[0]] : "[NULL]"));
                 break;
             case 0x7D:
                 //sb.AppendFormat("debug line {0} [{1}]", inst.args[0], inst.args[1]);
@@ -269,171 +295,26 @@ public class Script
 
     private string DisasssembleExternal(Instruction inst, Stack<int> stack, string name)
     {
-        StringBuilder sb = new();
-        sb.Append(name).Append(" ");
-        var enumerator = stack.GetEnumerator();
-        enumerator.MoveNext();
-        switch (name)
+        // The last push is the arguments' size in bytes, the one before it the first argument.
+        var pushed = stack.Skip(1).Take(6).ToArray();
+        string Number(int i) => i < pushed.Length ? pushed[i].ToString() : "?";
+        string Text(int i) => i < pushed.Length ? TextAt(pushed[i]) : "?";
+
+        var arguments = name switch
         {
-            case "addHelpMessage":
-            case "addQuest":
-            case "soundSequence":
-            case "startPropAnim":
-                PrintSSArgs(enumerator, sb);
-                break;
-            case "startDialog":
-                if (stack.Count > 3)
-                {
-                    PrintSSIArgs(enumerator, sb);
-                }
-                else
-                {
-                    sb.AppendFormat(" ** only {0} entries on the stack", stack.Count);
-                }
-
-                break;
-
-            case "getv":
-            case "removeQuest":
-            case "stopPropAnim":
-                PrintSArg(enumerator, sb);
-                break;
-            case "givePlayerItem":
-            case "setNoCollide":
-            case "callScript":
-                PrintSIArgs(enumerator, sb);
-                break;
-            case "givePlayerExp":
-            case "givePlayerGold":
-            case "hideMonster":
-                PrintIArg(enumerator, sb);
-                break;
-            case "loadMonsterSlot":
-                PrintISIArgs(enumerator, sb);
-                break;
-            case "moveTalkTarget":
-                if (stack.Count > 3)
-                {
-                    PrintIIIArgs(enumerator, sb);
-                }
-                else
-                {
-                    sb.AppendFormat(" ** only {0} entries on the stack", stack.Count);
-                }
-
-                break;
-            case "setTalkTarget":
-                PrintSIIIIIArgs(enumerator, sb);
-                break;
-            case "setv":
-                if (stack.Count >= 3)
-                {
-                    var size = enumerator.Current;
-                    enumerator.MoveNext();
-                    var stringId = enumerator.Current;
-                    enumerator.MoveNext();
-                    var val = enumerator.Current;
-                    sb.Append(StringTable[stringId]).Append(" = ").Append(val);
-                }
-
-                break;
-        }
-
-        return sb.ToString();
-    }
-
-    private void PrintSArg(Stack<int>.Enumerator enumerator, StringBuilder sb)
-    {
-        var size = enumerator.Current;
-        enumerator.MoveNext();
-        var stringId = enumerator.Current;
-
-        sb.Append(StringTable[stringId]);
-    }
-
-    private void PrintIArg(Stack<int>.Enumerator enumerator, StringBuilder sb)
-    {
-        var size = enumerator.Current;
-        enumerator.MoveNext();
-        var arg1 = enumerator.Current;
-
-        sb.AppendFormat("{0}", arg1);
-    }
-
-    private void PrintSSArgs(Stack<int>.Enumerator enumerator, StringBuilder sb)
-    {
-        var size = enumerator.Current;
-        enumerator.MoveNext();
-        var body = enumerator.Current;
-        enumerator.MoveNext();
-        var title = enumerator.Current;
-        sb.Append(StringTable[title]).Append(", ").Append(StringTable[body]);
-    }
-
-    private void PrintSSIArgs(Stack<int>.Enumerator enumerator, StringBuilder sb)
-    {
-        var size = enumerator.Current;
-        enumerator.MoveNext();
-        var arg1 = enumerator.Current;
-        enumerator.MoveNext();
-        var arg2 = enumerator.Current;
-        enumerator.MoveNext();
-        var arg3 = enumerator.Current;
-        sb.AppendFormat("{0}, {1}, {2}", StringTable[arg1], StringTable[arg2], arg3);
-    }
-
-    private void PrintIIIArgs(Stack<int>.Enumerator enumerator, StringBuilder sb)
-    {
-        var size = enumerator.Current;
-        enumerator.MoveNext();
-        var arg1 = enumerator.Current;
-        enumerator.MoveNext();
-        var arg2 = enumerator.Current;
-        enumerator.MoveNext();
-        var arg3 = enumerator.Current;
-        sb.AppendFormat("{0}, {1}, {2}", arg1, arg2, arg3);
-    }
-
-    private void PrintSIArgs(Stack<int>.Enumerator enumerator, StringBuilder sb)
-    {
-        var size = enumerator.Current;
-        enumerator.MoveNext();
-        var arg1 = enumerator.Current;
-        sb.Append(StringTable[arg1]);
-        if (enumerator.MoveNext())
-        {
-            var arg2 = enumerator.Current;
-            sb.AppendFormat(", {0}", arg2);
-        }
-    }
-
-    private void PrintISIArgs(Stack<int>.Enumerator enumerator, StringBuilder sb)
-    {
-        var size = enumerator.Current;
-        enumerator.MoveNext();
-        var arg1 = enumerator.Current;
-        enumerator.MoveNext();
-        var arg2 = enumerator.Current;
-        enumerator.MoveNext();
-        var arg3 = enumerator.Current;
-        sb.AppendFormat("{0}, ", arg1).Append(StringTable[arg2]).AppendFormat(", {0}", arg3);
-    }
-
-    private void PrintSIIIIIArgs(Stack<int>.Enumerator enumerator, StringBuilder sb)
-    {
-        var size = enumerator.Current;
-        enumerator.MoveNext();
-        var arg1 = enumerator.Current;
-        enumerator.MoveNext();
-        var arg2 = enumerator.Current;
-        enumerator.MoveNext();
-        var arg3 = enumerator.Current;
-        enumerator.MoveNext();
-        var arg4 = enumerator.Current;
-        enumerator.MoveNext();
-        var arg5 = enumerator.Current;
-        enumerator.MoveNext();
-        var arg6 = enumerator.Current;
-        sb.AppendFormat("{0}, {1}, {2}, {3}, {4}, {5}", StringTable[arg1], arg2, arg3, arg4, arg5, arg6);
+            // These two are shown the last one first, as they always have been here.
+            "addHelpMessage" or "addQuest" or "soundSequence" or "startPropAnim" => $"{Text(1)}, {Text(0)}",
+            "startDialog" when stack.Count > 3 => $"{Text(0)}, {Text(1)}, {Number(2)}",
+            "startDialog" or "moveTalkTarget" when stack.Count <= 3 => $" ** only {stack.Count} entries on the stack",
+            "getv" or "removeQuest" or "stopPropAnim" => Text(0),
+            "givePlayerItem" or "setNoCollide" or "callScript" => Text(0) + (pushed.Length > 1 ? $", {Number(1)}" : ""),
+            "givePlayerExp" or "givePlayerGold" or "hideMonster" => Number(0),
+            "loadMonsterSlot" => $"{Number(0)}, {Text(1)}, {Number(2)}",
+            "moveTalkTarget" => $"{Number(0)}, {Number(1)}, {Number(2)}",
+            "setTalkTarget" => $"{Text(0)}, {Number(1)}, {Number(2)}, {Number(3)}, {Number(4)}, {Number(5)}",
+            "setv" when stack.Count >= 3 => $"{Text(0)} = {Number(1)}",
+            _ => ""
+        };
+        return $"{name} {arguments}";
     }
 }

@@ -159,6 +159,59 @@ public class ScriptCompilerTests
         Assert.That(problem, Is.Null);
     }
 
+    /// <summary>A build of <paramref name="source"/> on an empty script, read by the disassembler and by the Script view's reader.</summary>
+    private static (string Disassembly, EditableScript Script) ReadBack(string source)
+    {
+        var build = ScriptBuild.Build(Array.Empty<byte>(), source, null);
+        Assert.That(build.Succeeded, Is.True, string.Join(" | ", build.Diagnostics));
+        return (ScrDecoder.Decode(build.Script!, 0, build.Script!.Length).Disassemble(), EditableScript.Load(build.Script!));
+    }
+
+    [Test]
+    public void TextAfterAVariableThatStartsAtMinusOneIsFound()
+    {
+        // us-levels-1's Tavern (24 December 2026): nothing ends the -1, so the text after it was taken for part of it, and the script didn't open.
+        var (disassembly, script) = ReadBack("int seconds = -1; int go() { callScript(\"timer_task\", 1); givePlayerGold(4); return 0; } " +
+                                             "int timer_task() { sound(\"globsnd.lmp\", \"levelup.vag\"); return seconds; }");
+        Assert.That(disassembly, Does.Contain("callScript timer_task, 1"));
+        var call = script.Calls.Single(c => c.Name == "callScript");
+        Assert.That(call.Note, Is.Null);
+        Assert.That(call.Arguments[0].Text, Is.EqualTo("timer_task"));
+
+        // It can be changed, in its own room or in new room, and the variable before it stays -1.
+        Assert.That(script.InPlaceLength(call.Arguments[0]), Is.EqualTo(11));
+        foreach (var text in new[] { "other_task", "a", "a_task_with_a_longer_name", "timer_task" })
+        {
+            script.SetText(script.Calls.Single(c => c.Name == "callScript").Arguments[0], text);
+            var saved = script.ToArray();
+            var again = EditableScript.Load(saved);
+            Assert.That(again.Calls.Single(c => c.Name == "callScript").Arguments[0].Text, Is.EqualTo(text));
+            Assert.That(again.Calls.Single(c => c.Name == "sound").Arguments.Select(a => a.Text), Is.EqualTo(new[] { "globsnd.lmp", "levelup.vag" }));
+            var image = ScriptImage.Read(saved);
+            Assert.That(BitConverter.ToInt32(image.Data.ToArray(), 0), Is.EqualTo(-1), text);
+            Assert.That(ScrDecoder.Decode(saved, 0, saved.Length).Disassemble(), Does.Contain($"callScript {text}, 1"));
+        }
+    }
+
+    [TestCase("int f() { addQuest(\"a{0}\", \"{b\"); return 0; }", "addQuest {b, a{0}")]
+    [TestCase("int f(int x) { setv(\"quest\", x); return 0; }", "setv quest = ")]
+    [TestCase("int a = 0x01020304; int b = -2; int f() { return getv(\"flag\"); }", "getv flag")]
+    [TestCase("int f(int x) { return getv(x); }", "getv ")]
+    public void TheDisassemblerReadsAnyBuild(string source, string line) =>
+        Assert.That(ReadBack(source).Disassembly, Does.Contain(line));
+
+    [Test]
+    public void EveryTemplateCanBeReadBack()
+    {
+        foreach (var template in ScriptTemplates.All)
+        {
+            var source = "int before = -1;\n" + template.Generate(template.Defaults());
+            var (disassembly, script) = ReadBack(source);
+            Assert.That(disassembly, Is.Not.Empty, template.Title);
+            Assert.That(script.Calls.Where(c => c.Note?.Contains("point at text") == true), Is.Empty, template.Title);
+        }
+    }
+
     [Test]
     public void SourceEntriesAreNamedForTheGameToDrop()
     {
