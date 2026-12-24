@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using JetBlackEngineLib.Data.Executable;
 
 namespace JetBlackEngineLib.Data.Scripting;
 
@@ -9,9 +10,11 @@ namespace JetBlackEngineLib.Data.Scripting;
 /// The source code of a level script's compiled functions, kept in the level's archive next to the script, with
 /// where its build sits in the script so compiling again can replace it.
 /// <para>
-/// The entry is named "ntsc_" + the script's name with ".bgs" (ntsc_script.bgs). When the PAL game loads an archive
-/// it drops every entry whose name starts with ntsc_ (FUN_001390E8, the NTSC pictures' rule), so the source costs
-/// no memory once the level has loaded.
+/// The entry is named "ntsc_" + the script's name with ".bgs" (ntsc_script.bgs) in a level for the EU (PAL) game. When
+/// that game loads an archive it drops every entry whose name starts with ntsc_ (FUN_001390E8, the NTSC pictures'
+/// rule), so the source costs no memory once the level has loaded. The US (NTSC) game does it the other way round: it
+/// drops pal_ and keeps ntsc_, so in a level for it the entry is pal_script.bgs. Either is read, whichever game the
+/// level is for.
 /// </para>
 /// <para>
 /// The entry is text: a "BGS 1" line, "key=value" lines, a "---" line, then the source as typed.
@@ -20,7 +23,6 @@ namespace JetBlackEngineLib.Data.Scripting;
 public sealed class ScriptSource
 {
     public const string Extension = ".bgs";
-    public const string EntryPrefix = "ntsc_";
     private const string Magic = "BGS 1";
     private const string Separator = "---";
 
@@ -63,13 +65,31 @@ public sealed class ScriptSource
     /// <summary>True when the script holds a build of this source.</summary>
     public bool HasBuild => BaseCode >= 0;
 
-    /// <summary>The source entry for a script entry: script.scr → ntsc_script.bgs.</summary>
-    public static string EntryNameFor(string scriptEntry) => EntryPrefix + Path.ChangeExtension(scriptEntry, Extension);
+    /// <summary>How the names of the entries that a version of the game drops when it loads an archive start.</summary>
+    public static string EntryPrefix(BgdaVersion version) => version == BgdaVersion.Us ? "pal_" : "ntsc_";
 
-    /// <summary>True for a source entry's name.</summary>
-    public static bool IsSourceEntry(string entryName) =>
-        entryName.StartsWith(EntryPrefix, StringComparison.OrdinalIgnoreCase) &&
-        entryName.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
+    /// <summary>The source entry for a script entry in a level for this version: script.scr → ntsc_script.bgs (US: pal_script.bgs).</summary>
+    public static string EntryNameFor(string scriptEntry, BgdaVersion version = BgdaVersion.Eu) =>
+        EntryPrefix(version) + Path.ChangeExtension(scriptEntry, Extension);
+
+    /// <summary>The version a source entry is named for (the one that drops it), or null when it isn't a source entry's name.</summary>
+    public static BgdaVersion? VersionOf(string entryName)
+    {
+        if (!entryName.EndsWith(Extension, StringComparison.OrdinalIgnoreCase)) return null;
+        foreach (var version in new[] { BgdaVersion.Eu, BgdaVersion.Us })
+        {
+            if (entryName.StartsWith(EntryPrefix(version), StringComparison.OrdinalIgnoreCase)) return version;
+        }
+
+        return null;
+    }
+
+    /// <summary>True for a source entry's name, in a level for either version.</summary>
+    public static bool IsSourceEntry(string entryName) => VersionOf(entryName) != null;
+
+    /// <summary>The script entry a source entry goes with: ntsc_script.bgs and pal_script.bgs → script.scr.</summary>
+    public static string ScriptEntryFor(string sourceEntry) => Path.ChangeExtension(
+        VersionOf(sourceEntry) is { } version ? sourceEntry[EntryPrefix(version).Length..] : sourceEntry, ".scr");
 
     /// <summary>Reads a source entry; null when it isn't one.</summary>
     public static ScriptSource? Read(byte[]? bytes)

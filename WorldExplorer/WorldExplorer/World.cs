@@ -16,6 +16,7 @@
 
 using JetBlackEngineLib;
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.Textures;
 using JetBlackEngineLib.Data.World;
 using System;
@@ -85,6 +86,14 @@ public class World
         DataPath = dataPath ?? throw new ArgumentNullException(nameof(dataPath));
         Name = name;
     }
+
+    /// <summary>
+    /// The version of Dark Alliance the opened file is for (<see cref="BgdaDisc"/>): by the executable near its folder, else by what is in
+    /// it. Worked out once, so it stays the same while the file is open.
+    /// </summary>
+    public BgdaVersion GameVersion => _gameVersion ??= BgdaDisc.VersionOf(EditableArchives, DataPath);
+
+    private BgdaVersion? _gameVersion;
 
     /// <summary>Full path of the opened file.</summary>
     public string FilePath => Path.Combine(DataPath, Name);
@@ -213,6 +222,10 @@ public class World
 
         return false;
     }
+
+    /// <summary>True when the last save took <paramref name="entryName"/> out of the archive.</summary>
+    public bool IsSavedDeletion(LmpFile lmp, string entryName) =>
+        _savedStates.TryGetValue(lmp, out var saved) && saved.Deletions.Contains(entryName);
 
     /// <summary>True when <paramref name="entryName"/> was edited or deleted since the last save.</summary>
     public bool IsEntryUnsaved(LmpFile lmp, string entryName)

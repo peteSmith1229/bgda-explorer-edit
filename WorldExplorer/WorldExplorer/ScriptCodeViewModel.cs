@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.Dialogue;
+using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.Scripting;
 using JetBlackEngineLib.Data.World;
 using System;
@@ -38,7 +39,8 @@ public sealed class ScriptCodeViewModel : ObservableObject
     public ScriptCodeViewModel(ScriptEditorViewModel owner)
     {
         _owner = owner;
-        Natives = ScriptFunctions.All.Select(n => new ScriptNativeItem(n)).ToList();
+        Natives = ScriptFunctions.All.Where(n => ScriptFunctions.IsIn(n.Name, owner.GameVersion))
+            .Select(n => new ScriptNativeItem(n)).ToList();
         _nativesView = new ListCollectionView(Natives.ToList()) { Filter = item => Matches((ScriptNativeItem)item) };
         _nativesView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(ScriptNativeItem.Group)));
         var added = owner.AddedFlags();
@@ -87,8 +89,13 @@ public sealed class ScriptCodeViewModel : ObservableObject
 
     /// <summary>Where the source is kept.</summary>
     public string SourceNote =>
-        $"The source is kept in {_owner.SourceEntryName} in {_owner.Archive.Name}. The game drops entries named ntsc_… " +
-        "when it loads the level, so the source takes no memory in the game.";
+        _owner.SourceIsMisnamed
+            ? $"The source is in {_owner.OtherSourceEntryName} in {_owner.Archive.Name}, a name the {VersionName} game keeps in " +
+              $"memory. It moves to {_owner.SourceEntryName}, which takes no memory in the game, when you next compile."
+            : $"The source is kept in {_owner.SourceEntryName} in {_owner.Archive.Name}. The {VersionName} game drops entries named " +
+              $"{ScriptSource.EntryPrefix(_owner.GameVersion)}… when it loads the level, so the source takes no memory in the game.";
+
+    private string VersionName => _owner.GameVersion == BgdaVersion.Us ? "US" : "EU";
 
     public ICommand CompileCommand { get; }
     public ICommand CheckCommand { get; }
@@ -163,6 +170,7 @@ public sealed class ScriptCodeViewModel : ObservableObject
         OnPropertyChanged(nameof(NeedsCompiling));
         OnPropertyChanged(nameof(ReadOnlyReason));
         OnPropertyChanged(nameof(IsReadOnly));
+        OnPropertyChanged(nameof(SourceNote));
         RefreshLevelFunctions(stored);
         CommandManager.InvalidateRequerySuggested();
     }
@@ -373,7 +381,8 @@ public sealed class ScriptCodeViewModel : ObservableObject
         {
             HasFunction = gameFunctions.Contains,
             Source = _text,
-            Objects = _owner.LevelObjects()
+            Objects = _owner.LevelObjects(),
+            Version = _owner.GameVersion
         };
         var code = _selectedTemplate.Generate(values, context);
         var levelEdit = _selectedTemplate.LevelEdit(values, context);

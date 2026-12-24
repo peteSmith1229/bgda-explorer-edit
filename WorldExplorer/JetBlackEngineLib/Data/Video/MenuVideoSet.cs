@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Executable;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -35,10 +36,10 @@ public sealed record MenuVideoSetDefinition(string ArchiveName, string Descripti
         }), true);
 
     /// <summary>
-    /// The 640 x 448 set that is also on the PAL disc (MAINMENU.LMP with WATER.SMG …). The PAL game never loads it;
+    /// The US game's set (SLUS-200.35): 640 x 448, MAINMENU.LMP with WATER.SMG …. It is also on the PAL disc, whose game never loads it;
     /// it is made the same way, untested.
     /// </summary>
-    public static readonly MenuVideoSetDefinition Ntsc = new("MAINMENU.LMP", "640 x 448 set (not used by the PAL game; untested)",
+    public static readonly MenuVideoSetDefinition Ntsc = new("MAINMENU.LMP", "US (SLUS-200.35; also on the PAL disc, whose game doesn't use it), untested",
         640, 448,
         new Mpeg2EncodeSettings(640, 448, "30000/1001", "4:3", 8_000_000, 1_835_008, 15, 9),
         new Mpeg2EncodeSettings(640, 448, "30", "640:448", 5_437_200, 1_703_936, 18, 9),
@@ -49,6 +50,9 @@ public sealed record MenuVideoSetDefinition(string ArchiveName, string Descripti
         }), false);
 
     public static IReadOnlyList<MenuVideoSetDefinition> All { get; } = new[] { Pal, Ntsc };
+
+    /// <summary>The set a version of the game plays.</summary>
+    public static MenuVideoSetDefinition Of(BgdaVersion version) => version == BgdaVersion.Us ? Ntsc : Pal;
 
     /// <summary>The set whose archive is called <paramref name="fileName"/>, or null.</summary>
     public static MenuVideoSetDefinition? ForArchive(string fileName) =>

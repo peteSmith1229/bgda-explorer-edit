@@ -166,7 +166,11 @@ public class BgdaSave
     public const uint MaxGold = 9_999_999;
     public const uint MaxFeatPoints = 999;
 
-    private const string RegionMarkerPrefix = "BESLES-50672_slot";
+    /// <summary>
+    /// How the name of a slot's save starts: the EU game's, and the US game's. The two lay a save out the same way (both write 0x88D0 bytes of
+    /// the same memory after the header).
+    /// </summary>
+    private static readonly string[] RegionMarkerPrefixes = { "BESLES-50672_slot", "BASLUS-20035_slot" };
 
     private readonly byte[] _data;
     public string FilePath { get; }
@@ -422,7 +426,15 @@ public class BgdaSave
 
     // ── helpers ─────────────────────────────────────────────────────────────────
 
-    private int FindRegion(int slotNumber) => IndexOf(RegionMarkerPrefix + slotNumber);
+    private int FindRegion(int slotNumber)
+    {
+        foreach (var prefix in RegionMarkerPrefixes)
+        {
+            if (IndexOf(prefix + slotNumber) is >= 0 and var at) return at;
+        }
+
+        return -1;
+    }
 
     private int RequireRegion(int slotNumber)
     {

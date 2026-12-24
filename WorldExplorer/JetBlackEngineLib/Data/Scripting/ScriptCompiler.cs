@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.Dialogue;
+using JetBlackEngineLib.Data.Executable;
 
 namespace JetBlackEngineLib.Data.Scripting;
 
@@ -10,6 +11,9 @@ public sealed class ScriptCompileOptions
 
     /// <summary>True when the level's text, or GTEXT, has that key (quests and messages).</summary>
     public Func<string, bool>? TextExists { get; init; }
+
+    /// <summary>The version of the game the level is for: the US one lacks an engine function.</summary>
+    public BgdaVersion Version { get; init; } = BgdaVersion.Eu;
 
     /// <summary>Write the game compiler's line markers (12 bytes per statement), as the game's scripts have.</summary>
     public bool LineNumbers { get; init; } = true;
@@ -913,6 +917,11 @@ public sealed class ScriptCompiler
         if (call.Arguments.Count != native.Parameters.Count)
         {
             Error(call, $"{native.Name} takes {Count(native.Parameters.Count, "argument")}: {native.Signature}.");
+        }
+
+        if (!ScriptFunctions.IsIn(native.Name, _options.Version))
+        {
+            Error(call, $"{ScriptFunctions.NoScaledTime} Use the time itself.");
         }
 
         CheckNativeArguments(call, native);

@@ -306,8 +306,9 @@ Alliance II files are read with the Dark Alliance formats for now.
     The Talking character template says so when its callName belongs to a prop, and Check the level warns about
     `dialogName`/`dialogScript` on an object that can't talk.
   - **The source** is kept in the level's archive as `ntsc_script.bgs`. The game drops entries named `ntsc_…`
-    when it loads a level (they are the NTSC version's pictures), so it costs no memory in the game. Code typed
-    but not compiled is kept there too when you save, marked as not compiled.
+    when it loads a level (they are the NTSC version's pictures), so it costs no memory in the game. In a level for
+    the US game, which drops `pal_…` instead, it is `pal_script.bgs`. Code typed but not compiled is kept there too
+    when you save, marked as not compiled.
 - **Edit cutscenes**: select a cutscene (`.cut`, e.g. `intro.cut` in `CUTTOWN.GOB`, which plays when a New
   Game starts) to open the Cutscene view. Settings has its subtitles, narration, music and position; Cast has
   each character's name, starting position and facing; the keyframes, listed for the camera, the scene and
@@ -420,7 +421,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   Dark Alliance: Executable Tuning (the XP each of the 40 levels needs, starting stats, feats and spells, items,
   monster HP, three-player co-op and difficulty scaling, enhancements, settings and saved state for new levels,
   saved to a copy of `SLES_506.72`, or `SLUS_200.35` for the US version) and the Save
-  Game Editor (memory-card exports, `.psu`). For Dark Alliance II: Executable Tuning, which makes the PCSX2 cheat
+  Game Editor (memory-card exports, `.psu`, of either version). For Dark Alliance II: Executable Tuning, which makes the PCSX2 cheat
   file of the three-player mod, and Build Three-Player ISO. Games without tools yet say so. Edit Script Rewards and
   Insert Reward at Call Site work on one level script, so they are where a script is: right-click a `.scr` in the
   explorer, or use the Rewards… and Insert Reward… buttons of its Script view (for both games: Dark Alliance II's
@@ -434,6 +435,18 @@ Alliance II files are read with the Dark Alliance formats for now.
   also lets every level remember as much as in the EU version; 26 levels have less room for it in the US game, too
   little for some levels made for the EU one. Two of the three kinds of Bugbear have less health in the US game, and
   their health can't be changed there.
+- **Work on the US version's levels** (Dark Alliance): open a GOB from the US disc's `BG/DATA` as you would the EU one's.
+  WorldExplorer tells the two apart by the executable in the disc's folder (`SLUS_200.35` or `SLES_506.72`, up to two
+  folders above the GOB), and shows which as Game version on the GOB's Overview. For the US version:
+  - the level budget uses the US game's memory, two players and the archives on its disc;
+  - the Code view keeps a script's source under the name the US game drops, and doesn't let code call `getScaledTime`,
+    which the US game lacks: it runs 60 frames a second, not 50, so its scripts don't convert times;
+  - objects are checked against the US executable, even when an EU one was last open in Executable Tuning.
+
+  The level files of the two discs are nearly the same, so an EU level should work in the US game unless it needs an
+  engine patch that isn't converted yet. Four don't as they are: the scripts of BURNFRST, MINECAMP, SIGTOWER and TOWERT
+  call `getScaledTime`, which crashes the US game. Overview and Check the level say so; start from the US disc's copy of
+  those. A script source brought over from an EU level is read, and gets its US name when you next compile.
 - **Patch notes**: tick Generate Patch Notes in Settings (Executable Tuning) and, once Dark Alliance's Executable
   Tuning has saved the executable (and any names or icons with it), you are asked where to save its patch notes: a
   Markdown file with the title, date, the executable's size and SHA-256, the optional features on (three players,
@@ -895,7 +908,8 @@ archive and text tests use the game files in `Test_files` (`SLES_506.72`, `TAVER
 `CUTTOWN.GOB`, `GTEXT.LMP`, `TMAN2.LMP`) and are skipped if those are missing. The Dark Alliance II tests use
 `Test_files/SLUS_206.75` (USA v1.03), `Test_files/Da2Builds` (older builds of the mod's cheat file,
 `da2_3p_build16.pnach` …) and `Test_files/Da2Data` (level files of the game, `BG/DATA/*.gob`); they aren't
-included, and those tests are skipped without them.
+included, and those tests are skipped without them. So are the tests of the US version, which use
+`Test_files/SLUS_200.35` and `Test_files/US` (the files of the US disc's `BG/DATA`).
 
 `tools/make_object_usage.py` remakes `BgdaObjectUsage.cs` (how the game's levels use each object class, shown in
 Add Object) from the stock disc's data folder: `python tools/make_object_usage.py "<game>/BG/DATA"`. It needs

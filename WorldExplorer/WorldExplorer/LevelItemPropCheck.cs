@@ -5,7 +5,8 @@
 // its item= property read as the game reads it, checked against the executable that will run the level
 // (BgdaExecutable.CheckItemProp): the ItemProp fix, the item's name and words, Corrosive's words. The
 // executable is the one last opened or saved in Executable Tuning (ExecutableSetting), or else SLES_506.72 or SLUS_200.35
-// next to the game's data (two folders up from BG\DATA, as on the disc); the names the game shows come from
+// next to the game's data (two folders up from BG\DATA, as on the disc); one of the other version of the game than the level's is
+// passed over. The names the game shows come from
 // GTEXT.LMP found like the Items tab finds it. Both are read once and again only when the file changes.
 // No WPF types, so it runs in tests.
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -40,17 +41,19 @@ public static class LevelItemPropCheck
     /// <summary>
     /// The executable to check against and where it came from: <paramref name="remembered"/> (the one last opened or saved in
     /// Executable Tuning) when it is there, else SLES_506.72 (or the US version's SLUS_200.35) in one of <paramref name="dataFolders"/> or the two folders above
-    /// it; null when there is none.
+    /// it; null when there is none. A remembered one of the other version of the game than the level's (the first of the folders, by the
+    /// executable near it) isn't used: the EU game's executable says nothing about a level of the US game, nor the other way round.
     /// </summary>
     public static string? FindExecutable(string? remembered, IEnumerable<string?> dataFolders, out string where)
     {
-        if (!string.IsNullOrWhiteSpace(remembered) && File.Exists(remembered))
+        var folders = dataFolders.ToList();
+        if (!string.IsNullOrWhiteSpace(remembered) && File.Exists(remembered) && !IsOtherVersion(remembered, folders))
         {
             where = "the executable last opened or saved in Executable Tuning";
             return remembered;
         }
 
-        foreach (var folder in dataFolders)
+        foreach (var folder in folders)
         {
             if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder)) continue;
             var dir = new DirectoryInfo(folder);
@@ -69,6 +72,11 @@ public static class LevelItemPropCheck
         where = "";
         return null;
     }
+
+    /// <summary>True when the executable is known to be of another version than the game whose data the level is in.</summary>
+    private static bool IsOtherVersion(string executable, IEnumerable<string?> dataFolders) =>
+        BgdaDisc.VersionOfFolder(dataFolders.FirstOrDefault(f => !string.IsNullOrWhiteSpace(f))) is { } level &&
+        BgdaDisc.VersionOfExecutable(executable) is { } version && version != level;
 
     /// <summary>
     /// What an ItemProp with <paramref name="properties"/> lays in the level, checked against the executable

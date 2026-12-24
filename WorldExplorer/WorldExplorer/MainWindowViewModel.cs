@@ -963,13 +963,19 @@ public class MainWindowViewModel : ObservableObject
         if (!ReferenceEquals(_selectedGame, GameOption.DarkAlliance) || World == null) return;
         try
         {
-            var budget = BgdaLevelBudget.Analyze(gob, World.DataPath);
+            var budget = BgdaLevelBudget.Analyze(gob, World.DataPath, version: World.GameVersion);
             overview.Budget = LevelBudgetModel.From(budget);
+            overview.Facts.Add(new("Game version", BgdaDisc.VersionName(World.GameVersion)));
             overview.Facts.Add(new("Monster slots", $"{budget.Medium.Used:N0} of {budget.Medium.Slots:N0} used " +
                                                     $"(768-byte pool) — room for about {budget.MonsterRoom:N0} more"));
             overview.Facts.Add(new("Memory after loading", budget.FreeAfterLoadBytes >= 0
-                ? $"about {FileSizeConverter.Format(budget.FreeAfterLoadBytes)} free of {FileSizeConverter.Format(BgdaLevelBudget.HeapBytes)}"
+                ? $"about {FileSizeConverter.Format(budget.FreeAfterLoadBytes)} free of {FileSizeConverter.Format(budget.Memory.HeapBytes)}"
                 : $"about {FileSizeConverter.Format(-budget.FreeAfterLoadBytes)} short — the level can't load"));
+            if (budget.LevelArchive != null && gob.Directory.TryGetValue(budget.LevelArchive, out var level) &&
+                BgdaDisc.ScriptProblem(level, World.GameVersion) is { } problem)
+            {
+                overview.Facts.Add(new("Level script", problem));
+            }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -1664,7 +1670,12 @@ public class MainWindowViewModel : ObservableObject
     private void OnEntryEdited(EntryEditorViewModel editor)
     {
         NotifyIsArchiveDirty();
-        if (editor is ScriptEditorViewModel script) ShowAddedEntry(script.Archive, script.SourceEntryName);
+        if (editor is ScriptEditorViewModel script)
+        {
+            ShowAddedEntry(script.Archive, script.SourceEntryName);
+            ShowAddedEntry(script.Archive, script.OtherSourceEntryName);
+        }
+
         if (!ReferenceEquals(editor, ActiveEntryEditor) || SelectedNode is not LmpEntryTreeViewModel) return;
 
         try
@@ -1690,19 +1701,21 @@ public class MainWindowViewModel : ObservableObject
     /// </summary>
     private void ShowAddedEntry(LmpFile lmp, string entryName)
     {
-        if (lmp.FindDirectoryName(entryName) != null) return;
         var node = RootNodes.OfType<LmpTreeViewModel>()
             .Concat(RootNodes.OfType<GobTreeViewModel>().SelectMany(g => g.Children.OfType<LmpTreeViewModel>()))
             .FirstOrDefault(n => ReferenceEquals(n.LmpFileProperty, lmp));
 
         if (node == null) return;
+        if (lmp.FindDirectoryName(entryName) is { } listed)
+        {
+            // Already in the opened file: it can only have been taken out, or put back.
+            node.Children.FirstOrDefault(c => c.Label == listed)?.RefreshState();
+            return;
+        }
+
         if (lmp.IsAdded(entryName)) node.ShowAddedEntry(entryName);
         else node.RemoveEntryNode(entryName);
     }
-
-    /// <summary>ntsc_script.bgs → script.scr.</summary>
-    private static string ScriptOfSource(string sourceEntry) => Path.ChangeExtension(
-        ScriptSource.IsSourceEntry(sourceEntry) ? sourceEntry[ScriptSource.EntryPrefix.Length..] : sourceEntry, ".scr");
 
     /// <summary>
     /// The archive model the Model view shows. <c>Chosen</c>: the user selected it, rather than it being put up for an
@@ -1905,10 +1918,10 @@ public class MainWindowViewModel : ObservableObject
             }
             case ".bgs":
             {
-                // The Code view's source of a level script (ntsc_script.bgs).
+                // The Code view's source of a level script (ntsc_script.bgs, or pal_script.bgs for the US game).
                 var source = ScriptSource.Read(data.Span.ToArray());
                 LogText = source != null
-                    ? $"// The source the Code view compiled into {ScriptOfSource(lmpEntry.Label)}." +
+                    ? $"// The source the Code view compiled into {ScriptSource.ScriptEntryFor(lmpEntry.Label)}." +
                       " Edit it there: select the script and open the Code view.\n\n" + source.Text
                     : HexDump(data.Data, data.Offset, Math.Min(data.Length, 4096));
                 DetailsTitle = "Script source";
