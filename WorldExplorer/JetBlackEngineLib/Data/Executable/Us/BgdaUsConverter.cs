@@ -64,13 +64,17 @@ internal static class UsConverter
     public const int CodeStart = 0x00100000, CodeEnd = 0x0022F524;
 
     /// <summary>
-    /// Numbers in our own code and data that the US game needs different: the word's EU address, the EU word, the US one. Times are in frames, 50 a
-    /// second in the EU game and 60 in the US one.
+    /// Numbers in our own code and data that the US game needs different, or that only look like half of an address: the word's EU address, the EU
+    /// word, the US one. Times are in frames, 50 a second in the EU game and 60 in the US one.
     /// </summary>
     private static readonly Dictionary<int, (uint Eu, uint Us)> Settled = new()
     {
         // the friendly cat's li a1, 250 (5 seconds) is 300, as in the US game's own cat
         [0x00199264] = (0x240500FA, 0x2405012C),
+
+        // the saved state's lui v1, 0x31 isn't half of an address: a level name below 0x00310000 is an added one. In the US game too: its own level
+        // names are above it, from 0x0031C3C0 on, and the places for the added ones below
+        [0x001F4F94] = (0x3C030031, 0x3C030031),
 
         // "held still" (sltiu t2, t2, 50): how slowed a creature is (+0x248) goes up to 50 in the EU game and 60 in the US one (0x00129A74), so at
         // 50 a US one still moves: a Broodmother's waves, a Phase Spider's blink, a Shadow's
@@ -111,8 +115,8 @@ internal static class UsConverter
     private static UsConversionException No(string what) => new(what);
 
     /// <summary>
-    /// Writes the changes from <paramref name="eu"/> (the stock EU file) to <paramref name="twin"/> into <paramref name="us"/>;
-    /// <paramref name="stockUs"/> is the US file they are checked against.
+    /// Writes the changes from <paramref name="eu"/> (the stock EU file) to <paramref name="twin"/> into <paramref name="us"/> (the stock US
+    /// file with what every saved one has besides); <paramref name="stockUs"/> is the US file they are checked against.
     /// </summary>
     public static void Convert(byte[] eu, byte[] twin, byte[] stockUs, byte[] us, UsShape shape)
     {
@@ -177,9 +181,11 @@ internal static class UsConverter
                     continue;
                 }
 
-                if (!UsVersion.Differs(va) && !Same(old, there, va, at))
+                // (the levels' room for saved state differs, but us has the EU game's already)
+                if (!UsVersion.Differs(va) && !Same(old, there, va, at) && Word(us, at) != old)
                     throw No($"the US game has something else at 0x{at:X8} (0x{there:X8}) than the EU one at 0x{va:X8} (0x{old:X8})");
-                var made = kind switch
+                var settled = Settled.TryGetValue(va, out var known) && known.Eu == word ? known.Us : (uint?)null;
+                var made = settled ?? kind switch
                 {
                     Kind.Raw => word,
                     Kind.Table => UsVersion.IsEuAddress(word) ? (uint)ToUs((int)word, va) : word,
@@ -188,8 +194,7 @@ internal static class UsConverter
                         : throw No($"the US game has another number at 0x{at:X8} (0x{there:X8}) than the EU one (0x{old:X8})"),
                     _ => Code(twin, va, at, end, halves)
                 };
-                if (Settled.TryGetValue(va, out var settled) && settled.Eu == word) made = settled.Us;
-                else if (kind == Kind.Code && tuned.TryGetValue(word, out var number))
+                if (settled == null && kind == Kind.Code && tuned.TryGetValue(word, out var number))
                     throw No($"the new code at 0x{va:X8} holds 0x{word:X8}, which the US game has as 0x{number:X8}");
 
                 BitConverter.GetBytes(made).CopyTo(us, at - UsVersion.VaToFile);

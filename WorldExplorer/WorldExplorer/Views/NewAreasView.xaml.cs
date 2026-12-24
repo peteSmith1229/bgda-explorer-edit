@@ -6,7 +6,7 @@ namespace WorldExplorer.Views;
 
 /// <summary>
 /// The New Areas tab of Executable Tuning (DataContext: NewAreasModel). Everything is edited in the model; this only passes the
-/// Add and Remove buttons on to it (selecting and scrolling to a level it adds), commits the grids' cells before a save, and
+/// buttons on to it (selecting and scrolling to a level that is added), commits the grids' cells before a save, and
 /// hands the mouse wheel on to the page.
 /// </summary>
 public partial class NewAreasView : UserControl
@@ -18,10 +18,10 @@ public partial class NewAreasView : UserControl
 
     private NewAreasModel? Model => DataContext as NewAreasModel;
 
-    /// <summary>Commits a cell or row still being edited in either grid (before a save reads the model).</summary>
+    /// <summary>Commits a cell or row still being edited in any of the grids (before a save, or a button, reads the model).</summary>
     public void CommitEdits()
     {
-        foreach (var grid in new[] { levelGrid, savedGrid })
+        foreach (var grid in new[] { levelGrid, savedGrid, roomGrid })
         {
             grid.CommitEdit(DataGridEditingUnit.Cell, true);
             grid.CommitEdit(DataGridEditingUnit.Row, true);
@@ -49,6 +49,18 @@ public partial class NewAreasView : UserControl
     }
 
     private void RemoveSaved_Click(object sender, RoutedEventArgs e) => Model?.RemoveSaved();
+
+    private void FindRoom_Click(object sender, RoutedEventArgs e)
+    {
+        CommitEdits();
+        Model?.FindRoom();
+    }
+
+    private void GiveBack_Click(object sender, RoutedEventArgs e)
+    {
+        CommitEdits();
+        Model?.GiveBack();
+    }
 
     private void Grid_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {

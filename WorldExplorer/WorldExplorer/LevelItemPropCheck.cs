@@ -20,12 +20,6 @@ using JetBlackEngineLib.Data.World;
 
 namespace WorldExplorer;
 
-/// <summary>
-/// What the level view says about an object's properties (an ItemProp's item, a Beholder's size: LevelBeholderCheck): a line
-/// about what the game makes of them, and what is wrong (null when nothing is).
-/// </summary>
-public sealed record ItemPropNote(string Note, string? Problem);
-
 public static class LevelItemPropCheck
 {
     /// <summary>The setting that keeps the executable last opened or saved in Executable Tuning.</summary>

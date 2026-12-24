@@ -10,7 +10,7 @@ namespace JetBlackEngineLib.Tests;
 
 /// <summary>
 /// Saved state for new levels (BgdaExecutable.ActLists.cs) on the stock PAL executable in Test_files (skipped when it is not
-/// present): what WorldExplorer writes is actlists.py's (version acts1), the addresses are the ones worked out by hand in
+/// present): what WorldExplorer writes is actlists.py's (version acts2; its files are acts1's when Acts 1 and 2 aren't changed), the addresses are the ones worked out by hand in
 /// actlists' expected_layout.json, taking it out gives the game's bytes back, the settings read back, every refusal leaves the
 /// file as it was, a test build's tripwires count as free, and it works with the level settings and every other patch in
 /// either order.
@@ -243,7 +243,7 @@ public class BgdaActListsTests
     [Test]
     public void ItsConstantsAreTheOraclesAndThePoolsOwn()
     {
-        Assert.That(BgdaExecutable.ActListsVersion, Is.EqualTo("acts1"));
+        Assert.That(BgdaExecutable.ActListsVersion, Is.EqualTo("acts2"));
         Assert.That(BgdaExecutable.ActListsCap, Is.EqualTo(202112));
         Assert.That(BgdaExecutable.ActListsMaxLevels, Is.EqualTo(20));
         Assert.That(BgdaExecutable.ActListsMinBlock, Is.EqualTo(2176));
@@ -576,16 +576,17 @@ public class BgdaActListsTests
         var cases = new List<(string Why, byte[] Bytes, ActListsSettings Settings, string Text)>();
         foreach (var (va, label) in new[]
                  {
-                     (0x001F4B08, "the loader word at 0x001F4B08"), (0x001F4F74, "the directory bound at 0x001F4F74"),
+                     (0x001F4B08, "the loader word at 0x001F4B08"),
                      (0x00325210, "the word 0x450 at 0x00325210"), (0x001F4B04, "0x001F4B04"), (0x001F4B18, "0x001F4B18")
                  })
             cases.Add(($"a changed word among the preconditions: {label}", Changed(_stockBytes, (va, 1)), good, $"0x{va:X8}"));
         foreach (var (va, label) in new[]
                  {
                      (0x001FBF2C, "FUN_001FBF28 (memset size)"), (0x001FF0B0 + 8, "FUN_001FF0B0"), (0x001FF4E0 + 8, "FUN_001FF4E0"),
-                     (0x001F5318 + 8, "FUN_001F5318"), (0x001F4F00 + 8, "FUN_001F4F00")
+                     (0x001F5318 + 8, "FUN_001F5318"), (0x001F4F00 + 8, "FUN_001F4F00"), (0x001F4F74, "FUN_001F4F00 (the directory bound)")
                  })
             cases.Add(($"a changed word among the preconditions: {label}", Changed(_stockBytes, (va, 1)), good, label.Split(' ')[0]));
+        cases.Add(("both the storing function and a list", Changed(_stockBytes, (0x001F4F00 + 8, 1), (0x002AFFF8 + 4, 1)), good, "FUN_001F4F00"));
         cases.Add(("a changed word of the stock lists", Changed(_stockBytes, (0x002AFFF8 + 4, 1)), good, "four stock lists"));
         cases.Add(("a stock level's name changed", Changed(_stockBytes, ((int)Word(_stockBytes, 0x002AFFF8 + 8), 0x01)), good, "list of level names"));
         cases.Add(("Act 1's count word", Changed(_stockBytes, (Counts, 1)), good, "Act 1"));
@@ -1193,6 +1194,201 @@ public class BgdaActListsTests
         Assert.That(back.Changes.Single(c => c.Title == BgdaExecutable.ActListsName).Lines.Where(l => l.StartsWith("Act ")).All(l => l.EndsWith("(taken out)")), Is.True);
     }
 
+    // ─────────────────────────────── Acts 1 and 2: room taken from the game's own levels ───────────────────────────────
+
+    /// <summary>The docks' settings, as played on 24 December 2026.</summary>
+    private static ActListsSettings Docks() => S(false, L(1, "docks1", 18432), L(3, "shells1", 6656)) with
+    {
+        Resized = new[] { L(1, "town", 9856), L(1, "crypt1", 19328), L(1, "crypt2", 13312), L(1, "thieves3", 8576) }
+    };
+
+    private static ActListsSettings EveryAct() =>
+        S(true, L(1, "a", 2176), L(1, "bb", 2304), L(2, "ccc", 2176), L(3, "dddd", 4224), L(4, "eeeee", 2176), L(4, "ffffff", 30080)) with
+        {
+            Resized = new[] { L(1, "crypt1", 21632), L(2, "minecamp", 7552), L(2, "icecave3", 2944) }
+        };
+
+    private static ActListsSettings ToTheLastByte() => S(false, L(1, "abcdefgh", 2176), L(1, "b2345678", 2176), L(1, "x", 2176), L(2, "ijklmnop", 2176)) with
+    {
+        Resized = new[] { L(1, "crypt1", 19584), L(2, "burneye4", 13568) }
+    };
+
+    /// <summary>As <see cref="Cases"/>, made with actlists.py acts2.</summary>
+    private static (string Name, ActListsSettings Settings, string StockMd5, string TripwiresInMd5, string TripwiresOutMd5)[] Acts1And2Cases() => new[]
+    {
+        ("the docks", Docks(), "1cf48526a74034a5869b445894672dfd", "d29a9914ad0c8cdbc40065175dba774e", "3ab3af7c6653c0bfd0618115472eec92"),
+        ("one level in Act 2", S(false, L(2, "icy", 5248)) with { Resized = new[] { L(2, "burneye4", 10496) } },
+            "3a6837b36c75eb960aeb8c22eed9e127", "24fdda8c871e47965fcc5b02f2f86e86", "3ab3af7c6653c0bfd0618115472eec92"),
+        ("every act and the option", EveryAct(), "a01b74fde1c13264495302e23d55472a", "7109776d3f807e636e585d73ff1a5ea1", "39614fc71234862c9846b6117c7070d1"),
+        ("a level made smaller and nothing added", S(false) with { Resized = new[] { L(1, "town", 9856) } },
+            "fce54a9e615f9f37143cd76b83ec551a", "fb878074b6decf2115f38127a6a91384", "3ab3af7c6653c0bfd0618115472eec92"),
+        ("the lists and names to the last byte", ToTheLastByte(), "6c13ab00d351c13448bfc40c0d7587f9", "6b76399dfa618ecfbbb47b193bf7e1bf", "3ab3af7c6653c0bfd0618115472eec92")
+    };
+
+    [Test]
+    public void Acts1And2AreActlistsPys()
+    {
+        foreach (var (name, settings, md5, tripwiresIn, tripwiresOut) in Acts1And2Cases())
+        {
+            var exe = Stock();
+            Assert.That(exe.ActListsProblem(settings), Is.Null, name);
+            exe.SetActLists(settings);
+            var (saved, bytes) = SaveAndReopen(exe, "py2-" + Tag(name));
+            Assert.That(Md5(bytes), Is.EqualTo(md5), name);
+            Assert.That(saved.GetActListsState(out var detail), Is.EqualTo(ActListsState.On), name + ": " + detail);
+            Assert.That(Differences(bytes, _stockBytes).All(i => InActLists(i) || i >= 0x001F4F00 - FileOffset && i < 0x001F5038 - FileOffset ||
+                                                                 i >= 0x002AFFF8 - FileOffset && i < 0x002B0130 - FileOffset), Is.True, name + ": nothing else changed");
+
+            // it reads back as it was asked for, and says what each act holds
+            var got = saved.GetActListsSettings();
+            Assert.That((got.OwnNameAsKey, got.IsEmpty), Is.EqualTo((settings.OwnNameAsKey, false)), name);
+            Assert.That(got.Levels, Is.EqualTo(settings.Levels), name);
+            Assert.That(got.Resized, Is.EqualTo(settings.Resized), name + " (they are in the lists' order here)");
+            var acts = saved.GetActLists();
+            Assert.That(acts.Select(a => a.StockList), Is.EqualTo(new[] { false, false, false, settings.Levels.All(l => l.Act != 4) }), name);
+            Assert.That(acts.Take(2).All(a => a.StretchStart == null), Is.True, name);
+            Assert.That(saved.ActListsBudget(got)!.Select(b => (b.Levels, b.Sum, b.RoomUnderCap)), Is.EqualTo(acts.Select(a => (a.Count, a.Sum, a.RoomUnderCap))), name);
+            Assert.That(acts.Max(a => a.Sum), Is.EqualTo(Cap), name);
+            for (var k = 0; k < 4; k++)
+            {
+                foreach (var (e, j) in acts[k].Entries.Select((e, j) => (e, j)))
+                {
+                    if (j >= StockActs[k].Length)
+                    {
+                        Assert.That((e.Added, e.GameBlock), Is.EqualTo((true, 0)), $"{name}: {e.Name}");
+                        Assert.That(settings.Levels, Does.Contain(L(k + 1, e.Name, e.Block)));
+                        continue;
+                    }
+
+                    Assert.That((e.Name, e.GameBlock, e.Added), Is.EqualTo((StockActs[k][j].Name, StockActs[k][j].Block, false)), name);
+                    Assert.That(e.Block, Is.EqualTo(settings.Resized.FirstOrDefault(l => l.Name == e.Name)?.Block ?? e.GameBlock), $"{name}: {e.Name}");
+                }
+            }
+
+            // out again: the game's bytes, whatever the file started as
+            saved.RemoveActLists();
+            Assert.That(SaveAndReopen(saved, "py2-out").Bytes, Is.EqualTo(_stockBytes), name);
+            var trip = FromBytes(StockWithTripwires(), "py2-trip");
+            trip.SetActLists(settings);
+            Assert.That(Md5(SaveAndReopen(trip, "py2-trip-in").Bytes), Is.EqualTo(tripwiresIn), name);
+            trip.RemoveActLists();
+            Assert.That(Md5(SaveAndReopen(trip, "py2-trip-out").Bytes), Is.EqualTo(tripwiresOut), name);
+        }
+    }
+
+    [Test]
+    public void TheDocksAreWhereTheHandWorkedLayoutSays()
+    {
+        var exe = Stock();
+        exe.SetActLists(Docks());
+        var (_, bytes) = SaveAndReopen(exe, "docks");
+        Assert.That(new[] { 0, 4, 8, 12 }.Select(i => Word(bytes, Counts + i)), Is.EqualTo(new uint[] { 12, 19, 10, 7 }));
+        Assert.That(new[] { 0, 4, 8, 12 }.Select(i => Word(bytes, Pointers + i)), Is.EqualTo(new uint[] { 0x2AFFF8, 0x2B0058, 0x208020, 0x2B0130 }));
+        // Act 1's twelfth entry, its name after Act 2's nineteen, then nothing up to Act 4's list
+        Assert.That((Word(bytes, 0x2B0050), Word(bytes, 0x2B0054)), Is.EqualTo((0x2B00F0u, 18432u - 2104)));
+        Assert.That(Encoding.ASCII.GetString(bytes, 0x2B00F0 - FileOffset, 8), Is.EqualTo("docks1\0\0"));
+        Assert.That(bytes.AsSpan(0x2B00F8 - FileOffset, 0x2B0130 - 0x2B00F8).ToArray().All(b => b == 0), Is.True);
+        Assert.That(Word(bytes, 0x2AFFF8 + 4), Is.EqualTo(9856u - 2104), "the Town's");
+        Assert.That(Word(bytes, 0x2AFFF8 + 12), Is.EqualTo(Word(_stockBytes, 0x2AFFF8 + 12)), "the Tavern's is the game's own word");
+        // the storing function: its two inner calls go to its own helper after its end, the last word is empty
+        Assert.That((Word(bytes, 0x1F4F2C), Word(bytes, 0x1F4F64)), Is.EqualTo((0x0C07D3FBu, 0x0C07D3FBu)), "jal 0x001F4FEC");
+        Assert.That(Word(bytes, 0x1F5034), Is.EqualTo(0u));
+        Assert.That(BgdaExecutable.ActListsStockLevels(1).Select(l => (l.Name, l.Block)), Is.EqualTo(StockActs[0]));
+        Assert.That(BgdaExecutable.ActListsStockLevels(4).Select(l => (l.Name, l.Block)), Is.EqualTo(StockActs[3]));
+
+        // from acts1 (Act 3 only) to acts2 and back
+        var one = Stock();
+        one.SetActLists(Delivered());
+        one.SetActLists(Docks());
+        Assert.That(SaveAndReopen(one, "docks-after").Bytes, Is.EqualTo(bytes));
+        one.SetActLists(Delivered());
+        Assert.That(Md5(SaveAndReopen(one, "docks-before").Bytes), Is.EqualTo(Cases()[0].StockMd5));
+
+        // a level given its own size again isn't resized
+        var same = Stock();
+        same.SetActLists(S(false, L(3, "shells1", 6656)) with { Resized = new[] { L(1, "town", 11136), L(2, "mine1", 21632) } });
+        Assert.That(Md5(SaveAndReopen(same, "docks-same").Bytes), Is.EqualTo(Cases()[0].StockMd5));
+        Assert.That(same.GetActListsSettings().Resized, Is.Empty);
+    }
+
+    [Test]
+    public void ItRefusesRoomItCantTake()
+    {
+        var arg = typeof(ArgumentException);
+        ActListsSettings R(ActListsSettings s, params ActListLevel[] resized) => s with { Resized = resized };
+        var cases = new (string Why, ActListsSettings Settings, string Text)[]
+        {
+            ("one of the game's levels made bigger", R(S(false), L(1, "town", 12800), L(1, "crypt1", 24448)), "can only be made smaller"),
+            ("a level of Act 3 resized", R(S(false), L(3, "swamp2", 30080)), "Acts 1 and 2"),
+            ("Act 2's level in Act 1", R(S(false), L(1, "minecamp", 4480)), "isn't one of Act 1's own levels"),
+            ("a level resized twice", R(S(false), L(1, "town", 9856), L(1, "town", 9984)), "appears twice"),
+            ("not a multiple of 128", R(S(false), L(1, "town", 9000)), "multiple of 128"),
+            ("under 2,176", R(S(false), L(1, "town", 2048)), "under 2,176"),
+            ("no act at the cap", R(S(false), L(1, "town", 9856), L(2, "minecamp", 7552)), "older save corrupted"),
+            ("128 too little taken", R(S(false, L(1, "newa", 1408 + 2176)), L(1, "town", 7680)), "take 128 more from the act's other levels"),
+            ("Act 2 to 21 levels", R(S(false, L(2, "newa", 2176), L(2, "newb", 2176)), L(2, "burneye4", 11392)), "at most 20"),
+            ("one name more than fits", R(ToTheLastByte() with { Levels = ToTheLastByte().Levels.Append(L(1, "y", 2176)).ToList() }, L(1, "crypt1", 17408), L(2, "burneye4", 13568)), "there is room for 312")
+        };
+        foreach (var (why, settings, text) in cases)
+        {
+            AssertRefuses(Stock(), _stockBytes, settings, text, why, arg);
+            var withIt = Stock();
+            withIt.SetActLists(Docks());
+            var (reopened, before) = SaveAndReopen(withIt, "room-in-" + Tag(why));
+            AssertRefuses(reopened, before, settings, text, why + " (patch in)", arg);
+        }
+
+        // Act 3's list needs a stretch even with nothing added to it
+        var all = _stockBytes;
+        foreach (var c in ActListsPatch.Candidates) all = WithStretchTaken(all, Pool4.Stretches[c].Start);
+        AssertRefuses(FromBytes(all, "room-taken"), all, S(false) with { Resized = new[] { L(1, "town", 9856) } }, "Act 3's list and names (72 bytes)", "every stretch taken", typeof(InvalidOperationException));
+    }
+
+    [Test]
+    public void Acts1And2ChangedByHandAreUnrecognized()
+    {
+        var exe = Stock();
+        exe.SetActLists(Docks());
+        var (_, good) = SaveAndReopen(exe, "hand");
+        foreach (var (why, bytes) in new (string, byte[])[]
+                 {
+                     ("a word of the storing function", Changed(good, (0x1F4F2C, 1))),
+                     ("the game's storing function with the patch's lists", Enumerable.Range(0, 78).Aggregate((byte[])good.Clone(), (b, i) => { SetWord(b, 0x1F4F00 + 4 * i, Word(_stockBytes, 0x1F4F00 + 4 * i)); return b; })),
+                     ("the patch's storing function with the game's lists", Enumerable.Range(0, 78).Aggregate((byte[])_stockBytes.Clone(), (b, i) => { SetWord(b, 0x1F4F00 + 4 * i, Word(good, 0x1F4F00 + 4 * i)); return b; })),
+                     ("the empty room after the names", Changed(good, (0x2B0110, 1))),
+                     ("Act 4's list", Changed(good, (0x2B0134, 1))),
+                     ("a block that is too big for the act", Changed(good, (0x2B0055, 0x40))),
+                     ("one of the game's levels bigger", Changed(good, (0x2AFFF8 + 5, 0x70), (0x2B0055, 0x20))),
+                     ("Act 2's pointer", Changed(good, (Pointers + 4, 8))),
+                     ("Act 3's pointer to the game's list", Enumerable.Range(0, 1).Aggregate((byte[])good.Clone(), (b, _) => { SetWord(b, Pointers + 8, 0x2B00E8); SetWord(b, Counts + 8, 9); return b; }))
+                 })
+        {
+            var e = FromBytes(bytes, "hand-" + Tag(why));
+            Assert.That(e.GetActListsState(out var detail), Is.EqualTo(ActListsState.Unrecognized), why);
+            Assert.That(detail, Is.Not.Empty, why);
+            Assert.That(e.ActListsCantGoIn(), Is.EqualTo(detail), why);
+            Assert.Throws<InvalidOperationException>(() => e.RemoveActLists(), why);
+            Assert.That(SaveAndReopen(e, "hand-after").Bytes, Is.EqualTo(bytes), why + ": left alone");
+        }
+    }
+
+    [Test]
+    public void ThePatchNotesSayWhoGaveRoom()
+    {
+        var before = Stock();
+        before.SetActLists(Delivered());
+        var after = Stock();
+        after.SetActLists(Docks());
+        IReadOnlyList<string> Lines(BgdaExecutable a, BgdaExecutable b) => BgdaPatchNotes.Compare(a, b).Changes.Single(c => c.Title == BgdaExecutable.ActListsName).Lines.ToList();
+        Assert.That(Lines(before, after), Is.EqualTo(new[]
+        {
+            "Act 1: docks1, block 18432", "Act 1: town, block 11136 → 9856", "Act 1: crypt1, block 26112 → 19328", "Act 1: crypt2, block 19456 → 13312",
+            "Act 1: thieves3, block 12800 → 8576"
+        }));
+        Assert.That(Lines(after, before)[0], Is.EqualTo("Act 1: docks1, block 18432 (taken out)"));
+        Assert.That(Lines(after, before)[1], Is.EqualTo("Act 1: town, block 9856 → 11136"));
+    }
+
     private static readonly uint[] WildWords = { 0xFFFFFFFF, 0x80000000, 0x90000000, 0xDEADBEEF, 0xFFFFFFF0, 100000, 0x7FFFFFFF, 0xFFFFFFFC };
 
     /// <summary>Every member that reads the file, on a file with a wild word in it: none may throw (the two documented Get... members only InvalidOperationException).</summary>
@@ -1243,6 +1439,13 @@ public class BgdaActListsTests
             addrs.Add(0x002B0178 + 4 * k);
         }
 
+        // ... and the same with Acts 1 and 2 written anew
+        var both = Stock();
+        both.SetActLists(EveryAct());
+        var packed = SaveAndReopen(both, "r1-packed").Bytes;
+        for (var va = 0x001F4F00; va < 0x001F5038; va += 32) addrs.Add(va);
+        for (var va = 0x002B0050; va < 0x002B0130; va += 12) addrs.Add(va);
+
         var acts = FromBytes(installed, "r1-acts").GetActLists();
         foreach (var a in acts.Where(a => !a.StockList))
             for (var j = 0; j < a.Count * 2; j++) addrs.Add(a.ListAt + 4 * j);
@@ -1257,7 +1460,7 @@ public class BgdaActListsTests
         addrs.Add(0x002B0050);
         var bad = new List<string>();
         var n = 0;
-        foreach (var (what, baseBytes) in new[] { ("stock", _stockBytes), ("installed", installed) })
+        foreach (var (what, baseBytes) in new[] { ("stock", _stockBytes), ("installed", installed), ("Acts 1 and 2 changed", packed) })
             foreach (var at in addrs.Distinct())
                 foreach (var w in WildWords)
                 {

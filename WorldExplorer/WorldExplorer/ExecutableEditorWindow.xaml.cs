@@ -45,9 +45,9 @@
 // and Power Attack's mana is its record's on Feats & Spells.
 //
 // New Areas (Views/NewAreasView, NewAreasModel): what a new level (a GOB added to the disc) needs from the executable. Level settings
-// (BgdaExecutable.LevelRows.cs): a settings row for the level's name (friendly area, act, no Recall); Saved state
-// (BgdaExecutable.ActLists.cs): the level in an act's list, so its state is kept between visits and in the save, and the save/load
-// screen's fallback name. NewAreasModel.Read checks both before the file name is asked for; Apply writes them once it is chosen, after
+// (BgdaExecutable.LevelRows.cs): a settings row for the level's name (friendly area, act, no Recall, area level); Saved
+// state (BgdaExecutable.ActLists.cs): the level in an act's list, so its state is kept between visits and in the save, with room from the act's own
+// levels in Acts 1 and 2 (BgdaExecutable.ActListsRoom.cs), and the save/load screen's fallback name. NewAreasModel.Read checks both before the file name is asked for; Apply writes them once it is chosen, after
 // every other tab's patch, both or neither. The level settings use 15 stretches of pool 3 that no other patch uses; the act lists use
 // one of three stretches of pool 4 that More shop items' texts may take too (each skips a stretch the other holds), so going last means
 // the act lists are placed in what the other tabs have left, and are checked against the file the others have made. A group the

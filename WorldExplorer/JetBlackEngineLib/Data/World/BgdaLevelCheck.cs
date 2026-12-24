@@ -44,6 +44,12 @@ public sealed class BgdaLevelCheckInput
     /// <summary>True when the level's text or GTEXT has a key; null when the text isn't at hand (keys aren't checked).</summary>
     public Func<string, bool>? TextExists { get; init; }
 
+    /// <summary>
+    /// The text of a key in a language (0 English ... 4 Spanish) as the level or GTEXT has it, to see whether prompts fit their line; null when the
+    /// text isn't at hand (they aren't measured).
+    /// </summary>
+    public Func<string, int, string?>? Text { get; init; }
+
     /// <summary>The archives in the level's GOB.</summary>
     public IReadOnlyCollection<string> GobArchives { get; init; } = Array.Empty<string>();
 
@@ -66,8 +72,9 @@ public sealed class BgdaLevelCheckInput
 /// <summary>
 /// Checks a Dark Alliance level for what would go wrong in the game: script functions, dialogue files, cutscenes,
 /// levels, text keys, story flags and callNames that objects, dialogue trees and the level script name but the level
-/// doesn't have; archives the game can't load; more callNames than the game keeps; and, from the collision, objects
-/// the heroes can't get to and pits they can't get out of.
+/// doesn't have; archives the game can't load; more callNames than the game keeps; prompts too long for their line
+/// (<see cref="BgdaPrompts"/>); deathScripts that run too often or never (<see cref="BgdaDeathScripts"/>); and, from the collision,
+/// objects the heroes can't get to and pits they can't get out of.
 /// </summary>
 public static class BgdaLevelCheck
 {
@@ -261,6 +268,26 @@ public static class BgdaLevelCheck
                     continue;
                 Add(BgdaLevelIssueKind.Problem, "Archives",
                     $"{name} needs {archive}, which isn't in the GOB or on the game disc, so the game can't load it.", at);
+            }
+        }
+
+        issues.AddRange(BgdaDeathScripts.Check(input.Objects));
+
+        // Prompts too long for their line: a warning in English, a note when only other languages are (as in the game's own text).
+        if (input.Text != null)
+        {
+            var measured = new HashSet<(string, string)>();
+            foreach (var o in input.Objects.Where(o => o.Name != "Player1" && o.Floats.Length >= 3))
+            {
+                foreach (var (property, button) in BgdaPrompts.Properties)
+                {
+                    if (o.GetProperty(property) is not { Length: > 0 } key || !measured.Add((property, key))) continue;
+                    var prompts = BgdaPrompts.TooLong(key, button, input.Version, input.Text);
+                    if (prompts.Count == 0) continue;
+                    Add(prompts[0].Language == 0 ? BgdaLevelIssueKind.Warning : BgdaLevelIssueKind.Note, "Text",
+                        $"{Describe(o)}'s {property}= is the text \"{key}\", which is {BgdaPrompts.Describe(prompts, button, input.Version)}",
+                        (o.Floats[0], o.Floats[1], o.Floats[2]));
+                }
             }
         }
 
