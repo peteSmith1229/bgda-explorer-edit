@@ -17,6 +17,7 @@
 using JetBlackEngineLib;
 using JetBlackEngineLib.Data.DataContainers;
 using JetBlackEngineLib.Data.Dialogue;
+using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.Models;
 using JetBlackEngineLib.Data.Textures;
 using JetBlackEngineLib.Data.World;
@@ -315,7 +316,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     private string SlotSummary()
     {
         if (MainViewModel is not { } main || !ReferenceEquals(main.SelectedGame, GameOption.DarkAlliance)) return "";
-        var slots = BgdaLevelBudget.CountSlots(ObjectManager.Objects.Select(o => o.Name));
+        var slots = BgdaLevelBudget.CountSlots(ObjectManager.Objects.Select(o => o.Name), BgdaGameMemory.Of(GameVersion).Players);
         return $" · {slots.Medium:N0} of {BgdaLevelBudget.PoolSlots[1]:N0} monster slots" +
                (slots.NotCreated > 0 ? $" · {Plural.Of(slots.NotCreated, "object")} won't fit" : "");
     }
@@ -888,6 +889,9 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
 
     void ICollisionLevel.AddObjects(IReadOnlyList<ObjectData> objects) => AddObjectsToLevel(objects);
 
+    /// <summary>The version of Dark Alliance the level is for.</summary>
+    public BgdaVersion GameVersion => MainViewModel?.World?.GameVersion ?? BgdaVersion.Eu;
+
     BgdaLevelCheckInput? ICollisionLevel.MakeCheckInput(BgdaCollisionReach? reach)
     {
         if (WorldNode == null || !IsDarkAlliance) return null;
@@ -929,6 +933,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         return new BgdaLevelCheckInput
         {
             LevelName = Path.GetFileNameWithoutExtension(lmp.Name),
+            Version = GameVersion,
             Objects = ObjectManager.Objects.ToList(),
             EntryNames = lmp.EffectiveEntryNames(),
             Entry = lmp.GetEntryBytes,

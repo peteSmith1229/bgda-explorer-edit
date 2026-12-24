@@ -20,6 +20,9 @@ public abstract class EntryEditorViewModel : ObservableObject
 {
     private static readonly object OpenedBytes = new();
 
+    /// <summary>Stands for "taken out of the archive" among a step's companion bytes (<see cref="ObsoleteCompanions"/>).</summary>
+    private static readonly byte[] Removed = new byte[1];
+
     private readonly Action _changed;
     private readonly bool _deleted;
     private readonly Stack<Step> _undo = new();
@@ -115,7 +118,7 @@ public abstract class EntryEditorViewModel : ObservableObject
     /// </summary>
     public bool IsCurrent =>
         ReferenceEquals(PendingBytes(), _pending) && Archive.PendingDeletions.Contains(EntryName) == _deleted &&
-        _companionsPending.All(c => ReferenceEquals(PendingBytes(c.Key), c.Value));
+        _companionsPending.All(c => ReferenceEquals(CompanionState(c.Key), c.Value));
 
     /// <summary>The entry's current bytes.</summary>
     public byte[] CurrentBytes() => PendingBytes() ?? OriginalBytes();
@@ -153,6 +156,12 @@ public abstract class EntryEditorViewModel : ObservableObject
     /// first edit that writes it, and taken away again by undoing that edit.
     /// </summary>
     protected virtual IEnumerable<string> CompanionEntries => Array.Empty<string>();
+
+    /// <summary>
+    /// Those of <see cref="CompanionEntries"/> that shouldn't be in the archive any more: the next edit that writes companions takes
+    /// them out of it (none by default). Undoing that edit puts them back.
+    /// </summary>
+    protected virtual IEnumerable<string> ObsoleteCompanions => Array.Empty<string>();
 
     /// <summary>The companion entries an edit changed, with their new bytes (after <see cref="Serialize"/>).</summary>
     protected virtual IEnumerable<(string Entry, byte[] Bytes)> SerializeCompanions() =>
@@ -201,7 +210,7 @@ public abstract class EntryEditorViewModel : ObservableObject
     {
         var pending = PendingBytes();
         var companionsBefore = CompanionSnapshot();
-        foreach (var (entry, bytes) in companions) Archive.AddEntry(entry, bytes);
+        WriteCompanions(companions);
         _companionsPending = CompanionSnapshot();
         _undo.Push(new Step(pending, pending, focus, companionsBefore, _companionsPending));
         _redo.Clear();
@@ -224,11 +233,7 @@ public abstract class EntryEditorViewModel : ObservableObject
         edit();
         var after = Serialize();
         Archive.ReplaceEntry(EntryName, after);
-        foreach (var (entry, bytes) in SerializeCompanions().ToList())
-        {
-            // A companion the archive doesn't have yet (the Code view's source) is added.
-            Archive.AddEntry(entry, bytes);
-        }
+        WriteCompanions(SerializeCompanions().ToList());
 
         _pending = after;
         _companionsPending = CompanionSnapshot();
@@ -239,6 +244,20 @@ public abstract class EntryEditorViewModel : ObservableObject
         RefreshSaved();
         NotifyHistory();
         _changed();
+    }
+
+    /// <summary>
+    /// Writes companion entries; one the archive doesn't have yet (the Code view's source) is added. The obsolete ones go.
+    /// </summary>
+    private void WriteCompanions(IReadOnlyList<(string Entry, byte[] Bytes)> companions)
+    {
+        foreach (var (entry, bytes) in companions) Archive.AddEntry(entry, bytes);
+        if (companions.Count == 0) return;
+        foreach (var entry in ObsoleteCompanions)
+        {
+            if (Archive.PendingDeletions.Contains(entry)) continue;
+            if (Archive.IsAdded(entry) || Archive.FindDirectoryName(entry) == entry) Archive.DeleteEntry(entry);
+        }
     }
 
     public void Undo()
@@ -276,9 +295,14 @@ public abstract class EntryEditorViewModel : ObservableObject
                 if (companion != null) Archive.AddEntry(entry, companion);
                 else if (Archive.IsAdded(entry)) Archive.DeleteEntry(entry);
             }
+            else if (ReferenceEquals(companion, Removed))
+            {
+                Archive.DeleteEntry(entry);
+            }
             else if (companion == null)
             {
                 Archive.PendingEdits.Remove(entry);
+                if (ObsoleteCompanions.Contains(entry)) Archive.PendingDeletions.Remove(entry);
             }
             else
             {
@@ -305,7 +329,8 @@ public abstract class EntryEditorViewModel : ObservableObject
         var before = PendingBytes();
         var companionsBefore = CompanionSnapshot();
         var companionsSaved = companionsBefore.Keys.ToDictionary(e => e,
-            e => World.TryGetSavedEdit(Archive, e, out var savedCompanion) ? savedCompanion
+            e => ObsoleteCompanions.Contains(e) && World.IsSavedDeletion(Archive, e) ? Removed
+                : World.TryGetSavedEdit(Archive, e, out var savedCompanion) ? savedCompanion
                 : World.TryGetSavedAddition(Archive, e, out var savedAddition) ? savedAddition : null);
         if (ReferenceEquals(before, saved) && companionsSaved.All(c => ReferenceEquals(companionsBefore[c.Key], c.Value))) return;
 
@@ -371,13 +396,17 @@ public abstract class EntryEditorViewModel : ObservableObject
 
     /// <summary>
     /// The companion entries' pending bytes now: for an entry of the archive, null when it has no pending edit; for
-    /// one it doesn't have, its added bytes, or null when it isn't added. Deleted entries, and entries the archive
-    /// spells differently, are left out.
+    /// one it doesn't have, its added bytes, or null when it isn't added. Deleted entries (but for the obsolete ones, which are
+    /// <see cref="Removed"/>) and entries the archive spells differently are left out.
     /// </summary>
     private Dictionary<string, byte[]?> CompanionSnapshot() => CompanionEntries
-        .Where(e => !Archive.PendingDeletions.Contains(e) && (Archive.FindDirectoryName(e) is not { } name || name == e))
+        .Where(e => (!Archive.PendingDeletions.Contains(e) || ObsoleteCompanions.Contains(e)) &&
+                    (Archive.FindDirectoryName(e) is not { } name || name == e))
         .Distinct()
-        .ToDictionary(e => e, PendingBytes);
+        .ToDictionary(e => e, CompanionState);
+
+    private byte[]? CompanionState(string entry) =>
+        Archive.PendingDeletions.Contains(entry) && ObsoleteCompanions.Contains(entry) ? Removed : PendingBytes(entry);
 
     /// <summary>The entry as it is in the opened file.</summary>
     protected byte[] OriginalBytes()

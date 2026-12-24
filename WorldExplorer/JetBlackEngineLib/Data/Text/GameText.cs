@@ -38,6 +38,9 @@ public sealed class UniTextFile
 {
     private const int EndLength = 4;
 
+    /// <summary>Keys the file came with that aren't plain text: they are written back as they were, but no new key can be like them.</summary>
+    private readonly HashSet<string> _ownOddKeys = new(StringComparer.Ordinal);
+
     public UniTextFile(List<(string Key, string Text)> entries) => Entries = entries;
 
     /// <summary>The entries in file order (a key can appear twice; the game finds the first).</summary>
@@ -52,7 +55,8 @@ public sealed class UniTextFile
         {
             var keyEnd = Array.IndexOf(data, (byte)0, at);
             if (keyEnd < 0) throw Invalid($"The key at 0x{at:X} has no end.");
-            var key = Encoding.ASCII.GetString(data, at, keyEnd - at);
+            // Latin-1 keeps every byte: the US disc's German GTEXT has a key with an "ä" in it ("it_strengthder Stärke").
+            var key = Encoding.Latin1.GetString(data, at, keyEnd - at);
             var text = keyEnd + 1;
             if ((text & 1) != 0) text++;
             var end = text;
@@ -62,8 +66,12 @@ public sealed class UniTextFile
             at = end + 2;
         }
 
-        return new UniTextFile(entries);
+        var file = new UniTextFile(entries);
+        file._ownOddKeys.UnionWith(entries.Select(e => e.Item1).Where(k => !IsPlain(k)));
+        return file;
     }
+
+    private static bool IsPlain(string key) => key.All(c => c is > '\0' and <= '~');
 
     /// <summary>The file's bytes, laid out as the game's own files are.</summary>
     public byte[] ToArray()
@@ -71,9 +79,9 @@ public sealed class UniTextFile
         using var stream = new MemoryStream();
         foreach (var (key, text) in Entries)
         {
-            if (key.Length == 0 || key.Any(c => c == 0 || c > 0x7E)) throw new ArgumentException($"\"{key}\" isn't a key the game can read.");
+            if (key.Length == 0 || (!IsPlain(key) && !_ownOddKeys.Contains(key))) throw new ArgumentException($"\"{key}\" isn't a key the game can read.");
             if (text.Contains('\0')) throw new ArgumentException($"The text of {key} can't contain a NUL character.");
-            stream.Write(Encoding.ASCII.GetBytes(key));
+            stream.Write(Encoding.Latin1.GetBytes(key));
             stream.WriteByte(0);
             if ((stream.Length & 1) != 0) stream.WriteByte(0);
             stream.Write(Encoding.Unicode.GetBytes(text));

@@ -16,6 +16,7 @@
 
 using HelixToolkit.Wpf;
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.Video;
 using JetBlackEngineLib.Data.World;
 using Microsoft.Win32;
@@ -1793,7 +1794,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Opens Menu Videos on <paramref name="archivePath"/>, or on the menu video archive found: the open file, the
-    /// one used last, or PMAINMNU.LMP in the data folder; else asks for it.
+    /// one used last, or PMAINMNU.LMP (the US game's: MAINMENU.LMP) in the data folder; else asks for it.
     /// </summary>
     public void OpenMenuVideos(string? archivePath = null)
     {
@@ -1802,7 +1803,7 @@ public partial class MainWindow : Window
         {
             var open = new OpenFileDialog
             {
-                Title = "Open the menu videos: PMAINMNU.LMP in the game's BG\\DATA folder (the .SMG files beside it)",
+                Title = "Open the menu videos: PMAINMNU.LMP (US: MAINMENU.LMP) in the game's BG\\DATA folder (the .SMG files beside it)",
                 Filter = "Menu videos|PMAINMNU.LMP;MAINMENU.LMP|LMP Archive|*.lmp"
             };
             if (open.ShowDialog(this) != true) return;
@@ -1832,7 +1833,9 @@ public partial class MainWindow : Window
         if (data.Length == 0) return null;
         foreach (var folder in new[] { data, Path.Combine(data, "BG", "DATA"), Path.Combine(data, "DATA") })
         {
-            if (Directory.Exists(folder) && MenuVideoSet.FindFile(folder, "PMAINMNU.LMP") is { } found) return found;
+            if (!Directory.Exists(folder)) continue;
+            var set = MenuVideoSetDefinition.Of(BgdaDisc.VersionOfFolder(folder) ?? BgdaVersion.Eu);
+            if (MenuVideoSet.FindFile(folder, set.ArchiveName) is { } found) return found;
         }
 
         return null;
@@ -1944,7 +1947,7 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(this,
                 "No Dark Alliance save slots found in this file. Expected a .psu export of a " +
-                "BESLES-50672 save.", "Unsupported file",
+                "BESLES-50672 save (US: BASLUS-20035).", "Unsupported file",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }

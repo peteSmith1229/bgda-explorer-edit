@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using JetBlackEngineLib.Data.Dialogue;
+using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.World;
 
 namespace JetBlackEngineLib.Data.Scripting;
@@ -47,6 +48,12 @@ public sealed class ScriptTemplateContext
 
     /// <summary>The level's objects as they will be saved, or null when they aren't at hand.</summary>
     public IReadOnlyList<ObjectData>? Objects { get; init; }
+
+    /// <summary>The version of the game the level is for: a time is counted in its frames.</summary>
+    public BgdaVersion Version { get; init; } = BgdaVersion.Eu;
+
+    /// <summary>This many seconds in the game's frames, as getTimer counts them.</summary>
+    public int Frames(int seconds) => seconds * BgdaGameMemory.Of(Version).FrameRate;
 }
 
 /// <summary>
@@ -328,7 +335,7 @@ public static class ScriptTemplates
             if (stragglers > 0)
             {
                 c.Line(1, $"if (alive != {fn}Shown) setTimer(0);     // a kill: start the 3 minutes again");
-                c.Line(1, $"if (alive <= {stragglers} && getTimer() > 9000) alive = 0;   // none killed for 3 minutes: fled");
+                c.Line(1, $"if (alive <= {stragglers} && getTimer() > {context.Frames(180)}) alive = 0;   // none killed for 3 minutes: fled");
             }
 
             c.Line(1, "if (alive == 0) {");

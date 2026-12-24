@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.Dialogue;
+using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.Scripting;
 
 namespace JetBlackEngineLib.Data.World;
@@ -28,6 +29,9 @@ public sealed class BgdaLevelCheckInput
 {
     /// <summary>The level's name (its archive's, e.g. "tavern").</summary>
     public string LevelName { get; init; } = "";
+
+    /// <summary>The version of the game the level is for.</summary>
+    public BgdaVersion Version { get; init; } = BgdaVersion.Eu;
 
     public IReadOnlyList<ObjectData> Objects { get; init; } = Array.Empty<ObjectData>();
 
@@ -128,6 +132,18 @@ public static class BgdaLevelCheck
         }
 
         string ScriptName() => scr ?? "the level script";
+
+        // What only the other version of the game has, or drops: a level brought over from its disc.
+        if (script != null && BgdaDisc.ScriptProblem(script, input.Version) is { } foreign)
+            issues.Add(new BgdaLevelIssue(BgdaLevelIssueKind.Problem, "Script", foreign));
+
+        foreach (var entry in input.EntryNames)
+        {
+            if (ScriptSource.VersionOf(entry) is not { } made || made == input.Version) continue;
+            issues.Add(new BgdaLevelIssue(BgdaLevelIssueKind.Note, "Script",
+                $"{entry}, the source of the level's compiled code, has the name for the {(made == BgdaVersion.Us ? "US" : "EU")} game, so the " +
+                $"{(input.Version == BgdaVersion.Us ? "US" : "EU")} game keeps it in memory. Compiling the code again renames it."));
+        }
 
         // A command, as the game's evaluator reads it (objects' action=, key=, exclamationSc=; replies; callScript).
         void Command(string text, string where, (double X, double Y, double Z)? at, bool condition, bool inDialogue = false)
@@ -241,7 +257,7 @@ public static class BgdaLevelCheck
             foreach (var archive in archives)
             {
                 if (input.GobArchives.Any(a => a.Equals(archive, StringComparison.OrdinalIgnoreCase)) ||
-                    BgdaObjectClasses.DiscArchives.ContainsKey(archive))
+                    BgdaDisc.Archives(input.Version).ContainsKey(archive))
                     continue;
                 Add(BgdaLevelIssueKind.Problem, "Archives",
                     $"{name} needs {archive}, which isn't in the GOB or on the game disc, so the game can't load it.", at);

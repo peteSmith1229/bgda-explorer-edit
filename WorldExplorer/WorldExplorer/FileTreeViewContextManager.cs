@@ -825,7 +825,7 @@ internal partial class FileTreeViewContextManager
         var lmp = node.LmpFileProperty;
         if (world == null || gob == null || !gob.Directory.ContainsValue(lmp)) return;
 
-        var check = BgdaArchiveDeletion.Check(gob, lmp.Name, world.DataPath);
+        var check = BgdaArchiveDeletion.Check(gob, lmp.Name, world.DataPath, world.GameVersion);
         var text = new StringBuilder(check.Summary);
         foreach (var note in check.Notes) text.Append("\n\n• ").Append(note);
 

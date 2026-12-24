@@ -1,3 +1,5 @@
+using JetBlackEngineLib.Data.Executable;
+
 namespace JetBlackEngineLib.Data.Scripting;
 
 /// <summary>What a script call argument holds.</summary>
@@ -74,9 +76,10 @@ public static class ScriptFunctions
         F("getScriptState", Tasks, "the task's state", "A task's state: -1 on its first frame, then what the task " +
                                                        "returned the frame before."),
         F("checkNewState", Tasks, "1 or 0", "1 on the first frame of a task's state, 0 on the frames after."),
-        F("getTimer", Tasks, "frames", "How many frames the task has run since setTimer (50 a second)."),
+        F("getTimer", Tasks, "frames", "How many frames the task has run since setTimer (50 a second; 60 in the US game)."),
         F("setTimer", Tasks, "0", "Sets the task's frame counter.", ("frames", N)),
-        F("getScaledTime", Tasks, "time × 0.8333", "Converts a 60-a-second count to 50 a second.", ("time", N)),
+        F("getScaledTime", Tasks, "time × 0.8333", "Converts a 60-a-second count to 50 a second. Only the EU game has it: the " +
+                                                         "US game runs at 60.", ("time", N)),
         F("setFarClip", Camera, "0", "Sets how far away the world is drawn.", ("distance", N)),
         F("startDialog", Talk, "0", "Starts a conversation with the object whose callName is speaker, at a node of " +
                                     "a dialogue tree (.dbin). The file must be in the level's archive: the game " +
@@ -186,6 +189,21 @@ public static class ScriptFunctions
 
     private static readonly Dictionary<string, ScriptNative> ByName =
         Natives.ToDictionary(n => n.Name, StringComparer.Ordinal);
+
+    /// <summary>
+    /// The one native the US game (SLUS_200.35) doesn't have: it runs 60 frames a second, so its scripts have no times to convert. Its table
+    /// at 0x232788 is the EU one's without it. A script that calls a native the game lacks crashes it: the interpreter jumps to the function's
+    /// address without looking (0x1031A8), and that is 0.
+    /// </summary>
+    public const string ScaledTime = "getScaledTime";
+
+    /// <summary>True when this version of the game has the native called <paramref name="name"/>.</summary>
+    public static bool IsIn(string name, BgdaVersion version) =>
+        ByName.ContainsKey(name) && (version != BgdaVersion.Us || name != ScaledTime);
+
+    /// <summary>What to say about a call of <see cref="ScaledTime"/> in a level for the US game.</summary>
+    public const string NoScaledTime =
+        "The US game has no getScaledTime (it runs 60 frames a second, so its times need no converting) and crashes when a script calls it.";
 
     /// <summary>All 83 natives, in the game's table order.</summary>
     public static IReadOnlyList<ScriptNative> All => Natives;

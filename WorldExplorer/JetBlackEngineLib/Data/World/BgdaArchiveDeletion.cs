@@ -10,6 +10,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Executable;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -91,9 +92,10 @@ public sealed class BgdaArchiveDeletion
     /// Checks deleting <paramref name="archive"/> from <paramref name="gob"/> as it would be saved
     /// (pending edits included). <paramref name="folder"/> is where to look for the copy the game
     /// would load instead (the folder the GOB was opened from; the original disc's list is used
-    /// when it isn't there).
+    /// when it isn't there). <paramref name="version"/> is the version of the game the level is for (null: what
+    /// <see cref="BgdaDisc"/> finds).
     /// </summary>
-    public static BgdaArchiveDeletion Check(GobFile gob, string archive, string? folder = null)
+    public static BgdaArchiveDeletion Check(GobFile gob, string archive, string? folder = null, BgdaVersion? version = null)
     {
         var key = gob.Directory.Keys.FirstOrDefault(k => k.Equals(archive, StringComparison.OrdinalIgnoreCase)) ?? archive;
         var d = new BgdaArchiveDeletion(key);
@@ -105,7 +107,7 @@ public sealed class BgdaArchiveDeletion
         BgdaLevelBudget before;
         try
         {
-            before = BgdaLevelBudget.Analyze(gob, folder);
+            before = BgdaLevelBudget.Analyze(gob, folder, version: version);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidDataException or IndexOutOfRangeException)
         {
@@ -126,7 +128,7 @@ public sealed class BgdaArchiveDeletion
                            "Every original GOB has it.");
         }
 
-        var after = BgdaLevelBudget.Analyze(gob, folder, without: key);
+        var after = BgdaLevelBudget.Analyze(gob, folder, without: key, version: before.Version);
         d.FreeBeforeBytes = before.FreeAfterLoadBytes;
         d.FreeAfterBytes = after.FreeAfterLoadBytes;
         d.MemoryAfter = after.MemoryStatus;
@@ -204,7 +206,7 @@ public sealed class BgdaArchiveDeletion
         if (d.NamedIn.Count > 0)
         {
             d.Verdict = BgdaDeletionVerdict.Caution;
-            var onDisc = use != null || DiscHas(key, folder);
+            var onDisc = use != null || DiscHas(key, folder, before.Version);
             d.Notes.Insert(0, $"{string.Join(", ", d.NamedIn)} also name{(d.NamedIn.Count == 1 ? "s" : "")} {key}, and " +
                               "WorldExplorer can't tell what for. If one of them loads it (a cutscene or a script), " +
                               (onDisc ? "the game loads the disc's copy then."
@@ -332,9 +334,9 @@ public sealed class BgdaArchiveDeletion
     }
 
     /// <summary>True when the game disc (the original's list, or a file next to the GOB) has <paramref name="archive"/>.</summary>
-    private static bool DiscHas(string archive, string? folder)
+    private static bool DiscHas(string archive, string? folder, BgdaVersion version)
     {
-        if (BgdaObjectClasses.DiscArchives.ContainsKey(archive)) return true;
+        if (BgdaDisc.Archives(version).ContainsKey(archive)) return true;
         if (string.IsNullOrEmpty(folder) || !System.IO.Directory.Exists(folder)) return false;
         try
         {

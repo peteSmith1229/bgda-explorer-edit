@@ -1,5 +1,6 @@
 using JetBlackEngineLib.Data.DataContainers;
 using JetBlackEngineLib.Data.Dialogue;
+using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.Scripting;
 using JetBlackEngineLib.Data.World;
 using System;
@@ -63,8 +64,21 @@ public sealed class ScriptEditorViewModel : EntryEditorViewModel
     /// <summary>The Code view: the script's source, compiled into it.</summary>
     public ScriptCodeViewModel Code { get; }
 
-    /// <summary>The archive entry the Code view keeps its source in (ntsc_script.bgs).</summary>
-    public string SourceEntryName => ScriptSource.EntryNameFor(EntryName);
+    /// <summary>The version of the game the level is for.</summary>
+    internal BgdaVersion GameVersion => World.GameVersion;
+
+    /// <summary>
+    /// The archive entry the Code view keeps its source in: ntsc_script.bgs, or pal_script.bgs in a level for the US game (each game drops
+    /// the other's entries).
+    /// </summary>
+    public string SourceEntryName => ScriptSource.EntryNameFor(EntryName, World.GameVersion);
+
+    /// <summary>
+    /// The entry the source would be in if the level were for the other version of the game, as in a level brought over from it. The source
+    /// is read from there too, and moves to <see cref="SourceEntryName"/> when it is next written.
+    /// </summary>
+    internal string OtherSourceEntryName => ScriptSource.EntryNameFor(EntryName,
+        World.GameVersion == BgdaVersion.Us ? BgdaVersion.Eu : BgdaVersion.Us);
 
     /// <summary>Why the Code view can't compile into this script, or null.</summary>
     internal string? CodeReadOnlyReason => _entryReadOnlyReason ??
@@ -78,7 +92,12 @@ public sealed class ScriptEditorViewModel : EntryEditorViewModel
         _addLevelObjects == null ? "the level isn't open" : _addLevelObjects(objects);
 
     /// <summary>The source kept in the archive (null when there is none).</summary>
-    internal ScriptSource? StoredSource() => ScriptSource.Read(Archive.GetEntryBytes(SourceEntryName));
+    internal ScriptSource? StoredSource() => ScriptSource.Read(Archive.GetEntryBytes(SourceEntryName)) ??
+                                             ScriptSource.Read(Archive.GetEntryBytes(OtherSourceEntryName));
+
+    /// <summary>The source is still where the other version of the game would have it, so this one keeps it in memory.</summary>
+    internal bool SourceIsMisnamed => Archive.GetEntryBytes(SourceEntryName) == null &&
+                                      ScriptSource.Read(Archive.GetEntryBytes(OtherSourceEntryName)) != null;
 
     /// <summary>Show the Edit Script Rewards / Insert Reward buttons (they exist for the selected game).</summary>
     public bool ShowRewardTools { get; }
@@ -198,7 +217,9 @@ public sealed class ScriptEditorViewModel : EntryEditorViewModel
 
     protected override byte[] Serialize() => _nextScript ?? _script!.ToArray();
 
-    protected override IEnumerable<string> CompanionEntries => new[] { SourceEntryName };
+    protected override IEnumerable<string> CompanionEntries => new[] { SourceEntryName, OtherSourceEntryName };
+
+    protected override IEnumerable<string> ObsoleteCompanions => new[] { OtherSourceEntryName };
 
     protected override IEnumerable<(string Entry, byte[] Bytes)> SerializeCompanions() =>
         _nextSource != null ? new[] { (SourceEntryName, _nextSource) } : Array.Empty<(string, byte[])>();
@@ -222,6 +243,7 @@ public sealed class ScriptEditorViewModel : EntryEditorViewModel
 
         return new ScriptCompileOptions
         {
+            Version = World.GameVersion,
             FileExists = Archive.HasEntry,
             TextExists = text == null ? null : key => text.Get(key, 0) != null || text.IsGameText(key),
             AddedFlags = AddedFlags()

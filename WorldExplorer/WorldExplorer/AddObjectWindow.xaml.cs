@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.Models;
 using JetBlackEngineLib.Data.World;
 using System;
@@ -48,6 +49,9 @@ public partial class AddObjectWindow : Window
     /// <summary>The setting that keeps the group last shown.</summary>
     private const string GroupSetting = "AddObject.Group";
 
+    /// <summary>The archives on the disc of the game the level is for.</summary>
+    private readonly IReadOnlyDictionary<string, int> _discArchives;
+
     /// <summary>False while the window is being built: what Show starts at isn't kept as a choice.</summary>
     private bool _ready;
 
@@ -60,14 +64,16 @@ public partial class AddObjectWindow : Window
     /// <param name="placementHint">Where that position came from, for the hint under it.</param>
     /// <param name="archive">An archive to start with: its classes, or its models when no class uses it.</param>
     /// <param name="dataPath">The game's data folder, where an ItemProp's item is checked against the executable next to it.</param>
+    /// <param name="version">The version of the game the level is for: its disc has the archives the GOB lacks.</param>
     public AddObjectWindow(GobFile? gob, (float X, float Y, float Z) position, double facing, string placementHint,
-        string? archive = null, string? dataPath = null)
+        string? archive = null, string? dataPath = null, BgdaVersion version = BgdaVersion.Eu)
     {
         InitializeComponent();
         Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _gob = gob;
         _dataPath = dataPath;
+        _discArchives = BgdaDisc.Archives(version);
         _propertiesHint = PropertiesHint.Text;
 
         var choices = BgdaObjectClasses.All
@@ -313,7 +319,7 @@ public partial class AddObjectWindow : Window
         if (_gob != null && _gob.AddedArchives.Any(a => a.Equals(archive, StringComparison.OrdinalIgnoreCase)))
             return $"added to {_gob.Name}";
         if (InGob(archive)) return $"in {_gob!.Name}";
-        return BgdaObjectClasses.DiscArchives.ContainsKey(archive) ? "loaded from the disc" : "not found";
+        return _discArchives.ContainsKey(archive) ? "loaded from the disc" : "not found";
     }
 
     private static bool HasModels(LmpFile lmp)
@@ -506,7 +512,7 @@ public partial class AddObjectWindow : Window
         {
             text = $"Its model comes from {c.Archive}, which {gobName} holds.";
         }
-        else if (BgdaObjectClasses.DiscArchives.TryGetValue(c.Archive, out var size))
+        else if (_discArchives.TryGetValue(c.Archive, out var size))
         {
             text = $"Its model comes from {c.Archive}, which {gobName} doesn't hold: the game loads it from the disc " +
                    $"({size / 1024:N0} KB) when the level starts. Add it to the GOB with Add Archive… in the explorer " +

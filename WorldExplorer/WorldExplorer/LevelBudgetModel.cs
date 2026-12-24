@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.World;
 using WorldExplorer.Infrastructure;
 
@@ -87,19 +88,27 @@ public sealed class LevelBudgetModel
                  $"{(memory == BgdaBudgetStatus.Over ? $"only {Size(free)} of memory free after loading" : "")}."
         };
 
+        var us = b.Version == BgdaVersion.Us;
+        var heap = b.Memory.HeapBytes;
         var m = new LevelBudgetModel(b)
         {
             Summary = summary,
             SummaryBrushKey = StatusBrush(worst),
-            Note = $"For three players with the three-player patch (the player characters take {b.Large.Players} of the 1 KB pool). " +
+            Note = (us ? $"For the US game (SLUS_200.35) with two players (they take {b.Large.Players} of the 1 KB pool). "
+                       : $"For three players with the three-player patch (the player characters take {b.Large.Players} of the 1 KB pool). ") +
                    "Pool slots are counted from objects.ob as the game places them when the level starts; memory is " +
                    "estimated from the archives in this GOB, those the level needs from the disc, and the buffers the " +
-                   $"level asks for, out of the game's {Size(BgdaLevelBudget.HeapBytes)} heap. Checked against save states of " +
-                   "Town, Crypt1, Mine2, towert, burnfrst and cellar1 with a pasted SteelGolem (within 2 KB). A disc archive's " +
+                   $"level asks for, out of the game's {Size(heap)} heap. " +
+                   (us ? "The game's own part was measured in the US Tavern; the rules are the EU game's, checked in six of its levels. "
+                       : "Checked against save states of Town, Crypt1, Mine2, towert, burnfrst and cellar1 with a pasted SteelGolem " +
+                         "(within 2 KB). ") +
+                   "The text in other languages that some levels hold is counted, though the game drops it: those levels have a few " +
+                   "hundred KB more than shown. A disc archive's " +
                    "sound data is only known from a copy (the .LMP, or a GOB holding it, in this folder); without one its " +
                    "whole file is counted. While playing, spells and dropped items take more slots and conversations more " +
-                   "memory: the three-player patch's memory counters (p2s_memreport.py) show the lowest free values each level " +
-                   "really reached."
+                   (us ? "memory."
+                       : "memory: the three-player patch's memory counters (p2s_memreport.py) show the lowest free values each level " +
+                         "really reached.")
         };
 
         // ---- bars ----
@@ -132,13 +141,13 @@ public sealed class LevelBudgetModel
             (large.SpilledIn > 0 ? $", and {N(large.SpilledIn)} objects that didn't fit the 768-byte pool" : "") + ".",
             Percent(large.Used, large.Slots), StatusBrush(largeStatus)));
 
-        var used = BgdaLevelBudget.HeapBytes - free;
+        var used = heap - free;
         m.Bars.Add(new BudgetBar("Memory free after loading",
             free >= 0 ? $"{Size(free)} free" : $"{Size(-free)} short",
-            $"{Size(used)} of the {Size(BgdaLevelBudget.HeapBytes)} heap in use once the level has loaded. The original levels " +
-            "leave 0.5-0.8 MB (Town, Crypt1, burnfrst) to 9 MB (towert); conversations, items and archives loaded later " +
+            $"{Size(used)} of the {Size(heap)} heap in use once the level has loaded. The original levels " +
+            $"{(us ? "of the EU game " : "")}leave 0.5-0.8 MB (Town, Crypt1, burnfrst) to 9 MB (towert); conversations, items and archives loaded later " +
             "take up to about 0.4 MB more.",
-            Percent(used, BgdaLevelBudget.HeapBytes), StatusBrush(memory)));
+            Percent(used, heap), StatusBrush(memory)));
 
         // ---- memory parts ----
         foreach (var p in b.MemoryParts)

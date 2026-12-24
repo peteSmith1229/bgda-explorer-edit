@@ -1,3 +1,4 @@
+using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.World;
 using System;
 using System.Collections.Generic;
@@ -41,6 +42,9 @@ public interface ICollisionLevel
 
     /// <summary>Replaces all the level's collision edits (an undo step of its own).</summary>
     void ReplaceCollisionEdits(BgdaCollisionEdits edits);
+
+    /// <summary>The version of the game the level is for: its disc has the archives the GOB lacks.</summary>
+    BgdaVersion GameVersion { get; }
 
     /// <summary>The archives in the level's GOB (an object whose archive isn't among them loads it from the disc).</summary>
     IReadOnlyCollection<string> LevelArchives { get; }
@@ -519,7 +523,7 @@ public sealed class CollisionMapModel : ObservableObject
             {
                 ArchivePlace.InGob => $"{c.Archive}, which this GOB holds",
                 ArchivePlace.Disc => $"{c.Archive}, loaded from the disc when the level starts " +
-                                     $"({BgdaObjectClasses.DiscArchives[c.Archive!] / 1024:N0} KB of the level's memory)",
+                                     $"({BgdaDisc.Archives(_level.GameVersion)[c.Archive!] / 1024:N0} KB of the level's memory)",
                 _ => $"{c.Archive}, which isn't in this GOB or on the game disc: add it to the GOB first",
             };
             return $"Its model comes from {where}. Each takes a {c.Size}-byte object slot.";
@@ -544,7 +548,7 @@ public sealed class CollisionMapModel : ObservableObject
 
     private ArchivePlace ArchiveWhere(string archive) =>
         _level.LevelArchives.Any(a => a.Equals(archive, StringComparison.OrdinalIgnoreCase)) ? ArchivePlace.InGob
-        : BgdaObjectClasses.DiscArchives.ContainsKey(archive) ? ArchivePlace.Disc
+        : BgdaDisc.Archives(_level.GameVersion).ContainsKey(archive) ? ArchivePlace.Disc
         : ArchivePlace.Missing;
 
     /// <summary>The properties typed for the monsters, each checked; null and a reason when one can't be written.</summary>
@@ -621,7 +625,7 @@ public sealed class CollisionMapModel : ObservableObject
         MakeMarkers();
 
         var names = _level.LevelObjects.Select(o => o.Name).ToList();
-        var slots = BgdaLevelBudget.CountSlots(names);
+        var slots = BgdaLevelBudget.CountSlots(names, BgdaGameMemory.Of(_level.GameVersion).Players);
         var callNames = _level.LevelObjects.Count(o => o.GetProperty("callName") != null);
         var text = $"Added {objects.Count} × {c.Name}" +
                    (_inPickedCells ? " in the picked cells" : $" in {Plural.Of(result.Groups, "group")}") +

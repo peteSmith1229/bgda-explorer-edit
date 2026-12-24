@@ -3,7 +3,7 @@
 //
 // How much of Baldur's Gate: Dark Alliance's fixed memory a level (GOB) uses, for
 // the PAL SLES_506.72 with three players (ADRIANNA21 to 26: the same
-// memory). Worked out from the game code and checked against save states of Town,
+// memory), and for the US SLUS_200.35 with two (BgdaGameMemory). Worked out from the game code and checked against save states of Town,
 // Crypt1, Mine2, towert, burnfrst and cellar1.
 //
 // OBJECT POOLS. Every object in objects.ob that the object factory knows
@@ -29,6 +29,7 @@
 // (dialogue voice buffers, items, archives loaded later). The estimate of the free
 // memory after loading was within 2 KB of the game in all six save states (Town,
 // Crypt1, Mine2, towert, burnfrst, and cellar1 with a SteelGolem pasted from tower4).
+// The US game's figures are from its Tavern on 24 December 2026: the same rules hold, and only the fixed parts differ.
 // A disc archive's sound data is only known from a copy of the file: next to the
 // GOB, or inside another GOB in the same folder (tower4's g_steel.lmp); without one
 // its whole file size is counted.
@@ -38,6 +39,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Executable;
 
 namespace JetBlackEngineLib.Data.World;
 
@@ -192,7 +194,7 @@ public sealed record BgdaMemoryPart(string Label, long Bytes, string Detail, boo
 /// <summary>Object-pool and memory budget of a Dark Alliance level.</summary>
 public sealed class BgdaLevelBudget
 {
-    // ─── game facts (SLES_506.72) ───
+    // ─── game facts (SLES_506.72; the US game's sizes are in BgdaGameMemory) ───
     public static readonly int[] PoolSlotBytes = { 256, 768, 1024 };
     public static readonly int[] PoolSlots = { 512, 384, 32 };
 
@@ -266,6 +268,12 @@ public sealed class BgdaLevelBudget
     /// <summary>The level name the game uses (the GOB name without extension, lower case).</summary>
     public string LevelName { get; private set; } = "";
 
+    /// <summary>The version of the game the level is for.</summary>
+    public BgdaVersion Version => Memory.Version;
+
+    /// <summary>What that version has in memory before the level loads.</summary>
+    public BgdaGameMemory Memory { get; private set; } = BgdaGameMemory.Eu;
+
     public int Players { get; private set; }
 
     /// <summary>The archive that holds objects.ob (null when the GOB has none).</summary>
@@ -311,7 +319,7 @@ public sealed class BgdaLevelBudget
                               (WorldBufferUnits == 0 ? 0 : WorldBufferBytes + PerBlockBytes) + WorkBufferBytes + PerBlockBytes;
 
     /// <summary>Estimated free heap right after the level has loaded (one free block: its header is not free).</summary>
-    public long FreeAfterLoadBytes => HeapBytes - FixedBytes - LevelBytes - 24;
+    public long FreeAfterLoadBytes => Memory.HeapBytes - Memory.FixedBytes - LevelBytes - 24;
 
     public BgdaBudgetStatus MemoryStatus =>
         FreeAfterLoadBytes < OverBelowBytes ? BgdaBudgetStatus.Over
@@ -354,17 +362,23 @@ public sealed class BgdaLevelBudget
     /// Works out the budget of <paramref name="gob"/> as it would be saved (pending edits
     /// included). <paramref name="folder"/> is where to look for archives the GOB lacks (the
     /// game loads those from the disc; the folder a GOB was opened from usually has them).
-    /// <paramref name="players"/> is how many player characters take 1 KB slots; the memory
-    /// estimate always allows for three different heroes (the most the game loads).
+    /// <paramref name="players"/> is how many player characters take 1 KB slots (null: as many as can play
+    /// this version); the memory estimate always allows for that version's most, each a different hero.
     /// <paramref name="without"/> names an archive to leave out, as if it had been deleted
     /// from the GOB (what the level would then load from the disc instead).
+    /// <paramref name="version"/> is the version of the game it is for (null: what <see cref="BgdaDisc"/> finds).
     /// </summary>
-    public static BgdaLevelBudget Analyze(GobFile gob, string? folder = null, int players = 3, string? without = null)
+    public static BgdaLevelBudget Analyze(GobFile gob, string? folder = null, int? players = null, string? without = null,
+        BgdaVersion? version = null)
     {
         if (players is < 1 or > 3) throw new ArgumentOutOfRangeException(nameof(players));
+        var memory = BgdaGameMemory.Of(version ?? BgdaDisc.VersionOf(gob, folder));
+        var heroes = players ?? memory.Players;
+        var discArchives = BgdaDisc.Archives(memory.Version);
         var b = new BgdaLevelBudget
         {
-            Players = players,
+            Memory = memory,
+            Players = heroes,
             LevelName = Path.GetFileNameWithoutExtension(gob.Name).ToLowerInvariant()
         };
         var warnings = new List<string>();
@@ -398,7 +412,7 @@ public sealed class BgdaLevelBudget
         {
             new BgdaPoolUse(BgdaPool.Small, 256, PoolSlots[0], 0, SmallRuntimeSlots),
             new BgdaPoolUse(BgdaPool.Medium, 768, PoolSlots[1], 0, SpellSlots),
-            new BgdaPoolUse(BgdaPool.Large, 1024, PoolSlots[2], players, 0)
+            new BgdaPoolUse(BgdaPool.Large, 1024, PoolSlots[2], heroes, 0)
         };
         if (levelLmp != null)
         {
@@ -418,7 +432,7 @@ public sealed class BgdaLevelBudget
 
             b.ObjectCount = objects.Count;
             var used = new int[3];
-            used[2] = players;
+            used[2] = heroes;
             foreach (var o in objects)
             {
                 if (!classes.TryGetValue(o.Name, out var cu))
@@ -499,7 +513,7 @@ public sealed class BgdaLevelBudget
             {
                 folderGobs ??= IndexFolderGobs(folder, gob.Name);
                 var copy = folderGobs.TryGetValue(archive, out var c) ? c : null;
-                if (BgdaObjectClasses.DiscArchives.TryGetValue(archive, out var discBytes))
+                if (discArchives.TryGetValue(archive, out var discBytes))
                 {
                     a = new BgdaArchiveUse(archive, BgdaArchiveSource.Disc) { FileBytes = discBytes };
                     if (copy != null && copy.Length == discBytes && TryReadGobArchive(copy, out var copyEntries))
@@ -573,11 +587,13 @@ public sealed class BgdaLevelBudget
         var discCount = archives.Count(a => a.Source != BgdaArchiveSource.Gob && a.Source != BgdaArchiveSource.Missing);
         b.MemoryParts = new[]
         {
-            new BgdaMemoryPart("Start-up archives", StartupArchivesBytes,
+            new BgdaMemoryPart("Start-up archives", memory.StartupArchivesBytes,
                 "fx, hud, inventory, equipment and the other archives loaded when the game starts", false),
-            new BgdaMemoryPart("Texture cache", TextureCacheBytes, "4.25 MB in the three-player builds (5 MB in the original game)", false),
-            new BgdaMemoryPart("Heroes", HeroArchivesBytes,
-                "human, dwarf and elf archives - the most three players load (less when two pick the same hero)", false),
+            new BgdaMemoryPart("Texture cache", memory.TextureCacheBytes, memory.Version == BgdaVersion.Us
+                ? "5 MB in the US game" : "4.25 MB in the three-player builds (5 MB in the original game)", false),
+            new BgdaMemoryPart("Heroes", memory.HeroArchivesBytes, memory.Players == 2
+                ? "human and elf archives - the most two players load (less when both pick the same hero)"
+                : "human, dwarf and elf archives - the most three players load (less when two pick the same hero)", false),
             new BgdaMemoryPart("Archives in this GOB", b.GobArchivesBytes,
                 $"{archives.Count(a => a.Source == BgdaArchiveSource.Gob)} archives, loaded when the level starts (sounds go to sound memory)", true),
             new BgdaMemoryPart("Archives from the disc", b.DiscArchivesBytes,
