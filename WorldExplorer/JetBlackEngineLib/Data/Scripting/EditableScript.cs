@@ -74,6 +74,12 @@ public sealed class EditableScript
     /// </summary>
     private readonly Dictionary<int, int> _room = new();
 
+    /// <summary>
+    /// Texts that start inside what looks like one entry: a variable whose starting value has no zero byte (-1, say) comes before them,
+    /// and nothing ends it.
+    /// </summary>
+    private readonly HashSet<int> _hiddenTexts = new();
+
     /// <summary>Operand values that may point into the data segment.</summary>
     private readonly List<int> _dataReferences = new();
 
@@ -369,6 +375,29 @@ public sealed class EditableScript
         }
 
         if (start >= 0) _slots[start] = _dataLength - start;
+        foreach (var text in _hiddenTexts) SplitSlot(text);
+    }
+
+    /// <summary>True when a text can start at <paramref name="offset"/>, which then has an entry of its own.</summary>
+    private bool IsText(int offset)
+    {
+        if (_slots.ContainsKey(offset)) return true;
+        if (offset < 0 || offset >= _dataLength || offset % 4 != 0) return false;
+        var whole = SplitSlot(offset);
+        _hiddenTexts.Add(offset);
+        _room[whole] = _slots[whole];
+        _room[offset] = _slots[offset];
+        return true;
+    }
+
+    /// <summary>Makes what follows <paramref name="offset"/> in its entry one of its own; returns where the entry starts.</summary>
+    private int SplitSlot(int offset)
+    {
+        var (start, size) = _slots.Last(s => s.Key <= offset);
+        if (start == offset) return start;
+        _slots[start] = offset - start;
+        _slots[offset] = start + size - offset;
+        return start;
     }
 
     private void ReadCalls(List<(string Name, int Address)> internals, string[] externals, HashSet<int> entryPoints)
@@ -444,7 +473,7 @@ public sealed class EditableScript
             for (var i = 0; i < count && note == null; i++)
             {
                 if (parameters[i].Kind == ScriptValueKind.Text && pushes[i].Code == OpPushImmediate &&
-                    !_slots.ContainsKey(Operand(pushes[i], 0)))
+                    !IsText(Operand(pushes[i], 0)))
                 {
                     note = $"The {parameters[i].Name} argument doesn't point at text.";
                 }

@@ -1895,9 +1895,19 @@ public class MainWindowViewModel : ObservableObject
             }
             case ".scr":
             {
-                var script = ScrDecoder.Decode(data.Data, data.Offset, data.Length);
-                LogText = script.Disassemble();
                 DetailsTitle = "Script disassembly";
+                try
+                {
+                    LogText = ScrDecoder.Decode(data.Data, data.Offset, data.Length).Disassemble();
+                }
+                catch (Exception ex) when (EngineVersion == EngineVersion.DarkAlliance && ex is not OutOfMemoryException)
+                {
+                    // The Script and Code views read the script their own way: a disassembly that fails doesn't keep them shut.
+                    LogText = $"{lmpEntry.Label} couldn't be disassembled: {ex.GetType().Name}: {ex.Message}\n\n" + HexDumpStart(data);
+                    DetailsTitle = "Couldn't disassemble the script";
+                    _showsHexDump = true;
+                }
+
                 // The script format (and so the editor) is Dark Alliance's.
                 if (EngineVersion == EngineVersion.DarkAlliance && World != null)
                 {

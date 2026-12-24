@@ -141,6 +141,7 @@ public static class ScrDecoder
             }
         }
 
+        script.StringData = data.AsSpan(startOffset + HEADER_SIZE + script.stringsOffset, stringTableLen).ToArray();
         DecodeInstructions(script, data, startOffset + HEADER_SIZE + script.instructionsOffset, instructionLen);
         return script;
     }
