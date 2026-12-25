@@ -21,7 +21,9 @@
 //   - the placement is a fixed rule, pinned by the plan's hand-derived addresses: the code at 0x001D49E0; own rows (one per
 //     distinct content, shared by levels that ask for the same) in the row stretches from the highest address down; the list
 //     in the first of stretches 64, 60, 57, 38, 17 that holds it; the names, first fit, in the free space round the rows, then
-//     the rest of the list's stretch, then the stretches 64, 60, 57, 38, 17, 16, 3, 1.
+//     the rest of the list's stretch, then the stretches 64, 60, 57, 38, 17, 16, 3, 1. With Detailed Background Characters in
+//     (BgdaExecutable.Props.cs, which has stretch 17) that one is left out, and a list too long for the others (five or six
+//     levels) goes in the last row stretch no row uses.
 //
 // Where it lives: up to 15 stretches of the third pool (BgdaPool3.cs; Pool3Holds says what a stretch holds), 960 bytes, none
 // any spider's, Champion's or wyrmling's. A stretch it uses is the patch's whole: other patches treat it as taken. Taking it
@@ -698,6 +700,7 @@ public partial class BgdaExecutable
     private LevelRowsLayout LevelRowsPlan(LevelRowsSite site, IReadOnlyList<LevelRowSetting> levels)
     {
         if (levels.Count == 0) throw new LevelRowsRefused("There are no levels.", aboutSettings: true);
+        var blocked = ReferenceEquals(site, LevelRowsSite.Eu) ? LevelRowsBlocked() : new HashSet<int>();
         var L = new LevelRowsLayout();
         var rows = new List<(byte[] Content, List<string> Names)>();
         foreach (var lv in levels)
@@ -728,7 +731,15 @@ public partial class BgdaExecutable
 
         // the list: the first of the list stretches that holds it
         var need = LevelRowsPatch.EntrySize * levels.Count + 4;
-        L.ListIndex = site.ListOrder.FirstOrDefault(i => site.PoolOf(i).Bytes >= need, -1);
+        L.ListIndex = site.ListOrder.FirstOrDefault(i => !blocked.Contains(i) && site.PoolOf(i).Bytes >= need, -1);
+        if (L.ListIndex < 0 && blocked.Count > 0)
+        {
+            L.ListIndex = site.RowOrder.Reverse().FirstOrDefault(i => taken[i].Count == 0 && site.PoolOf(i).Bytes >= need, -1);
+            if (L.ListIndex < 0)
+                throw new LevelRowsRefused($"The list of {levels.Count} levels, {rows.Count} of them with settings of their own, has no room while " +
+                                           $"{PropModelsCardName} (Enhancements tab) are in: give two of the levels the same settings, or take that out.", aboutSettings: true);
+        }
+
         if (L.ListIndex < 0)
             throw new LevelRowsRefused($"The list of {levels.Count} levels needs {need} bytes; the largest stretch that can hold it has " +
                                        $"{site.ListOrder.Max(i => site.PoolOf(i).Bytes)}.", aboutSettings: true);
@@ -752,7 +763,7 @@ public partial class BgdaExecutable
         segs.Add(new[] { L.ListIndex, L.ListAt + need, lp.Start + lp.Bytes });
         foreach (var i in site.NameOrder)
         {
-            if (i == L.ListIndex) continue;
+            if (i == L.ListIndex || blocked.Contains(i)) continue;
             var p = site.PoolOf(i);
             segs.Add(new[] { i, p.Start, p.Start + p.Bytes });
         }
@@ -815,6 +826,11 @@ public partial class BgdaExecutable
         L.Used = taken.Where(t => t.Value.Count > 0).Select(t => t.Key).OrderBy(i => i).ToArray();
         return L;
     }
+
+    /// <summary>The stretches that aren't the level settings' to use in this file: the one Detailed Background Characters has when it is in.</summary>
+    private HashSet<int> LevelRowsBlocked() => GetPropModelsState() == PropsPatchState.On
+        ? PropModelsPatch.Stretches.Select(s => LevelRowsStretchOf(s.Start)).Where(i => i >= 0).ToHashSet()
+        : new HashSet<int>();
 
     /// <summary>The bytes the patch is for these levels in one version of the game: the hook, the code, the list, the rows and the names.</summary>
     private List<(int At, byte[] Bytes)> LevelRowsWritesFor(LevelRowsSite site, IReadOnlyList<LevelRowSetting> levels)

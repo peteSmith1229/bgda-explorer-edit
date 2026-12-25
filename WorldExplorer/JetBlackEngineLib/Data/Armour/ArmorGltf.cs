@@ -358,7 +358,17 @@ public static class ArmorGltf
         /// coordinates are optional.
         /// </summary>
         public Dictionary<string, ArmorMesh> Aside { get; } = new();
+
+        /// <summary>
+        /// With <c>parts</c> in <see cref="Read"/>: the objects of a model with several meshes, by the number in their names ("part 03 hair" is 3; two
+        /// objects of one number are one mesh). Those without one are in <see cref="Skipped"/>.
+        /// </summary>
+        public Dictionary<int, ArmorMesh> Parts { get; } = new();
     }
+
+    /// <summary>The number of the mesh an object is, by its name ("part 03 hair", "Part 3.001"), or null.</summary>
+    public static int? PartNumber(string name) =>
+        Regex.Match(name, @"^\s*part[ _]*(\d{1,2})(?!\d)", RegexOptions.IgnoreCase) is { Success: true } m ? int.Parse(m.Groups[1].Value) : null;
 
     /// <summary>
     /// The armour in a glTF file (.glb, or .gltf whose other files <paramref name="external"/> loads by their relative
@@ -366,11 +376,12 @@ public static class ArmorGltf
     /// <paramref name="textureHeight"/>. Unweighted vertices take the nearest <paramref name="wearer"/> vertex's weights.
     /// With the <paramref name="character"/> the game draws (body and hair), the file's copy of it is compared with it
     /// (<see cref="Imported.Body"/>), and armour on a character moved in the file is put back. Objects whose names start
-    /// with one of <paramref name="aside"/> go to <see cref="Imported.Aside"/> instead of the armour. Throws
+    /// with one of <paramref name="aside"/> go to <see cref="Imported.Aside"/> instead of the armour. With <paramref name="parts"/> the objects are a
+    /// model's meshes (<see cref="Imported.Parts"/>). Throws
     /// <see cref="InvalidDataException"/> with what's wrong.
     /// </summary>
     public static Imported Read(byte[] file, int textureWidth, int textureHeight, Func<string, byte[]?>? external = null,
-        ArmorMesh? wearer = null, IReadOnlyCollection<ArmorMesh>? character = null, IReadOnlyCollection<string>? aside = null)
+        ArmorMesh? wearer = null, IReadOnlyCollection<ArmorMesh>? character = null, IReadOnlyCollection<string>? aside = null, bool parts = false)
     {
         var (json, glbBin) = Split(file);
         using var doc = JsonDocument.Parse(json);
@@ -593,6 +604,16 @@ public static class ArmorGltf
             {
                 if (!result.Aside.TryGetValue(name, out target!)) result.Aside[name] = target = new ArmorMesh();
             }
+            else if (parts)
+            {
+                if ((PartNumber(name) ?? PartNumber(mesh.TryGetProperty("name", out var pn) ? pn.GetString() ?? "" : "")) is not { } number)
+                {
+                    result.Skipped.Add($"{name} (its name doesn't start with \"part\" and a number)");
+                    continue;
+                }
+
+                if (!result.Parts.TryGetValue(number, out target!)) result.Parts[number] = target = new ArmorMesh();
+            }
             else
             {
                 target = result.Mesh;
@@ -690,8 +711,9 @@ public static class ArmorGltf
             if (read && !isAside) result.Objects.Add(name);
         }
 
-        if (result.Mesh.Triangles.Count == 0)
+        if (parts ? result.Parts.Values.All(p => p.Triangles.Count == 0) : result.Mesh.Triangles.Count == 0)
         {
+            if (parts) throw new InvalidDataException("The file has no object that is a part of the model: their names start with \"part\" and a number, as in the exported file.");
             throw new InvalidDataException(result.Skipped.Count > 0
                 ? "The file has no armour: every object in it is the wearer's (named \"body: …\")."
                 : "The file has no triangles.");

@@ -75,7 +75,89 @@ public static class ArmorModelWriter
     public static Result Write(ArmorMesh mesh, byte[] template, ulong? hiddenBodyParts = null)
     {
         var templateModel = new ArmorModel(template);
-        var program = templateModel.Chunks[0].Program switch
+        var made = Encode(mesh, templateModel.Chunks[0].Program);
+        var end = 0x80 + made.Stream.Length;
+        var vif = new byte[(end + 0x7F) & ~0x7F];
+        template.AsSpan(0, 0x80).CopyTo(vif);
+        made.Stream.CopyTo(vif, 0x80);
+        if (hiddenBodyParts is { } mask) BitConverter.TryWriteBytes(vif.AsSpan(0, 8), mask);
+        vif[0x12] = 1; // one mesh
+        BitConverter.TryWriteBytes(vif.AsSpan(0x28, 4), 0x80);
+        BitConverter.TryWriteBytes(vif.AsSpan(0x2C, 4), end);
+        WriteBounds(vif, made.Vertices, templateModel);
+        BitConverter.TryWriteBytes(vif.AsSpan(0x38, 4), made.Triangles); // the triangles (226 of 236 shipped pieces)
+        return new Result(vif, made.Chunks, made.Vertices.Count, made.Slots, made.Triangles);
+    }
+
+    /// <summary>
+    /// Writes a model of several meshes (a character's body, hair, hats…) again: <paramref name="meshes"/> has one for each of
+    /// <paramref name="template"/>'s, null to keep that mesh's own bytes. Each is drawn with the program its mesh had. The header stays (the
+    /// options that show and hide meshes among it) but for the places of the meshes and the box of each new one. Its sample points and the count
+    /// beside each box aren't understood for a model of several meshes, and stay as they were: the game drew two models written this way (the
+    /// detailed bar patron and townswoman of December 2026). Throws <see cref="ArgumentException"/> as <see cref="Write"/> does.
+    /// </summary>
+    public static Result WriteMeshes(IReadOnlyList<ArmorMesh?> meshes, byte[] template)
+    {
+        var old = new ArmorModel(template);
+        var count = old.MeshCount;
+        if (meshes.Count != count) throw new ArgumentException($"The model has {count} meshes, not {meshes.Count}.");
+        var places = Enumerable.Range(0, count + 1).Select(k => BitConverter.ToInt32(template, 0x28 + 4 * k)).ToArray();
+        var vif = new List<byte>(template[..places[0]]);
+        var newPlaces = new int[count + 1];
+        var total = new Result(Array.Empty<byte>(), 0, 0, 0, 0);
+        var boxes = new List<(int At, byte[] Bytes)>();
+        for (var k = 0; k < count; k++)
+        {
+            newPlaces[k] = vif.Count;
+            if (meshes[k] is not { } mesh)
+            {
+                vif.AddRange(template[places[k]..places[k + 1]]);
+                continue;
+            }
+
+            var chunk = Enumerable.Range(0, old.Chunks.Count).FirstOrDefault(c => old.MeshOf(c) == k, 0);
+            var made = Encode(mesh, old.Chunks[chunk].Program);
+            vif.AddRange(made.Stream);
+            total = new Result(total.Vif, total.Chunks + made.Chunks, total.Vertices + made.Vertices.Count, total.Slots + made.Slots, total.Triangles + made.Triangles);
+            boxes.Add((0x28 + 4 * (count + 1) + 10 * k, MeshBox(made, ArmorMesh.FromModel(old, k), template, 0x28 + 4 * (count + 1) + 10 * k)));
+        }
+
+        newPlaces[count] = vif.Count;
+        while (vif.Count % 0x80 != 0) vif.Add(0);
+        var bytes = vif.ToArray();
+        for (var k = 0; k <= count; k++) BitConverter.TryWriteBytes(bytes.AsSpan(0x28 + 4 * k, 4), newPlaces[k]);
+        foreach (var (at, box) in boxes) box.CopyTo(bytes, at);
+        return total with { Vif = bytes };
+    }
+
+    /// <summary>A mesh's 10 bytes after the places: its box in whole units, as far outside it as the old one was, then two numbers that stay.</summary>
+    private static byte[] MeshBox(Encoded made, ArmorMesh old, byte[] template, int at)
+    {
+        var box = template.AsSpan(at, 10).ToArray();
+        for (var axis = 0; axis < 3; axis++)
+        {
+            double Of(ArmorMesh.Vertex v) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
+            double New(Quantized v) => (axis == 0 ? v.X : axis == 1 ? v.Y : v.Z) / 16.0;
+            var (low, high) = (0.0, 0.0);
+            if (old.Vertices.Count > 0)
+            {
+                low = Math.Clamp(Math.Floor(old.Vertices.Min(Of)) - (sbyte)box[axis], 0, 2);
+                high = Math.Clamp((sbyte)box[3 + axis] - Math.Ceiling(old.Vertices.Max(Of)), 0, 2);
+            }
+
+            box[axis] = (byte)(sbyte)Math.Clamp(Math.Floor(made.Vertices.Min(New)) - low, -128, 127);
+            box[3 + axis] = (byte)(sbyte)Math.Clamp(Math.Ceiling(made.Vertices.Max(New)) + high, -128, 127);
+        }
+
+        return box;
+    }
+
+    /// <summary>A mesh as the game's VIF stream (whole 16-byte lines), and what is in it.</summary>
+    private sealed record Encoded(byte[] Stream, int Chunks, List<Quantized> Vertices, int Slots, int Triangles);
+
+    private static Encoded Encode(ArmorMesh mesh, int drawingProgram)
+    {
+        var program = drawingProgram switch
         {
             66 => Program66,
             68 => Program68,
@@ -133,19 +215,7 @@ public static class ArmorModelWriter
         var stream = new List<byte>();
         foreach (var chunk in chunks) EncodeChunk(stream, chunk, corners, vertices, program);
         while (stream.Count % 16 != 0) stream.Add(0);
-
-        var end = 0x80 + stream.Count;
-        var vif = new byte[(end + 0x7F) & ~0x7F];
-        template.AsSpan(0, 0x80).CopyTo(vif);
-        stream.CopyTo(vif, 0x80);
-        if (hiddenBodyParts is { } mask) BitConverter.TryWriteBytes(vif.AsSpan(0, 8), mask);
-        vif[0x12] = 1; // one mesh
-        BitConverter.TryWriteBytes(vif.AsSpan(0x28, 4), 0x80);
-        BitConverter.TryWriteBytes(vif.AsSpan(0x2C, 4), end);
-        WriteBounds(vif, vertices, templateModel);
-        BitConverter.TryWriteBytes(vif.AsSpan(0x38, 4), triangles.Count); // the triangles (226 of 236 shipped pieces)
-        var slots = chunks.Sum(c => c.Slots.Count);
-        return new Result(vif, chunks.Count, vertices.Count, slots, triangles.Count);
+        return new Encoded(stream.ToArray(), chunks.Count, vertices, chunks.Sum(c => c.Slots.Count), triangles.Count);
     }
 
     // ───────────────────────────── vertices ─────────────────────────────

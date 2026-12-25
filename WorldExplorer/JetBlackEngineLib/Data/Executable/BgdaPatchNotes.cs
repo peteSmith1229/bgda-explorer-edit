@@ -209,6 +209,8 @@ public static class BgdaPatchNotes
         Add(BgdaExecutable.ShadowsCardName, e => State(e.GetShadowsState()));
         Add(BgdaExecutable.WyrmlingsCardName, e => State(e.GetWyrmlingsState()));
         Add("Friendly Cats", e => State(e.GetFriendlyCatsState()));
+        Add(BgdaExecutable.PropsAwakeCardName, e => State(e.GetPropsAwakeState()));
+        Add(BgdaExecutable.PropModelsCardName, e => State(e.GetPropModelsState()));
     }
 
     /// <summary>Any of the patches' state enums, as words: on (On, Table, Moved), off (Off, Stock), ...</summary>

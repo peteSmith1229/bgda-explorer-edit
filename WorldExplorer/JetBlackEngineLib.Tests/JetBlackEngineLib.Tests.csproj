@@ -37,6 +37,7 @@
     <Compile Include="..\WorldExplorer\LevelObjectNotes.cs" Link="LevelObjectNotes.cs" />
     <!-- and what Executable Tuning's New Areas tab does -->
     <Compile Include="..\WorldExplorer\NewAreasModel.cs" Link="NewAreasModel.cs" />
+    <Compile Include="..\WorldExplorer\ConversationCopyModel.cs" Link="ConversationCopyModel.cs" />
     <Compile Include="..\WorldExplorer\Controls\TextSummary.cs" Link="TextSummary.cs" />
     <Compile Include="..\WorldExplorer\Infrastructure\ObservableObject.cs" Link="ObservableObject.cs" />
   </ItemGroup>

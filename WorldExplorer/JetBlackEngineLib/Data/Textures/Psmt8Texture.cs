@@ -152,6 +152,88 @@ public sealed class Psmt8Texture
         return output;
     }
 
+    /// <summary>The widest and highest a texture can be: the GS takes no more (the game's own go up to 1,022).</summary>
+    public const int MaxSize = 1024;
+
+    private const int BitbltAt = 0x470, SizeAt = 0x490, ImageTagAt = 0x4C0, DataAt = 0x4D0; // in what is sent to the GS, the same in every one of the game's
+
+    /// <summary>Why a 256-colour texture can't be this size, or null when it can.</summary>
+    public static string? SizeProblem(int width, int height)
+    {
+        if (width < 1 || height < 1) return "The picture is empty.";
+        if (width > MaxSize || height > MaxSize) return $"A texture can be up to {MaxSize:N0} pixels wide and high, and this picture is {width:N0} x {height:N0}.";
+        return DataAt / 16 + (width + 15) / 16 * 8 * ((height + 15) / 16 * 8) / 4 > TexHeader.MaxLines
+            ? $"This picture ({width:N0} x {height:N0}) is bigger than any of the game's: 1,024 x 496, 720 x 720 and 512 x 1,008 are the most a texture can be."
+            : null;
+    }
+
+    /// <summary>
+    /// A texture of another size with <paramref name="template"/>'s settings and palette and every pixel 0, for <see cref="Read"/> and
+    /// <see cref="Write"/> to put a picture in. Everything in the header that goes by the size is worked out (<see cref="TexHeader"/>).
+    /// </summary>
+    public static byte[] Resized(byte[] template, int width, int height)
+    {
+        if (SizeProblem(width, height) is { } problem) throw new NotSupportedException(problem);
+        var gif = DataUtil.GetLeInt(template, 0x10);
+        if (!IsPsmt8(template) || template.Length < gif + DataAt || DataUtil.GetLeInt(template, gif + BitbltAt + 8) != BITBLTBUF)
+            throw new NotSupportedException("Not a 256-colour (PSMT8) texture laid out as the game's are.");
+
+        // the pixels go as one rectangle of 32-bit ones, half as wide and high, in whole blocks (8 x 8 of them)
+        var all = new Transfer(0, (width + 127) / 128, 0, 0, (width + 15) / 16 * 8, (height + 15) / 16 * 8, 0, 0);
+        var data = all.Rrw * all.Rrh * 4;
+        var tex = new byte[gif + DataAt + data];
+        Array.Copy(template, tex, gif + DataAt);
+        BitConverter.GetBytes((ulong)all.Dbw << 48).CopyTo(tex, gif + BitbltAt);
+        for (var i = 0; i < 3; i++)
+        {
+            var at = gif + SizeAt + i * 16;
+            var register = DataUtil.GetLeInt(tex, at + 8);
+            if (register == TRXREG) BitConverter.GetBytes((uint)all.Rrw | (ulong)all.Rrh << 32).CopyTo(tex, at);
+            else if (register == TRXPOS) BitConverter.GetBytes(0UL).CopyTo(tex, at);
+        }
+
+        var tag = BitConverter.ToUInt64(tex, gif + ImageTagAt);
+        BitConverter.GetBytes(tag & ~0x7FFFUL | (uint)(data / 16)).CopyTo(tex, gif + ImageTagAt);
+
+        BitConverter.GetBytes((ushort)width).CopyTo(tex, 0);
+        BitConverter.GetBytes((ushort)height).CopyTo(tex, 2);
+        BitConverter.GetBytes((ushort)(TexHeader.Blocks(new[] { all }) + 4)).CopyTo(tex, 4);
+        BitConverter.GetBytes((ushort)((tex.Length - gif) / 16)).CopyTo(tex, 6);
+        BitConverter.GetBytes(TexHeader.Drawn(BitConverter.ToUInt32(template, 0x0C), all.Dbw * 2, TexHeader.Psmt8, width, height)).CopyTo(tex, 0x0C);
+        return tex;
+    }
+
+    /// <summary>
+    /// <paramref name="template"/> with another picture, of any size: <paramref name="bgra"/>, and the same reduced to <paramref name="indices"/> into
+    /// <paramref name="palette"/> (256 entries as <see cref="Palette"/> holds them).
+    ///
+    /// <para>Most characters' textures leave out the parts of the picture nothing uses, so what is painted there (a new part of a model's, say) has
+    /// nowhere to go. When a picture has something new in such a place the texture is written whole; otherwise one of the same size keeps its
+    /// layout.</para>
+    /// </summary>
+    public static byte[] WithPicture(byte[] template, int width, int height, byte[] bgra, byte[] palette, byte[] indices)
+    {
+        byte[] Put(byte[] into)
+        {
+            var tex = Read(into);
+            palette.CopyTo(tex.Palette, 0);
+            indices.CopyTo(tex.Indices, 0);
+            return tex.Write(into);
+        }
+
+        var old = Read(template);
+        if (width != old.Width || height != old.Height) return Put(Resized(template, width, height));
+        var made = Put(template);
+        if (SizeProblem(width, height) != null) return made; // (one of the game's own is too big to be written whole)
+        var (shown, was) = (Read(made).Indices, old.ToBgra());
+        for (var i = 0; i < indices.Length; i++)
+        {
+            if (shown[i] != indices[i] && !bgra.AsSpan(4 * i, 3).SequenceEqual(was.AsSpan(4 * i, 3))) return Put(Resized(template, width, height));
+        }
+
+        return made;
+    }
+
     /// <summary>The colour of palette entry <paramref name="index"/> as straight-alpha B, G, R, A (as the viewer shows it).</summary>
     public (byte B, byte G, byte R, byte A) Bgra(int index)
     {

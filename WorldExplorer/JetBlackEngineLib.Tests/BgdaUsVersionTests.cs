@@ -505,6 +505,7 @@ public class BgdaUsVersionTests
         Off(exe.GetWhoMayUseState(out d), d);
         Off(exe.GetGlowStylesState(out d), d);
         Off(exe.GetShopExtrasState(out d), d);
+        Off(exe.GetPropModelsState(out d), d);
         details.AddRange(new[] { exe.FeatsProblem()!, exe.ItemRoomProblem()!, exe.ModelTableMoveProblem()! });
         Assert.That(details.All(t => t.EndsWith("for the US version (SLUS_200.35) yet.")), Is.True, string.Join("\n", details));
         Assert.That(exe.GetFeatPreviewState(), Is.EqualTo(FeatPreviewState.Unrecognized));
@@ -515,6 +516,7 @@ public class BgdaUsVersionTests
         Assert.Throws<InvalidOperationException>(() => exe.SetWyrmlings(true));
         Assert.Throws<InvalidOperationException>(() => exe.SetWhoMayUse(true));
         Assert.Throws<InvalidOperationException>(() => exe.SetWisdomCharisma(true));
+        Assert.Throws<InvalidOperationException>(() => exe.SetPropModels(true));
         Assert.That(exe.ToArray().AsSpan().SequenceEqual(Stock().ToArray()), Is.True, "nothing was changed");
     }
 

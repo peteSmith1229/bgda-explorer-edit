@@ -5,8 +5,8 @@
 // BgdaUsVersion.cs, how changes are carried over in BgdaUsConverter.cs.
 //
 // Works on it: XP per level, starting stats, items, shops, loot, materials, glow colours, monster HP, difficulty scaling, story flags,
-// friendly cats, new areas (level settings and saved state), the ItemProp fix, the Sword, Phase and Broodmother spiders, and Shadows. Everything
-// else is refused in two places:
+// friendly cats, new areas (level settings and saved state), the ItemProp fix, the Sword, Phase and Broodmother spiders, Shadows, and
+// background characters that keep moving (one number, the same in both; not played on it yet). Everything else is refused in two places:
 //   - the feature's own state (GetSpidersState and so on) says it isn't there to be used, with NotOnUs's reason, so the windows show
 //     it switched off;
 //   - UsConverter lets nothing change outside UsPlaces, so a change that got past the windows can't be saved.
@@ -136,6 +136,7 @@ public partial class BgdaExecutable
         Bytes(ActListsPatch.Store, ActListsPatch.StoreEnd - ActListsPatch.Store);
 
         Words(ItemPropFixVa);
+        Words(PropsAwakePatch.Va);
         foreach (var hook in SpiderPatch.Hooks) Words(hook.Va);
         foreach (var (start, end, _) in SpiderPatch.Stretches) Bytes(start, end - start);
         foreach (var hook in ShadowPatch.Hooks) Words(hook.Va);

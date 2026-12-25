@@ -153,6 +153,7 @@ internal partial class FileTreeViewContextManager
                 {
                     Add("Import PNG…", "Icon.Import", () => ImportTexture(entry));
                     BuildAppearanceItem(entry); // a character's hair, skin and clothes
+                    BuildFarCopyItem(entry);
                     if (IsLogoTexture(entry))
                     {
                         Add("Edit Title Text…", "Icon.Kind.Text", () => EditLogoText(entry));
@@ -166,6 +167,7 @@ internal partial class FileTreeViewContextManager
                 if (editable) BuildAppearanceItem(entry); // a character's hair, skin and clothes
                 AddSeparator();
                 if (editable) BuildHeldItems(entry); // EQUIPMNT.LMP's weapons, shields and pickups
+                if (editable) BuildCharacterItems(entry); // characters' and monsters' models, with their bones
                 break;
             case NodeKind.Script when editable && GameTools.IsAvailable(GameTools.ScriptRewards, ViewModel.SelectedGame):
                 // Reward patching follows the Dark Alliance script calling convention.
@@ -216,6 +218,10 @@ internal partial class FileTreeViewContextManager
             if (ViewModel.EngineVersion == EngineVersion.DarkAlliance)
             {
                 Add("New Dialogue Tree…", "Icon.Kind.Dialog", () => NewDialogueTree(lmp));
+                if (inGob && ReferenceEquals(lmp, LevelArchive()))
+                {
+                    Add("Copy a Conversation from Another Level…", "Icon.Kind.Dialog", () => CopyConversations(lmp));
+                }
             }
 
             if (inGob && ViewModel.World?.WorldGob is { } gob)
@@ -577,7 +583,7 @@ internal partial class FileTreeViewContextManager
         if (!TexEncoder.CanEncodeInto(templateBytes))
         {
             ViewModel.Notifications.Info("Import not supported for this texture",
-                "Import currently supports 256-colour (PSMT8) textures only.");
+                "Pictures can be imported into 256-colour, 16-colour and 32-bit textures laid out as the game's are.");
             return;
         }
 
@@ -588,6 +594,8 @@ internal partial class FileTreeViewContextManager
         };
         if (dialog.ShowDialog(_window) != true) return;
 
+        var models = new List<(string Name, byte[] Vif)>();
+        var note = "";
         try
         {
             var image = new BitmapImage();
@@ -599,18 +607,21 @@ internal partial class FileTreeViewContextManager
             image.Freeze();
 
             var newTex = TexEncoder.Encode(templateBytes, image);
+            var (old, now) = (TextureSize(lmpFile, entry.Label) ?? default, (Width: image.PixelWidth, Height: image.PixelHeight));
+            if (old != now && !AskAboutNewSize(entry, old, now, models, out note)) return;
             lmpFile.ReplaceEntry(entry.Label, newTex);
+            foreach (var (name, vif) in models) lmpFile.ReplaceEntry(name, vif);
         }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException)
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or InvalidDataException)
         {
-            // Dimension mismatch, or not a 256-colour texture.
+            // A size the texture can't have, or a model that can't go with it.
             ViewModel.Notifications.Warning("Couldn't import texture", ex.Message);
             return;
         }
 
         EditApplied();
         ViewModel.Notifications.Success($"Imported into '{entry.Label}'",
-            "The change is pending — save to write it to disk.");
+            (note.Length > 0 ? note.Trim() + " " : "") + "The change is pending — save to write it to disk.");
         Reselect(entry);
     }
 
@@ -730,6 +741,47 @@ internal partial class FileTreeViewContextManager
         ViewModel.Notifications.Success($"'{entryName}' added to {lmpFile.Name}",
             $"A script starts it with startDialog(\"<speaker's callName>\", \"{entryName}\", 0); the speaker needs " +
             "dialogName= for the heroes to talk to them. The change is pending — save to write it to disk.");
+    }
+
+    /// <summary>The open level's own archive (tavern.lmp in TAVERN.GOB), or null.</summary>
+    private LmpFile? LevelArchive() =>
+        ViewModel.World is { WorldGob: { } gob } world ? ConversationCopyModel.LevelArchive(gob, world.FilePath) : null;
+
+    /// <summary>
+    /// Takes conversations of another level into the open one's archive: the dialogue trees, their texts and what the voice lists say. The voices
+    /// themselves are written beside the GOB when it is saved (World.Voices).
+    /// </summary>
+    public void CopyConversations(LmpFile lmpFile)
+    {
+        if (ViewModel.World is not { WorldGob: { } gob } world) return;
+        var model = new ConversationCopyModel(ConversationCopyModel.Open(gob, world.FilePath), world.FilePath,
+            new[] { world.DataPath, App.Settings.Get("Files.DataPath", "") }, ViewModel.GameTextOfFile());
+        var window = new ConversationCopyWindow(model) { Owner = _window };
+        if (window.ShowDialog() != true || window.Plan is not { } plan) return;
+
+        foreach (var (extension, clip, bytes) in plan.Clips) world.Voices.Add(extension, clip, bytes);
+        foreach (var (entry, bytes) in plan.Files)
+        {
+            if (lmpFile.HasEntry(entry)) lmpFile.ReplaceEntry(entry, bytes);
+            else lmpFile.AddEntry(entry, bytes);
+        }
+
+        EditApplied();
+        TreeViewItemViewModel? node = null;
+        foreach (var (entry, _) in plan.Files)
+        {
+            var shown = FindArchiveNode(lmpFile)?.ShowAddedEntry(entry);
+            if (entry.EndsWith(".dbin", StringComparison.OrdinalIgnoreCase)) node ??= shown;
+        }
+
+        if (node != null)
+        {
+            if (ReferenceEquals(ViewModel.SelectedNode, node)) Reselect(node);
+            else _window.RevealAndSelect(node);
+        }
+
+        ViewModel.Notifications.Success(plan.Trees == 1 ? "Conversation copied" : $"{plan.Trees} conversations copied",
+            model.Summary + (plan.Notes.Count > 0 ? "\n" + string.Join("\n", plan.Notes) : ""));
     }
 
     /// <summary>Adds .lmp files to the open GOB as archives the level loads.</summary>

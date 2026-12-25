@@ -10,7 +10,8 @@
     <!-- The Enhancements tab of Executable Tuning. DataContext: EnhancementsModel; each spell's card: SpellCard; the
          Enemy AI part's cards, below a separator after the heroes' feats: three EnemyAiCards (SmarterEnemies,
          EnemiesUseFeats, AggressiveBosses); the New Enemies part's cards below them: MiniBeholdersCard (MiniBeholders),
-         SpidersCard (Spiders), ChampionsCard (Champions), ShadowsCard (Shadows) and WyrmlingsCard (Wyrmlings). -->
+         SpidersCard (Spiders), ChampionsCard (Champions), ShadowsCard (Shadows), WyrmlingsCard (Wyrmlings)
+         and PropsCard twice (PropsAwake, PropModels). -->
     <UserControl.Resources>
         <Style x:Key="Help" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -259,6 +260,23 @@
             </Border>
         </DataTemplate>
 
+        <DataTemplate DataType="{x:Type local:PropsCard}">
+            <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
+                <Expander IsExpanded="False">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <StackPanel>
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
+                    </StackPanel>
+                </Expander>
+            </Border>
+        </DataTemplate>
+
         <!-- one hero's cards: "ADRIANNA", then hers in alphabetical order -->
         <DataTemplate DataType="{x:Type local:SpellGroup}">
             <StackPanel>
@@ -275,7 +293,7 @@
             <!-- every card on the tab, the heroes' feats and the monsters' -->
             <WrapPanel Margin="0,2,0,2">
                 <ToggleButton Content="{Binding AllText}" IsChecked="{Binding AllOn, Mode=TwoWay}" IsEnabled="{Binding AllUsable}" Margin="0,0,12,4"
-                              ToolTip="Ticks every card on the tab: the new feats, Smarter Enemies, Enemies Use Feats, Aggressive Bosses, Mini Beholders, Sword, Phase &amp; Broodmother Spiders, Champion Monsters, Shadows and White Dragon Wyrmlings. Each keeps the settings shown on its card (unticked cards show the tested settings). Once every card is ticked it reads Disable all, and unticks them all." />
+                              ToolTip="Ticks every card on the tab: the new feats, Smarter Enemies, Enemies Use Feats, Aggressive Bosses, Mini Beholders, Sword, Phase &amp; Broodmother Spiders, Champion Monsters, Shadows, White Dragon Wyrmlings and the two for background characters. Each keeps the settings shown on its card (unticked cards show the tested settings). Once every card is ticked it reads Disable all, and unticks them all." />
             </WrapPanel>
 
             <TextBlock Text="NEW FEATS: SPELLS BORROWED FROM THE GAME'S MONSTERS, AND THE GAME'S OWN CUT FEATS" Style="{StaticResource Heading}" Margin="0,8,0,6" />
@@ -316,10 +334,18 @@
 
             <Separator Height="1" Margin="0,10,0,2" />
 
+            <TextBlock Text="BACKGROUND CHARACTERS" Style="{StaticResource Heading}" />
+            <controls:HelpText Text="For the models you place in levels from an archive, such as seated bar patrons."
+                               More="These are the models Add Object's A model from an archive places (a UserParamProp): people who sit, stand and drink in the background, and the talking props of the Code view's Talking prop template. Each card is turned on or off by itself, and taking one out puts the game's own code back exactly." />
+            <ContentControl Content="{Binding PropsAwake}" Focusable="False" />
+            <ContentControl Content="{Binding PropModels}" Focusable="False" />
+
+            <Separator Height="1" Margin="0,10,0,2" />
+
             <TextBlock Text="ROOM IN THE EXECUTABLE" Style="{StaticResource Heading}" />
             <controls:HelpText Full="{Binding PoolText}" />
             <controls:HelpText Text="The additions don't make the executable bigger, and work with or without three players."
-                               More="That code is loaded with the rest of the game, so nothing is copied at start-up and the executable keeps its size. The three-player patch never touches it, so three players can be turned on or off on their tab with any of these in, the Enemy AI cards, Mini Beholders, the spiders, the Champions, the Shadows and the wyrmlings too." />
+                               More="That code is loaded with the rest of the game, so nothing is copied at start-up and the executable keeps its size. The three-player patch never touches it, so three players can be turned on or off on their tab with any of these in, the Enemy AI cards, Mini Beholders, the spiders, the Champions, the Shadows, the wyrmlings and the background characters' too." />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

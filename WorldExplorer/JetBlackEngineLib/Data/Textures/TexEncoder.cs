@@ -26,20 +26,17 @@ namespace JetBlackEngineLib.Data.Textures;
 /// <summary>
 /// Encodes an image into a PS2 <c>.tex</c>/<c>.etex</c> by inverting
 /// <see cref="TexDecoder"/>. Supports 256-colour (PSMT8), 16-colour (PSMT4) and
-/// 32-bit direct (image-mode) textures. A 256-colour texture of the same size is
-/// written through <see cref="Psmt8Texture"/>, which rewrites every image transfer.
+/// 32-bit direct (image-mode) textures. A 256-colour texture is written through
+/// <see cref="Psmt8Texture"/>, which rewrites every image transfer.
 ///
 /// <para><b>Same dimensions</b> → the original texture is used as a template and
 /// only the palette/pixel bytes are swapped in place (byte-faithful).</para>
 ///
-/// <para><b>Different dimensions</b> → the file is <i>synthesised from scratch</i>
-/// for 256-colour and 32-bit textures: header, GIF/DMA tags and all
-/// size-derived transfer parameters are rebuilt. This synthesis is validated to
-/// reproduce the real game textures byte-for-byte <b>except</b> three header
-/// fields at +0x04/+0x08/+0x0C whose meaning is unknown (the decoder ignores
-/// them; +0x0C looks like a hash). Those three fields are copied from the
-/// source texture. Whether the game accepts a resized texture with copied
-/// values is unverified and must be confirmed in-game. 16-colour resizing is
+/// <para><b>Different dimensions</b> → for 256-colour and 32-bit textures the header and
+/// the transfer are worked out for the new size (<see cref="TexHeader"/> has the rules, read
+/// off the game's own textures; the game drew the detailed bar patron's and townswoman's,
+/// made that way, in December 2026). A model places its texture by the pixel, so one that
+/// changes size needs its model's texture coordinates changed with it. 16-colour resizing is
 /// not offered (no sample was available to validate its synthesis).</para>
 /// </summary>
 public static class TexEncoder
@@ -48,8 +45,6 @@ public static class TexEncoder
     private const int TRXPOS    = 0x51;
     private const int TRXREG    = 0x52;
     private const int Image32PixelOffset = 0xD0;
-    private const int PalSetupStart = 0x80; // constant palette-setup block for 256-colour
-    private const int PalSetupEnd   = 0xE0; // (0x50 setup GIF + 0x10 palette IMAGE tag)
 
     /// <summary>True if this texture is a format the encoder can target.</summary>
     public static bool CanEncodeInto(ReadOnlySpan<byte> templateTex)
@@ -68,8 +63,9 @@ public static class TexEncoder
 
     /// <summary>
     /// Encodes <paramref name="image"/> using <paramref name="templateTex"/>.
-    /// Same dimensions → in-place swap; different dimensions → synthesised
-    /// (256-colour / 32-bit only).
+    /// Same dimensions → in-place swap; different dimensions → worked out for the new size
+    /// (256-colour / 32-bit only). Throws <see cref="NotSupportedException"/> for a size the
+    /// texture can't have.
     /// </summary>
     public static byte[] Encode(byte[] templateTex, BitmapSource image)
     {
@@ -88,13 +84,9 @@ public static class TexEncoder
 
         if (tp.PaletteLen == 256 * 4)
         {
-            if (!sameDims) return EncodePsmt8Synth(templateTex, image);
             if (Psmt8Texture.IsPsmt8(templateTex))
             {
-                // Rewrites every image transfer: big pictures (langmenu.tex, dualshock2.tex) are sent to the GS
-                // in two strips, and splicing only the first left the second strip's old indices behind.
-                var tex = Psmt8Texture.Read(templateTex);
-                Quantize(bgra, tp.FinalW, tp.FinalH, 256, out var palette, out var indices);
+                Quantize(bgra, image.PixelWidth, image.PixelHeight, 256, out var palette, out var indices);
                 var palBytes = new byte[256 * 4];
                 for (var i = 0; i < 256; i++)
                 {
@@ -106,11 +98,10 @@ public static class TexEncoder
                 }
 
                 KeepTemplateAlpha(templateTex, tp, bgra, palBytes); // matched by colour, so the order doesn't matter
-                Buffer.BlockCopy(palBytes, 0, tex.Palette, 0, palBytes.Length);
-                Array.Copy(indices, tex.Indices, indices.Length);
-                return tex.Write(templateTex);
+                return Psmt8Texture.WithPicture(templateTex, image.PixelWidth, image.PixelHeight, bgra, palBytes, indices);
             }
 
+            if (!sameDims) throw new NotSupportedException("This texture isn't laid out as the game's others are, so its picture must stay the same size.");
             EncodePsmt8(tp.FinalW, tp.FinalH, tp.Dbp, tp.Dbw, tp.Sx, tp.Sy, tp.Rrw, tp.Rrh,
                 bgra, out var pal, out var img);
             KeepTemplateAlpha(templateTex, tp, bgra, pal);
@@ -251,40 +242,14 @@ public static class TexEncoder
     /// <summary>The BITBLTBUF destination format of a texture sent as 16-colour pixels.</summary>
     private const int Psmt4 = 0x14;
 
-    // ── 256-colour SYNTHESIS (new dimensions) ──────────────────────────────────
-
-    private static byte[] EncodePsmt8Synth(byte[] template, BitmapSource image)
-    {
-        var w = image.PixelWidth;
-        var h = image.PixelHeight;
-
-        // Size-derived transfer params (validated byte-exact against book/greenwater).
-        var destW16 = (w + 0x0f) & ~0x0f;
-        var destH16 = (h + 0x0f) & ~0x0f;
-        var rrw = destW16 / 2;
-        var rrh = destH16 / 2;
-        var destWBytes = (w + 0x7f) & ~0x7f;
-        var dbwBitblt = destWBytes / 0x80;
-
-        EncodePsmt8(w, h, 0, dbwBitblt, 0, 0, rrw, rrh, ToBgra32(image),
-            out var palBytes, out var imgBytes);
-        var imgNloop = (rrw * rrh * 4) / 16;
-
-        var palSetup = template[PalSetupStart..PalSetupEnd];   // constant 0x60-byte block
-        var dest = BuildAdTag(nloop: 1, regs: new[] { BitbltbufEntry(0, dbwBitblt, 0) });
-        var xfer = BuildAdTag(nloop: 3, regs: new[] { TrxregEntry(rrw, rrh), AdEntry(TRXPOS), AdEntry(0x53) });
-        var imgTag = BuildImageTag(imgNloop);
-
-        var body = Concat(palSetup, palBytes, dest, xfer, imgTag, imgBytes);
-        return WithHeader(template, w, h, body);
-    }
-
     // ── 32-bit SYNTHESIS (new dimensions) ──────────────────────────────────────
 
     private static byte[] EncodeImage32Synth(byte[] template, BitmapSource image)
     {
         var w = image.PixelWidth;
         var h = image.PixelHeight;
+        if (w > Psmt8Texture.MaxSize || h > Psmt8Texture.MaxSize || w * h / 4 > TexHeader.MaxLines - 5 || w * h % 4 != 0)
+            throw new NotSupportedException($"A texture with 32-bit colours can't be {w:N0} x {h:N0}: up to 1,024 pixels wide and high, and 131,048 pixels (a multiple of 4) in all.");
         var bgra = ToBgra32(image);
 
         // Reuse the template's transfer GIF tag (nloop==3 @0x80) and patch the
@@ -312,65 +277,24 @@ public static class TexEncoder
         }
 
         var body = Concat(setup, imgTag, px);
-        return WithHeader(template, w, h, body);
+        return WithHeader(template, w, h, dbw, body);
     }
 
-    /// <summary>
-    /// Builds the 0x80-byte header for a synthesised texture: dimensions and
-    /// length are computed; the three unknown fields at +0x04/+0x08/+0x0C are
-    /// COPIED from the source template (see class remarks). offsetToGIF = 0x80.
-    /// </summary>
-    private static byte[] WithHeader(byte[] template, int w, int h, byte[] body)
+    /// <summary>The 0x80-byte header of a 32-bit texture of a new size: the flags at +8 and the high part of +0x0C are the source's.</summary>
+    private static byte[] WithHeader(byte[] template, int w, int h, int bufferWidth, byte[] body)
     {
         var hdr = new byte[0x80];
         PutU16(hdr, 0, w);
         PutU16(hdr, 2, h);
-        // @4 (u16) and @8/@12 (two u32) — meaning unknown; copy from source.
-        Array.Copy(template, 4, hdr, 4, 2);
-        Array.Copy(template, 8, hdr, 8, 8);
-        PutU32(hdr, 16, 0x80);
+        PutU16(hdr, 4, TexHeader.Blocks(new[] { new Psmt8Texture.Transfer(0, bufferWidth, 0, 0, w, h, 0, 0) }));
         PutU16(hdr, 6, body.Length / 16);
+        Array.Copy(template, 8, hdr, 8, 4);
+        PutU32(hdr, 12, (int)TexHeader.Drawn(BitConverter.ToUInt32(template, 12), bufferWidth, TexHeader.Psmct32, w, h));
+        PutU32(hdr, 16, 0x80);
         return Concat(hdr, body);
     }
 
     // ── GIF tag builders ───────────────────────────────────────────────────────
-
-    /// <summary>A 16-byte A+D register entry: 8 data bytes + register id @+8.</summary>
-    private static byte[] AdEntry(int regId, long data = 0)
-    {
-        var e = new byte[0x10];
-        PutU32(e, 0, (int)(data & 0xFFFFFFFF));
-        PutU32(e, 4, (int)((data >> 32) & 0xFFFFFFFF));
-        PutU32(e, 8, regId);
-        return e;
-    }
-
-    private static byte[] BitbltbufEntry(int dbp, int dbw, int dpsm)
-    {
-        var e = AdEntry(BITBLTBUF);
-        PutU16(e, 4, dbp & 0x3FFF);   // DBP (bits 32-45)
-        e[6] = (byte)(dbw & 0x3F);    // DBW (bits 48-53)
-        e[7] = (byte)(dpsm & 0x3F);   // DPSM (bits 56-61)
-        return e;
-    }
-
-    private static byte[] TrxregEntry(int rrw, int rrh)
-    {
-        var e = AdEntry(TRXREG);
-        PutU16(e, 0, rrw);
-        PutU16(e, 4, rrh);
-        return e;
-    }
-
-    /// <summary>PACKED A+D GIF tag (EOP set, nreg=1, REGS=A+D) followed by its entries.</summary>
-    private static byte[] BuildAdTag(int nloop, byte[][] regs)
-    {
-        var tag = new byte[0x10];
-        PutU16(tag, 0, (nloop & 0x7FFF) | 0x8000); // nloop + EOP
-        tag[7] = 0x10;                              // nreg = 1, flg = 0 (PACKED)
-        tag[8] = 0x0e;                              // REGS[0] = A+D
-        return Concat(new[] { tag }.Concat(regs).ToArray());
-    }
 
     /// <summary>IMAGE-mode GIF tag (EOP set, flg=2).</summary>
     private static byte[] BuildImageTag(int nloop)
