@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════════════════════
-// GENERATED FILE — do not edit by hand. Made by make_worldexplorer_newareas.py from levelrows.py (version "rows1")
+// GENERATED FILE — do not edit by hand. Made by make_worldexplorer_newareas.py from levelrows.py (version "rows2")
 // (the level-rows patch: oracle/levelrows in the new-areas work folder).
 // Drop into WorldExplorer/JetBlackEngineLib/Data/Executable/BgdaLevelRowsPatch.cs
 //
-// LevelRowsPatch: a settings row of its own for a new level (levelrows.py version "rows1", new-area-2: played in the game on
-//   14 December 2026, "attacking and feats are disabled in the house, and a Recall potion goes to the Mine Camp"). The loader
+// LevelRowsPatch: a settings row of its own for a new level (levelrows.py version "rows2": as rows1, played in the game on
+//   14 December 2026, and a row of its own can have an area level too, played on 24 December 2026, the docks). The loader
 //   FUN_001826A0 looks a level's name up in a table of 46 rows of 56 bytes at 0x002AB2D8 (the first row whose name is
 //   contained in the level's name, else the last, default row). The patch changes one word, at 0x001828D8, to a "j" to a
 //   19-word hook at 0x001D49E0. The hook compares the level's name, exactly, with a list of 12-byte entries (name pointer,
@@ -17,7 +17,7 @@ namespace JetBlackEngineLib.Data.Executable;
 internal static class LevelRowsPatch
 {
     /// <summary>The version of levelrows.py this was made from.</summary>
-    public const string Version = "rows1";
+    public const string Version = "rows2";
 
     /// <summary>The loader's word the hook replaces, the game's word there, the hook's code (19 words) and the loader's two
     /// jump targets (the code's "j" to the stock lookup's join and to its loop).</summary>
@@ -25,8 +25,9 @@ internal static class LevelRowsPatch
     public const uint StockHook = 0x10000003;
 
     /// <summary>The game's table: its address, a row's size, the rows (45 named and the default), the default row's number, the
-    /// flags word's place in a row, and a list entry's size.</summary>
-    public const int Table = 0x002AB2D8, RowSize = 56, RowCount = 46, DefaultRow = 45, FlagsAt = 0x34, EntrySize = 12;
+    /// places in a row of its area level (a float: what the monsters' health, damage and worth are worked out from) and its flags
+    /// word, and a list entry's size.</summary>
+    public const int Table = 0x002AB2D8, RowSize = 56, RowCount = 46, DefaultRow = 45, LevelAt = 0x04, FlagsAt = 0x34, EntrySize = 12;
 
     /// <summary>The table's 2,576 bytes in the stock executable (SHA-256; the same in the two larger builds).</summary>
     public const string TableSha256 = "0f59ba4bf015616027c6055331a8336809e12942f98496613f5ec57dbba72965";
@@ -84,55 +85,55 @@ internal static class LevelRowsPatch
     public static readonly int[] ListOrder = { 64, 60, 57, 38, 17 };
     public static readonly int[] NameOrder = { 64, 60, 57, 38, 17, 16, 3, 1 };
 
-    /// <summary>The game's table as the plan lists it: each row's name and flags; the last is the default row (no name).</summary>
-    public static readonly (string Name, uint Flags)[] StockRows =
+    /// <summary>The game's table as the plan lists it: each row's name, flags and area level; the last is the default row (no name).</summary>
+    public static readonly (string Name, uint Flags, float Level)[] StockRows =
     {
-        ("tutor", 0x00080000),
-        ("cuttown", 0x00080428),
-        ("town", 0x00080428),
-        ("tavern", 0x00880060),
-        ("cellar", 0x00080008),
-        ("sewer1", 0x00080000),
-        ("sewer2", 0x00080000),
-        ("crypt1", 0x00080000),
-        ("crypt2", 0x00080010),
-        ("thieves1", 0x00080000),
-        ("thieves2", 0x00080000),
-        ("thieves3", 0x00080000),
-        ("bthrone", 0x00080000),
-        ("windwalk", 0x00535404),
-        ("minecamp", 0x00100424),
-        ("burneye1", 0x00101405),
-        ("burneye2", 0x00101405),
-        ("burneye3", 0x00101405),
-        ("burneye4", 0x00101405),
-        ("smlcave", 0x00141000),
-        ("sigtower", 0x00101405),
-        ("snowpeak", 0x00100001),
-        ("mine1", 0x00101100),
-        ("mine2", 0x00101100),
-        ("mine3", 0x00103000),
-        ("burnfrst", 0x00100404),
-        ("icecave1", 0x00141000),
-        ("icecave2", 0x00141000),
-        ("icecave3", 0x00141000),
-        ("chapel", 0x00200100),
-        ("swamp1", 0x02201000),
-        ("swamp2", 0x00201204),
-        ("chelimb", 0x0C200004),
-        ("chekeep1", 0x08200204),
-        ("chekeep2", 0x00200000),
-        ("bog", 0x00200204),
-        ("temple", 0x00200000),
-        ("gauntlet", 0x00200000),
-        ("towerb", 0x01200000),
-        ("tower1", 0x01200000),
-        ("tower2", 0x01200000),
-        ("tower3", 0x01200000),
-        ("tower4", 0x01200000),
-        ("towerh", 0x01200000),
-        ("towert", 0x01200000),
-        ("default", 0x00200000)
+        ("tutor", 0x00080000, 1),
+        ("cuttown", 0x00080428, 1),
+        ("town", 0x00080428, 1),
+        ("tavern", 0x00880060, 1),
+        ("cellar", 0x00080008, 1),
+        ("sewer1", 0x00080000, 2),
+        ("sewer2", 0x00080000, 3),
+        ("crypt1", 0x00080000, 4),
+        ("crypt2", 0x00080010, 5),
+        ("thieves1", 0x00080000, 6),
+        ("thieves2", 0x00080000, 7),
+        ("thieves3", 0x00080000, 8),
+        ("bthrone", 0x00080000, 1),
+        ("windwalk", 0x00535404, 1),
+        ("minecamp", 0x00100424, 1),
+        ("burneye1", 0x00101405, 2),
+        ("burneye2", 0x00101405, 3),
+        ("burneye3", 0x00101405, 4),
+        ("burneye4", 0x00101405, 5),
+        ("smlcave", 0x00141000, 5),
+        ("sigtower", 0x00101405, 6),
+        ("snowpeak", 0x00100001, 1),
+        ("mine1", 0x00101100, 7),
+        ("mine2", 0x00101100, 8),
+        ("mine3", 0x00103000, 9),
+        ("burnfrst", 0x00100404, 10),
+        ("icecave1", 0x00141000, 11),
+        ("icecave2", 0x00141000, 12),
+        ("icecave3", 0x00141000, 13),
+        ("chapel", 0x00200100, 1),
+        ("swamp1", 0x02201000, 2),
+        ("swamp2", 0x00201204, 3),
+        ("chelimb", 0x0C200004, 4),
+        ("chekeep1", 0x08200204, 5),
+        ("chekeep2", 0x00200000, 6),
+        ("bog", 0x00200204, 7),
+        ("temple", 0x00200000, 8),
+        ("gauntlet", 0x00200000, 6),
+        ("towerb", 0x01200000, 9),
+        ("tower1", 0x01200000, 10),
+        ("tower2", 0x01200000, 11),
+        ("tower3", 0x01200000, 12),
+        ("tower4", 0x01200000, 13),
+        ("towerh", 0x01200000, 14),
+        ("towert", 0x01200000, 15),
+        ("default", 0x00200000, 1)
     };
 
     /// <summary>The levels on the disc (53 names of its GOB files, without .GOB, the game's own list), which a new level's name should not be.</summary>

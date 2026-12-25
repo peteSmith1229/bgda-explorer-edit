@@ -8,7 +8,8 @@
              mc:Ignorable="d" d:DesignWidth="1060" d:DesignHeight="560"
              d:DataContext="{d:DesignInstance Type=local:NewAreasModel}">
     <!-- The New Areas tab of Executable Tuning. DataContext: NewAreasModel; the Level settings grid's rows: LevelSettingsRow (Levels);
-         the Saved state grid's rows: SavedStateRow (Saved); the act table's lines: ActBudgetLine (ActTable). Every text is the model's. -->
+         the Saved state grid's rows: SavedStateRow (Saved); the act table's lines: ActBudgetLine (ActTable); the grid of the game's own levels
+         that can give room: GameLevelRow (RoomRows, one act's at a time). Every text is the model's. -->
     <UserControl.Resources>
         <Style x:Key="Help" TargetType="TextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -38,7 +39,7 @@
 
             <!-- ═══ Level settings ═══ -->
             <TextBlock Style="{StaticResource Heading}" Margin="0,8,0,6" Text="{Binding LevelsHeading}" />
-            <controls:HelpText Text="Whether the heroes can fight there, whether Recall works, and which act it belongs to."
+            <controls:HelpText Text="Whether the heroes can fight there, whether Recall works, which act it belongs to and how strong its monsters are."
                                More="{Binding LevelsIntroText}" />
             <controls:HelpText Full="{Binding LevelsStateText}" />
             <DockPanel Margin="0,2,0,6">
@@ -100,6 +101,14 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Area level" Width="76">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBox IsEnabled="{Binding CanEditFlags}" Text="{Binding AreaLevelText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="{x:Static local:NewAreasModel.AreaLevelTip}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTemplateColumn Header="No Recall" Width="70">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
@@ -152,6 +161,8 @@
                         IsEnabled="{Binding CanRemoveSaved}" ToolTip="{Binding RemoveSavedTip}" />
                 <controls:HelpText Margin="10,0,0,0" VerticalAlignment="Center" Full="{Binding SavedStatus}" />
             </DockPanel>
+            <TextBlock Style="{StaticResource Caution}" Margin="0,0,0,6" Text="{Binding SavedCaution}"
+                       Visibility="{Binding SavedCaution, Converter={StaticResource NullToVisibility}}" />
             <DataGrid x:Name="savedGrid" ItemsSource="{Binding Saved}" SelectedItem="{Binding SelectedSaved, Mode=TwoWay}"
                       AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" HeadersVisibility="Column"
                       SelectionMode="Single" HorizontalAlignment="Left" MinHeight="60" IsEnabled="{Binding SavedUsable}"
@@ -206,6 +217,57 @@
                     <DataGridTextColumn Header="Sum of blocks" Binding="{Binding Sum}" Width="120" />
                     <DataGridTextColumn Header="Room left" Binding="{Binding RoomLeft}" Width="120" />
                     <DataGridTextColumn Header="Slots left" Binding="{Binding SlotsLeft}" Width="90" />
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- ═══ Room in Acts 1 and 2 ═══ -->
+            <TextBlock Style="{StaticResource Heading}" Text="{Binding RoomHeading}" />
+            <controls:HelpText Text="Acts 1 and 2 are full: a new level there takes its room from the act's own levels."
+                               More="{Binding RoomIntroText}" />
+            <DockPanel Margin="0,2,0,6">
+                <ComboBox DockPanel.Dock="Left" Width="90" ItemsSource="{x:Static local:NewAreasModel.RoomActChoices}" DisplayMemberPath="Text"
+                          SelectedValuePath="Value" SelectedValue="{Binding RoomAct, Mode=TwoWay}" IsEnabled="{Binding SavedUsable}" />
+                <Button DockPanel.Dock="Left" Content="Find the room" Margin="6,0,0,0" Click="FindRoom_Click" IsEnabled="{Binding CanFindRoom}"
+                        ToolTip="{Binding FindRoomTip}" />
+                <Button DockPanel.Dock="Left" Content="Give it back" Margin="6,0,0,0" Click="GiveBack_Click" IsEnabled="{Binding CanGiveBack}"
+                        ToolTip="{Binding GiveBackTip}" />
+                <controls:HelpText Margin="10,0,0,0" VerticalAlignment="Center" Full="{Binding RoomStatus}" />
+            </DockPanel>
+            <DataGrid x:Name="roomGrid" ItemsSource="{Binding RoomRows}" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                      HeadersVisibility="Column" SelectionMode="Single" HorizontalAlignment="Left" IsEnabled="{Binding SavedUsable}"
+                      PreviewMouseWheel="Grid_PreviewMouseWheel">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="" Width="22">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="!" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger}" HorizontalAlignment="Center"
+                                           ToolTip="{Binding Problem}" Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Level" Binding="{Binding Name, Mode=OneWay}" IsReadOnly="True" Width="80" />
+                    <DataGridTextColumn Header="Game's block" Binding="{Binding GameBlockText, Mode=OneWay}" IsReadOnly="True" Width="95" />
+                    <DataGridTextColumn Header="Block (bytes)" Width="110"
+                                        Binding="{Binding BlockText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                    <DataGridTextColumn Header="Gives" Binding="{Binding GivenText, Mode=OneWay}" IsReadOnly="True" Width="70" />
+                    <DataGridTextColumn Header="Room for objects" Binding="{Binding RoomText, Mode=OneWay}" IsReadOnly="True" Width="115" />
+                    <DataGridTextColumn Header="Used" Binding="{Binding UsedText, Mode=OneWay}" IsReadOnly="True" Width="95" />
+                    <DataGridTextColumn Header="Note" Binding="{Binding Note, Mode=OneWay}" IsReadOnly="True" Width="300">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="TextWrapping" Value="Wrap" />
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Warning}" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
+                    <DataGridTextColumn Header="Problem" Binding="{Binding Problem, Mode=OneWay}" IsReadOnly="True" Width="300">
+                        <DataGridTextColumn.ElementStyle>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Danger}" />
+                                <Setter Property="TextWrapping" Value="Wrap" />
+                            </Style>
+                        </DataGridTextColumn.ElementStyle>
+                    </DataGridTextColumn>
                 </DataGrid.Columns>
             </DataGrid>
 

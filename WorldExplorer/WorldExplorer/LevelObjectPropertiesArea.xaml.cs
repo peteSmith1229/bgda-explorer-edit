@@ -298,20 +298,23 @@ public partial class LevelObjectPropertiesArea : UserControl
     /// <summary>
     /// For an ItemProp, says what the game lays in the level with the properties as typed (LevelItemPropCheck); for a Beholder,
     /// whether it is Xantam or a mini beholder and how big (LevelBeholderCheck); for a Cat, whether it wanders or sits, its
-    /// coat and whether it stops the heroes talking (LevelCatCheck); and what is wrong with them. Hidden for other objects.
+    /// coat and whether it stops the heroes talking (LevelCatCheck); for any object, how wide its prompt is on its line and when its
+    /// deathScript runs (LevelObjectNotes); and what is wrong with them. Hidden for other objects.
     /// </summary>
     private void UpdateItemPropNote()
     {
         ItemPropNote? note = null;
         if (editor_ObjectGrid.Visibility == Visibility.Visible)
         {
-            var world = (DataContext as LevelViewModel)?.MainViewModel.World;
+            var level = DataContext as LevelViewModel;
+            var world = level?.MainViewModel.World;
             var dataFolders = new[] { world?.DataPath, App.Settings.Get("Files.DataPath", "") };
             var className = (editor_Obj_NameBox.Text ?? "").Trim();
             note = className == LevelObjects.ModelPropClass
                 ? LevelModelPropCheck.Describe(TypedProperties(), world?.WorldGob, dataFolders) // which parts its animMask draws
                 : LevelObjectChecks.Describe(className, TypedProperties(), App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
                     dataFolders);
+            if (level is { IsDarkAlliance: true }) note = LevelObjectNotes.AddTo(note, className, TypedProperties(), level.GameVersion, level.ReadLevelText);
         }
 
         editor_Obj_ItemNote.Full = note?.Note ?? "";

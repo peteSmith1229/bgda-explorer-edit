@@ -402,7 +402,7 @@ public static class BgdaPatchNotes
     }
 
     private static string LevelRowText(LevelRowSetting l) => l.IsOwn
-        ? $"{l.Name}: its own row, from {l.Base}, flags 0x{l.Flags:X8}"
+        ? $"{l.Name}: its own row, from {l.Base}, flags 0x{l.Flags:X8}" + (l.Level is { } level ? FormattableString.Invariant($", area level {level}") : "")
         : $"{l.Name}: uses the row of {l.Use}";
 
     private static IEnumerable<string> LevelRowsChanges(BgdaExecutable before, BgdaExecutable after)
@@ -433,6 +433,15 @@ public static class BgdaPatchNotes
         }
 
         foreach (var line in old) yield return line + " (taken out)";
+        foreach (var act in new[] { 1, 2 })
+        {
+            foreach (var game in BgdaExecutable.ActListsStockLevels(act))
+            {
+                int Block(ActListsSettings s) => s.Resized.FirstOrDefault(l => l.Name == game.Name)?.Block ?? game.Block;
+                if (Block(b) != Block(a)) yield return $"Act {act}: {game.Name}, block {Block(b)} → {Block(a)}";
+            }
+        }
+
         if (a.OwnNameAsKey != b.OwnNameAsKey)
             yield return a.OwnNameAsKey
                 ? "A level the game has no name for shows its own name on the save/load screen"

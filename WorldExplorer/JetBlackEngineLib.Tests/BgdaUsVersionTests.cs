@@ -385,6 +385,52 @@ public class BgdaUsVersionTests
         Assert.That(back.ToArray().AsSpan().SequenceEqual(Stock().ToArray()), Is.True, "taken out");
     }
 
+    /// <summary>
+    /// Room taken from the game's own levels for one in Act 1: the lists are read as the US game reads them, and the storing function's addresses are
+    /// the US game's. (Run with the US game's own start-up and storing code in an emulator too, on 24 December 2026; not played yet.)
+    /// </summary>
+    [Test]
+    public void ActListsTakeRoomFromTheGamesLevels()
+    {
+        var exe = Stock();
+        var settings = new ActListsSettings(false, new[] { new ActListLevel(1, "docks1", 18432), new ActListLevel(3, "shells1", 6656) })
+        {
+            Resized = new[] { new ActListLevel(1, "town", 9856), new ActListLevel(1, "crypt1", 19328), new ActListLevel(1, "crypt2", 13312), new ActListLevel(1, "thieves3", 8576) }
+        };
+        exe.SetActLists(settings);
+        exe.SetLevelRows(new[] { LevelRowSetting.OwnRow("docks1", "default", 0x00080000, 6) });
+        var file = exe.ToArray();
+        (string Name, int Block)[] Act(int act) => Enumerable.Range(0, Int(file, ActCounts + 4 * act - 4))
+            .Select(i => (Text(file, Word(file, Int(file, ActPointers + 4 * act - 4) + 8 * i)), Int(file, Int(file, ActPointers + 4 * act - 4) + 8 * i + 4) + 2104 & ~0x7F)).ToArray();
+        for (var act = 1; act <= 4; act++)
+        {
+            var want = BgdaExecutable.ActListsStockLevels(act).Select(l => settings.Resized.FirstOrDefault(r => r.Name == l.Name) ?? l).Concat(settings.Levels.Where(l => l.Act == act));
+            Assert.That(Act(act), Is.EqualTo(want.Select(l => (l.Name, l.Block))), $"act {act}");
+        }
+
+        // where the US game stores a level: its own directory (0x00608480), names compared and copied, the lists' pointers, and the store itself
+        int Jump(int at) => (int)((Word(file, at) & 0x03FFFFFF) << 2);
+        Assert.That((Address(file, 0x001F4AFC, 0x001F4B00), Address(file, 0x001F4B78, 0x001F4B7C)), Is.EqualTo((0x00608480, 0x006085D0)));
+        Assert.That(new[] { 0x001F4AEC, 0x001F4B14, 0x001F4B24, 0x001F4B64, 0x001F4B80, 0x001F4BB4 }.Select(Jump),
+            Is.EqualTo(new[] { 0x001F4BAC, 0x002255E0, 0x001F4BAC, 0x00225724, 0x001FDFA8, 0x001FDE10 }));
+        Assert.That(Address(file, 0x001F4BC8, 0x001F4BD4), Is.EqualTo(ActPointers));
+        Assert.That(Enumerable.Range(1, 4).SelectMany(Act).Select(l => l.Name).Except(new[] { "docks1", "shells1" }).Count(), Is.EqualTo(46));
+        for (var act = 1; act <= 4; act++)
+        {
+            for (var i = 0; i < Act(act).Length; i++)
+                Assert.That(Word(file, Int(file, ActPointers + 4 * act - 4) + 8 * i) < 0x00310000, Is.EqualTo(Act(act)[i].Name is "docks1" or "shells1"), "an added level's name is below 0x00310000");
+        }
+
+        var back = Reopen(exe);
+        Assert.That(back.GetActListsSettings().Levels, Is.EqualTo(settings.Levels));
+        Assert.That(back.GetActListsSettings().Resized, Is.EqualTo(settings.Resized));
+        Assert.That(back.GetLevelRows().Single().Level, Is.EqualTo(6f));
+        Assert.That(BitConverter.ToSingle(file, LevelTable + Int(file, Address(file, 0x001D4680, 0x001D4684) + 4) + 4 - VaToFile), Is.EqualTo(6f), "the row's area level");
+        back.RemoveActLists();
+        back.RemoveLevelRows();
+        Assert.That(back.ToArray().AsSpan().SequenceEqual(Stock().ToArray()), Is.True, "taken out");
+    }
+
     // ═══════════════════════════════ the ItemProp fix, the spiders and Shadows ═══════════════════════════════
 
     /// <summary>
@@ -512,8 +558,10 @@ public class BgdaUsVersionTests
                 exe.SetShopTexts(exe.GetShopEntries().Where(e => e.List == ItemCategory.Weapon && e.AnyText && r.Next(4) == 0)
                     .ToDictionary(e => e.Number, _ => weapons[r.Next(weapons.Count)].Name + (r.Next(2) == 0 ? "+1" : "")));
                 exe.SetMoreFlags(Enumerable.Range(1, r.Next(1, 46)).Select(i => $"q{i}{new string('x', r.Next(5))}").ToList());
-                exe.SetLevelRows(Enumerable.Range(1, r.Next(1, 6)).Select(i => LevelRowSetting.OwnRow($"lv{i}", "swamp1", (uint)r.Next(1 << 26))).ToList());
-                exe.SetActLists(new ActListsSettings(r.Next(2) == 0, new[] { new ActListLevel(4, "lv1", 2176 + 128 * r.Next(9)) }));
+                exe.SetLevelRows(Enumerable.Range(1, r.Next(1, 6)).Select(i => LevelRowSetting.OwnRow($"lv{i}", "swamp1", (uint)r.Next(1 << 26), r.Next(2) == 0 ? null : r.Next(1, 31))).ToList());
+                var room = 128 * r.Next(30, 60);
+                exe.SetActLists(new ActListsSettings(r.Next(2) == 0, r.Next(3) == 0 ? new[] { new ActListLevel(4, "lv1", 2176 + 128 * r.Next(9)) }
+                    : new[] { new ActListLevel(1, "lv2", room), new ActListLevel(4, "lv1", 2176 + 128 * r.Next(9)) }) { Resized = new[] { new ActListLevel(1, "crypt1", 26112 - room) } });
                 exe.SetFriendlyCats(r.Next(2) == 0);
                 exe.SetItemPropFix(r.Next(2) == 0);
                 exe.SetSpiders(r.Next(2) == 0);
@@ -523,7 +571,7 @@ public class BgdaUsVersionTests
 
             return string.Join("\n", exe.GetXpTable()) + string.Join("\n", exe.GetItems().Select(i => $"{i.Name} {i.Weight} {i.Price} {i.DamageMin} {i.Model}")) +
                    string.Join("\n", exe.GetShopEntries().Select(e => e.Text)) + string.Join(" ", exe.GetMoreFlags()) + string.Join("\n", exe.GetLevelRowSettings()) +
-                   string.Join("\n", exe.GetActListsSettings().Levels) + exe.GetActListsSettings().OwnNameAsKey + exe.GetFriendlyCatsState() +
+                   string.Join("\n", exe.GetActListsSettings().Levels) + string.Join("\n", exe.GetActListsSettings().Resized) + exe.GetActListsSettings().OwnNameAsKey + exe.GetFriendlyCatsState() +
                    exe.GetItemPropFixState() + exe.GetSpidersState() + exe.GetShadowsState();
         }
 

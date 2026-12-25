@@ -1,37 +1,48 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // NEW FILE: WorldExplorer/JetBlackEngineLib/Data/Executable/BgdaExecutable.ActLists.cs
 //
-// Act lists for new levels: saved state for a level the game doesn't list (actlists.py, version "acts1"; the constants in
-// BgdaActListsPatch.cs). The delivered case (Act 3 gains shells1 with a block of 6,656) was checked in an emulator that runs the
-// game's own boot pass, lookups and level-leaving code.
+// Act lists for new levels: saved state for a level the game doesn't list (actlists.py, version "acts2"; the constants in
+// BgdaActListsPatch.cs). Played in the game: Act 3 with shells1 (acts1, 14 December 2026), and Act 1 with docks1 and four of the
+// game's levels made smaller (acts2, 24 December 2026). A file with acts1 in it is read the same: without a change to Acts 1 and 2 the
+// two write the same bytes.
 //
 // Why: the game keeps a level's state (dead monsters, broken pots, opened chests, the explored automap) only for levels named in
 // one of four act lists. A level in no list starts fresh every time it is entered. The lists' counts are at 0x002B0168 and their
 // pointers at 0x002B0178 (acts 1-4); a list is a run of 8-byte entries (a pointer to the level's name, state bytes). At boot the
 // game turns every entry's second word into its block, (bytes + 0x450 + 1000) & ~0x7F, and keeps the largest act's sum of blocks
-// (0x00326204; 202,112 in the stock game): that number sizes the save file, so no act's sum may go above it. Acts 1 and 2 are
-// at it already, so a level can only be added to Act 3 (195,456 of 202,112) or Act 4 (149,632), with at most 20 levels an act.
+// (0x00326204; 202,112 in the stock game): that number sizes the save file, so no act's sum may go above it and the largest must stay
+// what it is. An act has at most 20 levels. Acts 1 and 2 are at 202,112 already, so a level goes into one of them only with room taken
+// from the act's other levels; Act 3 (195,456) and Act 4 (149,632) have some left.
 //
 // What the patch does:
-//   - for each act that gains a level, a new copy of the act's list (the stock entries, then the added ones) and the new names in
-//     one stretch of the fourth pool (Pool4), and the act's count word and pointer word changed. The stock lists stay where they
-//     are, untouched. An added entry's second word is block - 2104, so the boot pass turns it into block (a multiple of 128, at
-//     least 2,176: the least a level's state needs);
-//   - the placement rule: the acts in order 1-4; each changed act takes the first of the stretches 0x00208020 (96 bytes),
-//     0x001966DC (92), 0x001E1098 (88) that is free in this file (the game's bytes or a test build's tripwires, and not taken by
-//     an earlier act) and holds 8 x its entries + its names (each NUL-terminated, padded to a multiple of 4, in settings order,
-//     straight after the list). Bytes of the stretch that aren't needed are left as they were;
+//   - an added or resized entry's second word is block - 2104, so the boot pass turns it into block (a multiple of 128, at least
+//     2,176: the least a level's state needs);
+//   - Acts 3 and 4, for each that gains a level: a new copy of the act's list (the stock entries, then the added ones) and the new
+//     names in one stretch of the fourth pool (Pool4), and the act's count word and pointer word changed;
+//   - the placement rule there: each changed act, in order, takes the first of the stretches 0x00208020 (96 bytes), 0x001966DC (92),
+//     0x001E1098 (88) that is free in this file (the game's bytes or a test build's tripwires, and not taken by an earlier act) and
+//     holds 8 x its entries + its names (each NUL-terminated, padded to a multiple of 4, in settings order, straight after the list).
+//     Bytes of the stretch that aren't needed are left as they were;
+//   - Act 1 or 2 changed (a level added, or one of the game's own made smaller): Act 3's list goes to its stretch as above, even with
+//     nothing added; Acts 1's and 2's lists are written one after the other from 0x002AFFF8, then their new names, up to Act 4's list
+//     at 0x002B0130, which stays (312 bytes); and FUN_001F4F00, which stores the level being left, is written again in its own place.
+//     It does what the game's does, but doesn't store an added level when a stored level's block has another size than its list says:
+//     that is a game saved before the change, in whose bigger blocks the added level would run past the end of the saved area. There
+//     the added level starts fresh on every visit, and the game's own levels are stored as ever;
 //   - optionally (the fallback): two words of FUN_001FEE00 change so that the save/load screen's area-name function returns the
-//     level's own name instead of "shizniterror" for a level that isn't in its name list. No code is added.
+//     level's own name instead of "shizniterror" for a level that isn't in its name list.
 //
 // Where it lives: up to three stretches of the fourth pool (BgdaPool4.cs), which More shop items' texts and the Shadows also use;
-// each skips a stretch the other holds (Pool4StretchHolds). Taking it out gives every stretch the patch used the game's bytes back
-// (Pool4Original), the counts and pointers their stock values and the fallback's two words the game's.
+// each skips a stretch the other holds (Pool4StretchHolds). Acts 1's and 2's lists and the storing function use nothing but their own
+// room. Taking it out gives every stretch the patch used the game's bytes back (Pool4Original), the counts and pointers their stock
+// values, and the lists, the storing function and the fallback's two words the game's.
 //
-// What it refuses: a file whose loader, boot pass or stock lists aren't the game's (levelrows.py's / actlists.py's hash checks), a
-// count or pointer word that is neither stock nor this patch's, a name that isn't 1-8 of a-z 0-9 _, a stock level's name (it is
-// in a list already) or one given twice, a block that isn't a multiple of 128 or is under 2,176, an act over 20 levels or over
-// 202,112 in its sum (so Acts 1 and 2 take none), and no free stretch that holds the list and names.
+// What it refuses: a file whose loader, boot pass or stock lists aren't the game's (actlists.py's hash checks), a count or pointer word
+// that is neither stock nor this patch's, a name that isn't 1-8 of a-z 0-9 _, a stock level's name (it is in a list already) or one
+// given twice, a block that isn't a multiple of 128 or is under 2,176, one of the game's own levels in Act 3 or 4 made smaller, an act
+// over 20 levels or over 202,112 in its sum, no act at 202,112, and no free stretch that holds the list and names. And, which
+// actlists.py doesn't refuse: one of the game's own levels made bigger. In a game saved before, the others can still have their old
+// blocks, and the storing function guards only the added levels, so the bigger one could run past the end of the saved area.
 // ═══════════════════════════════════════════════════════════════════════════════
 using System;
 using System.Collections.Generic;
@@ -55,34 +66,40 @@ public enum ActListsState
     Unrecognized
 }
 
-/// <summary>A level added to an act's list: which act (1-4), its name and its block in bytes (a multiple of 128, at least 2,176).</summary>
+/// <summary>A level of an act's list and its block: which act (1-4), its name and its block in bytes (a multiple of 128, at least 2,176).</summary>
 public sealed record ActListLevel(int Act, string Name, int Block);
 
 /// <summary>
 /// What the patch writes: the levels added to the acts' lists (acts are written in order 1-4, a level after the stock ones of its
-/// act and after the earlier ones in this list), and the fallback that gives a level not in the game's name list its own name as the
-/// save/load screen's text key. Nothing added and no fallback is the patch out.
+/// act and after the earlier ones in this list), the game's own levels of Acts 1 and 2 with less room than the game gives them
+/// (<see cref="Resized"/>), and the fallback that gives a level not in the game's name list its own name as the
+/// save/load screen's text key. Nothing added, nothing resized and no fallback is the patch out.
 /// </summary>
 public sealed record ActListsSettings(bool OwnNameAsKey, IReadOnlyList<ActListLevel> Levels)
 {
     public static ActListsSettings None { get; } = new(false, Array.Empty<ActListLevel>());
 
-    /// <summary>True when nothing is added and the fallback is off: the patch is out.</summary>
-    public bool IsEmpty => !OwnNameAsKey && Levels.Count == 0;
+    /// <summary>The game's own levels of Acts 1 and 2 whose block is changed, each with its new block (never more than the game's).</summary>
+    public IReadOnlyList<ActListLevel> Resized { get; init; } = Array.Empty<ActListLevel>();
+
+    /// <summary>True when nothing is added or resized and the fallback is off: the patch is out.</summary>
+    public bool IsEmpty => !OwnNameAsKey && Levels.Count == 0 && Resized.Count == 0;
 }
 
 /// <summary>One level of an act's list as the boot pass will make it.</summary>
 /// <param name="Name">The level's name.</param>
 /// <param name="Block">Its block in bytes ((stored word + 0x450 + 1000) &amp; ~0x7F).</param>
 /// <param name="Added">True for a level the patch added; false for one of the game's own.</param>
-public sealed record ActListEntry(string Name, int Block, bool Added);
+/// <param name="GameBlock">The block the game gives it (0 for an added level).</param>
+public sealed record ActListEntry(string Name, int Block, bool Added, int GameBlock);
 
 /// <summary>One act's list as <see cref="BgdaExecutable.GetActLists"/> reads it.</summary>
 /// <param name="Act">1-4.</param>
 /// <param name="Count">How many levels the list holds (its count word).</param>
 /// <param name="ListAt">Where the list is.</param>
 /// <param name="StockList">True when it is the game's own list in its own place.</param>
-/// <param name="StretchStart">The start of the fourth pool's stretch the list is in (null for the game's own place).</param>
+/// <param name="StretchStart">The start of the fourth pool's stretch the list is in (null when it is in the game's own place, or among
+/// Acts 1's and 2's lists as the patch writes them there).</param>
 /// <param name="Entries">The levels, in order.</param>
 /// <param name="Sum">The sum of the blocks.</param>
 /// <param name="RoomUnderCap">202,112 less the sum.</param>
@@ -110,6 +127,13 @@ public partial class BgdaExecutable
     /// <summary>The game's own level names in an act's list (act 1-4), in order.</summary>
     public static IReadOnlyList<string> ActListsStockNames(int act) => ActListsPatch.StockNames[act - 1];
 
+    /// <summary>The game's own levels in an act's list (act 1-4), in order, with the blocks the game gives them.</summary>
+    public static IReadOnlyList<ActListLevel> ActListsStockLevels(int act) =>
+        ActListsPatch.StockNames[act - 1].Select((n, j) => new ActListLevel(act, n, (int)ActListsBlockOf(ActListsStockWord(act - 1, 2 * j + 1)))).ToList();
+
+    /// <summary>The acts whose own levels' blocks can be changed: the two that are full.</summary>
+    public static bool ActListsCanResize(int act) => act is 1 or 2;
+
     private sealed class ActListsRefused : Exception
     {
         /// <summary>True when the settings asked for are the trouble; false when the file is.</summary>
@@ -120,7 +144,9 @@ public partial class BgdaExecutable
 
     private sealed class ActListsActLayout
     {
-        public int Stretch, ListAt, Entries, Need, Size;
+        /// <summary>The number of the stretch, or -1 for Acts 1 and 2 (one after the other from <see cref="ActListsPatch.Region"/>).</summary>
+        public int Stretch;
+        public int ListAt, Entries, Need, Size;
         public List<(string Name, int At)> Names = new();
     }
 
@@ -128,7 +154,8 @@ public partial class BgdaExecutable
 
     /// <summary>
     /// Why these settings can't be written whatever the file is (actlists.py's parse_settings: an act that isn't 1-4, a name that
-    /// isn't 1-8 of a-z 0-9 _, a stock level's name, a name twice, a block that isn't a multiple of 128 or is under 2,176), or null.
+    /// isn't 1-8 of a-z 0-9 _, a stock level's name, a name twice, a block that isn't a multiple of 128 or is under 2,176, a resized
+    /// level that isn't one of Act 1's or 2's own), or a resized level that is bigger than the game's, or null.
     /// The budget, the room and the file are <see cref="ActListsProblem"/>.
     /// </summary>
     public static string? ActListsSettingsProblem(ActListsSettings settings)
@@ -143,12 +170,27 @@ public partial class BgdaExecutable
                 return $"The level name \"{name}\" must be 1 to 8 characters from a-z, 0-9 and _.";
             if (stock.Contains(name)) return $"The level name \"{name}\" is a stock level, which is in an act list already.";
             if (!seen.Add(name)) return $"The level name \"{name}\" appears twice.";
-            if (lv.Block % ActListsBlockStep != 0) return $"{name}: the block {lv.Block} is not a multiple of {ActListsBlockStep}.";
-            if (lv.Block < ActListsPatch.MinBlock) return $"{name}: the block {lv.Block} is under {ActListsPatch.MinBlock:N0}, the least a level's state needs.";
+            if (ActListsBlockProblem(lv) is { } block) return block;
+        }
+
+        foreach (var lv in settings.Resized)
+        {
+            if (!ActListsCanResize(lv.Act)) return $"Only the game's own levels of Acts 1 and 2 can have another block, not {lv.Name} in Act {lv.Act}.";
+            if (ActListsStockLevels(lv.Act).FirstOrDefault(l => l.Name == lv.Name) is not { } game) return $"\"{lv.Name}\" isn't one of Act {lv.Act}'s own levels.";
+            if (!seen.Add(lv.Name)) return $"The level name \"{lv.Name}\" appears twice.";
+            if (ActListsBlockProblem(lv) is { } block) return block;
+            if (lv.Block > game.Block)
+                return FormattableString.Invariant($"{lv.Name}: the block {lv.Block:N0} is more than the game's {game.Block:N0}. The game's own levels can only be made smaller: in a ") +
+                       "game saved before, the other levels still have their old blocks, and a bigger one would run past the end of the saved area.";
         }
 
         return null;
     }
+
+    private static string? ActListsBlockProblem(ActListLevel lv) =>
+        lv.Block % ActListsBlockStep != 0 ? $"{lv.Name}: the block {lv.Block} is not a multiple of {ActListsBlockStep}."
+        : lv.Block < ActListsPatch.MinBlock ? $"{lv.Name}: the block {lv.Block} is under {ActListsPatch.MinBlock:N0}, the least a level's state needs."
+        : null;
 
     private static List<(string Name, int Block)>[] ActListsAddsOf(ActListsSettings settings)
     {
@@ -158,10 +200,25 @@ public partial class BgdaExecutable
         return adds;
     }
 
+    /// <summary>The new blocks of the game's own levels, by name (names are never in two acts).</summary>
+    private static Dictionary<string, int> ActListsSizesOf(ActListsSettings settings)
+    {
+        var sizes = new Dictionary<string, int>();
+        foreach (var lv in settings.Resized) sizes[lv.Name] = lv.Block;
+        return sizes;
+    }
+
+    /// <summary>True when Acts 1's and 2's lists are written anew: a level added to one, or one of their own resized.</summary>
+    private static bool ActListsPacks(List<(string Name, int Block)>[] adds, Dictionary<string, int> sizes) => adds[0].Count > 0 || adds[1].Count > 0 || sizes.Count > 0;
+
+    /// <summary>The word <paramref name="i"/> of the game's own list of act <paramref name="k"/> (0-3): names' pointers are the even ones, state bytes the odd.</summary>
+    private static uint ActListsStockWord(int k, int i) => ActListsPatch.RegionStock[(ActListsPatch.StockPointers[k] - ActListsPatch.Region) / 4 + i];
+
     // ═══════════════════════════════ reading the file ═══════════════════════════════
 
     private bool ActListsFit =>
         Pool4InFile &&
+        _data.Length > FileOffset(ActListsPatch.RegionEnd) &&
         _data.Length > FileOffset(Math.Max(ActListsPatch.Words.Max(w => w.Va), ActListsPatch.NameFallbackHashed.Max(h => h.To))) + 4 &&
         ActListsPatch.Hashed.All(h => FileOffset(h.To) <= _data.Length);
 
@@ -199,6 +256,31 @@ public partial class BgdaExecutable
     private string ActListsSha(int from, int to) =>
         Convert.ToHexString(SHA256.HashData(_data.AsSpan(FileOffset(from), to - from))).ToLowerInvariant();
 
+    private static byte[] WordBytes(uint[] words)
+    {
+        var bytes = new byte[4 * words.Length];
+        Buffer.BlockCopy(words, 0, bytes, 0, bytes.Length);
+        return bytes;
+    }
+
+    /// <summary>True when the four lists' place or the storing function isn't the game's: Acts 1 and 2 as the patch writes them, or something else.</summary>
+    private bool ActListsPacked() => !BytesAre(ActListsPatch.Store, WordBytes(ActListsPatch.StoreStock)) || !BytesAre(ActListsPatch.Region, WordBytes(ActListsPatch.RegionStock));
+
+    /// <summary>Refuses a file whose Acts 1 and 2 are neither the game's nor this patch's (<see cref="ActListsPacked"/> is true).</summary>
+    private void ActListsCheckPacked()
+    {
+        if (!BytesAre(ActListsPatch.Store, WordBytes(ActListsPatch.StoreWords)))
+            throw new ActListsRefused(BytesAre(ActListsPatch.Store, WordBytes(ActListsPatch.StoreStock))
+                ? $"The game's four stock lists of levels (0x{ActListsPatch.Region:X8}-0x{ActListsPatch.RegionEnd - 1:X8}) aren't the game's own bytes: something else has changed them."
+                : $"FUN_{ActListsPatch.Store:X8} (0x{ActListsPatch.Store:X8}-0x{ActListsPatch.StoreEnd - 1:X8}), which stores the level being left, is neither the game's nor this " +
+                  "patch's: something else has changed it.");
+        if (VaWord(ActListsPatch.Pointers) != ActListsPatch.Region || VaWord(ActListsPatch.Pointers + 4) != ActListsPatch.Region + 8 * VaWord(ActListsPatch.Counts) ||
+            VaWord(ActListsPatch.Pointers + 4) + 8 * VaWord(ActListsPatch.Counts + 4) > ActListsPatch.Act4List)
+            throw new ActListsRefused($"Act 1's and Act 2's count and pointer words don't go with this patch's lists at 0x{ActListsPatch.Region:X8}.");
+        if (!BytesAre(ActListsPatch.Act4List, WordBytes(ActListsPatch.RegionStock)[(ActListsPatch.Act4List - ActListsPatch.Region)..]))
+            throw new ActListsRefused($"Act 4's list at 0x{ActListsPatch.Act4List:X8} isn't the game's.");
+    }
+
     /// <summary>
     /// What each act's list holds, read from the file as it is (names and the stored words), with no check that it is anything the
     /// patch writes; throws <see cref="ActListsRefused"/> when a list can't be read at all.
@@ -224,9 +306,22 @@ public partial class BgdaExecutable
     }
 
     /// <summary>actlists.py's take_out on this copy: each act's list put back (its stretch given the game's bytes, its count and pointer
-    /// the stock values) and the fallback's words the game's. Refuses what is neither stock nor this patch's.</summary>
+    /// the stock values), Acts 1's and 2's lists and the storing function, and the fallback's words the game's. Refuses what is neither
+    /// stock nor this patch's.</summary>
     private void ActListsTakeOut()
     {
+        if (ActListsPacked())
+        {
+            ActListsCheckPacked();
+            WordBytes(ActListsPatch.StoreStock).CopyTo(_data, FileOffset(ActListsPatch.Store));
+            WordBytes(ActListsPatch.RegionStock).CopyTo(_data, FileOffset(ActListsPatch.Region));
+            for (var k = 0; k < 2; k++)
+            {
+                WriteU32(FileOffset(ActListsPatch.Counts + 4 * k), (uint)ActListsPatch.StockCounts[k]);
+                WriteU32(FileOffset(ActListsPatch.Pointers + 4 * k), (uint)ActListsPatch.StockPointers[k]);
+            }
+        }
+
         for (var k = 0; k < 4; k++)
         {
             var n = VaWord(ActListsPatch.Counts + 4 * k);
@@ -299,29 +394,61 @@ public partial class BgdaExecutable
         }
     }
 
+    /// <summary>What an act's blocks add up to with these levels added and these of its own resized.</summary>
+    private static long ActListsSumOf(int k, List<(string Name, int Block)>[] adds, Dictionary<string, int> sizes) =>
+        ActListsStockLevels(k + 1).Sum(l => (long)(sizes.TryGetValue(l.Name, out var size) ? size : l.Block)) + adds[k].Sum(a => (long)a.Block);
+
     /// <summary>actlists.py's budget_check: the sums the acts would have; refuses over 20 levels, over the cap, or a largest sum that isn't the cap.</summary>
-    private long[] ActListsBudgetCheck(List<(string Name, int Block)>[] adds)
+    private static void ActListsBudgetCheck(List<(string Name, int Block)>[] adds, Dictionary<string, int> sizes)
     {
         var sums = new long[4];
         for (var k = 0; k < 4; k++)
         {
-            long baseSum = 0;
-            for (var j = 0; j < ActListsPatch.StockCounts[k]; j++)
-                baseSum += ActListsBlockOf(VaWord(ActListsPatch.StockPointers[k] + 8 * j + 4));
-            var s = baseSum + adds[k].Sum(a => (long)a.Block);
+            var s = ActListsSumOf(k, adds, sizes);
             var n = ActListsPatch.StockCounts[k] + adds[k].Count;
             if (n > ActListsPatch.MaxLevels)
                 throw new ActListsRefused($"Act {k + 1} would have {n} levels; the game keeps at most {ActListsPatch.MaxLevels}.", aboutSettings: true);
             if (s > ActListsPatch.Cap)
-                throw new ActListsRefused($"Act {k + 1}'s blocks would add up to {s:N0}, {s - ActListsPatch.Cap:N0} over the {ActListsPatch.Cap:N0} the save file is " +
-                                          "sized for (the largest act's sum). Acts 1 and 2 are at it already, so a level can only go into Act 3 or Act 4.", aboutSettings: true);
+                throw new ActListsRefused(FormattableString.Invariant($"Act {k + 1}'s blocks would add up to {s:N0}, {s - ActListsPatch.Cap:N0} over the {ActListsPatch.Cap:N0} the save file is sized for (the largest act's sum).") +
+                                          (ActListsCanResize(k + 1) ? FormattableString.Invariant($" Give the new level less, or take {s - ActListsPatch.Cap:N0} more from the act's other levels.") : ""), aboutSettings: true);
             sums[k] = s;
         }
 
         if (sums.Max() != ActListsPatch.Cap)
-            throw new ActListsRefused($"The largest act's sum would be {sums.Max():N0}, not {ActListsPatch.Cap:N0}.");
-        return sums;
+            throw new ActListsRefused(FormattableString.Invariant($"No act's blocks would add up to {ActListsPatch.Cap:N0} any more (the largest sum is {sums.Max():N0}). That number sizes the save file, ") +
+                                      "and with another size the game would call every older save corrupted. Give one act's levels the room that is left.", aboutSettings: true);
     }
+
+    /// <summary>actlists.py's layout for Acts 1 and 2: their lists one after the other from <see cref="ActListsPatch.Region"/>, then their new names.</summary>
+    private static Dictionary<int, ActListsActLayout> ActListsLayoutPacked(List<(string Name, int Block)>[] adds)
+    {
+        var result = new Dictionary<int, ActListsActLayout>();
+        var at = ActListsPatch.Region;
+        for (var k = 0; k < 2; k++)
+        {
+            result[k] = new ActListsActLayout { Stretch = -1, ListAt = at, Entries = ActListsPatch.StockCounts[k] + adds[k].Count, Size = ActListsPatch.Act4List - ActListsPatch.Region };
+            at += 8 * result[k].Entries;
+        }
+
+        for (var k = 0; k < 2; k++)
+        {
+            foreach (var (name, _) in adds[k])
+            {
+                result[k].Names.Add((name, at));
+                at += Rnd4(name.Length + 1);
+            }
+        }
+
+        var need = at - ActListsPatch.Region;
+        if (at > ActListsPatch.Act4List)
+            throw new ActListsRefused($"Acts 1 and 2: their lists and the new levels' names take {need} bytes; there is room for {ActListsPatch.Act4List - ActListsPatch.Region}. " +
+                                      "Add fewer levels to them, or give them shorter names.", aboutSettings: true);
+        result[0].Need = result[1].Need = need;
+        return result;
+    }
+
+    /// <summary>The acts whose list goes in a stretch of the fourth pool: 3 and 4 with a level added, Act 3 also when Acts 1 and 2 need its room.</summary>
+    private static bool ActListsInStretch(int k, List<(string Name, int Block)>[] adds, bool packs) => k >= 2 && (adds[k].Count > 0 || k == 2 && packs);
 
     /// <summary>Where an act's list (its entries) and its added levels' names go in the stretch <paramref name="i"/>: the list at the start, the names after it.</summary>
     private static ActListsActLayout ActListsLayoutIn(int i, int entries, int need, List<(string Name, int Block)> added)
@@ -344,13 +471,13 @@ public partial class BgdaExecutable
     /// what was free when it was written (More shop items' texts may have held an earlier candidate then and have gone since), so reading
     /// doesn't run the placement rule again; writing does, as actlists.py does.
     /// </summary>
-    private Dictionary<int, ActListsActLayout> ActListsLayoutOfFile(List<(string Name, int Block)>[] adds, int[] pointers)
+    private static Dictionary<int, ActListsActLayout> ActListsLayoutOfFile(List<(string Name, int Block)>[] adds, bool packs, int[] pointers)
     {
         var used = new HashSet<int>();
-        var result = new Dictionary<int, ActListsActLayout>();
+        var result = packs ? ActListsLayoutPacked(adds) : new Dictionary<int, ActListsActLayout>();
         for (var k = 0; k < 4; k++)
         {
-            if (adds[k].Count == 0) continue;
+            if (!ActListsInStretch(k, adds, packs)) continue;
             var i = ActListsStretchOf(pointers[k]);
             if (i < 0 || !ActListsPatch.Candidates.Contains(i) || Pool4.Stretches[i].Start != pointers[k])
                 throw new ActListsRefused($"Act {k + 1}'s list (0x{pointers[k]:X8}) isn't at the start of one of the three stretches this patch uses.");
@@ -368,13 +495,13 @@ public partial class BgdaExecutable
     }
 
     /// <summary>actlists.py's layout on a copy with the patch out: where each changed act's list and names go.</summary>
-    private Dictionary<int, ActListsActLayout> ActListsPlan(List<(string Name, int Block)>[] adds)
+    private Dictionary<int, ActListsActLayout> ActListsPlan(List<(string Name, int Block)>[] adds, bool packs)
     {
         var taken = new HashSet<int>();
-        var result = new Dictionary<int, ActListsActLayout>();
+        var result = packs ? ActListsLayoutPacked(adds) : new Dictionary<int, ActListsActLayout>();
         for (var k = 0; k < 4; k++)
         {
-            if (adds[k].Count == 0) continue;
+            if (!ActListsInStretch(k, adds, packs)) continue;
             var entries = ActListsPatch.StockCounts[k] + adds[k].Count;
             var need = 8 * entries + adds[k].Sum(a => Rnd4(a.Name.Length + 1));
             var why = new List<string>();
@@ -402,17 +529,25 @@ public partial class BgdaExecutable
         return result;
     }
 
-    /// <summary>The bytes the patch writes for a plan, on a copy with the patch out (the stock lists are read from it).</summary>
-    private List<(int At, byte[] Bytes)> ActListsWrites(List<(string Name, int Block)>[] adds, Dictionary<int, ActListsActLayout> layout, bool own)
+    /// <summary>The bytes the patch writes for a plan (the stock entries are the game's, which the file was checked to have).</summary>
+    private static List<(int At, byte[] Bytes)> ActListsWrites(List<(string Name, int Block)>[] adds, Dictionary<string, int> sizes, Dictionary<int, ActListsActLayout> layout, bool own)
     {
         var writes = new List<(int, byte[])>();
+        if (layout.ContainsKey(0))
+        {
+            writes.Add((ActListsPatch.Store, WordBytes(ActListsPatch.StoreWords)));
+            var end = layout[0].ListAt + layout[0].Need;
+            writes.Add((end, new byte[ActListsPatch.Act4List - end])); // the rest of the lists' room
+        }
+
         foreach (var (k, L) in layout.OrderBy(x => x.Key))
         {
             var list = new List<byte>();
             for (var j = 0; j < ActListsPatch.StockCounts[k]; j++)
             {
-                list.AddRange(BitConverter.GetBytes(VaWord(ActListsPatch.StockPointers[k] + 8 * j)));
-                list.AddRange(BitConverter.GetBytes(VaWord(ActListsPatch.StockPointers[k] + 8 * j + 4)));
+                list.AddRange(BitConverter.GetBytes(ActListsStockWord(k, 2 * j)));
+                list.AddRange(BitConverter.GetBytes(sizes.TryGetValue(ActListsPatch.StockNames[k][j], out var size)
+                    ? unchecked((uint)(size - ActListsPatch.Add)) : ActListsStockWord(k, 2 * j + 1)));
             }
 
             foreach (var (name, block) in adds[k])
@@ -457,11 +592,21 @@ public partial class BgdaExecutable
             throw new ActListsRefused($"The two words at 0x{ActListsPatch.NameWord1:X8} and 0x{ActListsPatch.NameWord2:X8} (the save/load screen's area-name " +
                                       "function) are neither the game's nor this patch's: something else has changed them.");
         var acts = ActListsDecode();
-        var installed = name == 1;
+        var packed = ActListsPacked();
+        if (packed) ActListsCheckPacked();
+        var installed = name == 1 || packed;
         for (var k = 0; k < 4; k++)
         {
+            if (packed && k < 2)
+            {
+                if (acts[k].Count < ActListsPatch.StockCounts[k])
+                    throw new ActListsRefused($"Act {k + 1}'s list is {acts[k].Count} long, shorter than the game's {ActListsPatch.StockCounts[k]}.");
+                continue;
+            }
+
             if (acts[k].Ptr == ActListsPatch.StockPointers[k])
             {
+                if (packed && k == 2) throw new ActListsRefused("Acts 1 and 2 are this patch's, but Act 3's list isn't in one of its stretches.");
                 if (acts[k].Count != ActListsPatch.StockCounts[k])
                     throw new ActListsRefused($"Act {k + 1}'s pointer is the game's but its count is {acts[k].Count}, not the game's {ActListsPatch.StockCounts[k]}.");
                 continue;
@@ -470,7 +615,7 @@ public partial class BgdaExecutable
             var i = ActListsStretchOf(acts[k].Ptr);
             if (i < 0 || !ActListsPatch.Candidates.Contains(i))
                 throw new ActListsRefused($"Act {k + 1}'s pointer (0x{acts[k].Ptr:X8}) is neither the game's list nor in a stretch of this patch's.");
-            if (acts[k].Count <= ActListsPatch.StockCounts[k])
+            if (acts[k].Count < ActListsPatch.StockCounts[k] || acts[k].Count == ActListsPatch.StockCounts[k] && !(packed && k == 2))
                 throw new ActListsRefused($"Act {k + 1}'s list has no level of this patch's: it is {acts[k].Count} long, the game's is {ActListsPatch.StockCounts[k]}.");
             installed = true;
         }
@@ -478,13 +623,18 @@ public partial class BgdaExecutable
         if (!installed) return (false, ActListsSettings.None, Array.Empty<int>());
 
         var levels = new List<ActListLevel>();
+        var resized = new List<ActListLevel>();
         for (var k = 0; k < 4; k++)
         {
-            for (var j = ActListsPatch.StockCounts[k]; j < acts[k].Count; j++)
-                levels.Add(new ActListLevel(k + 1, acts[k].Levels[j].Name, (int)ActListsBlockOf(acts[k].Levels[j].Word)));
+            for (var j = 0; j < acts[k].Count; j++)
+            {
+                var level = new ActListLevel(k + 1, acts[k].Levels[j].Name, (int)ActListsBlockOf(acts[k].Levels[j].Word));
+                if (j >= ActListsPatch.StockCounts[k]) levels.Add(level);
+                else if (packed && k < 2 && acts[k].Levels[j].Word != ActListsStockWord(k, 2 * j + 1)) resized.Add(level);
+            }
         }
 
-        var settings = new ActListsSettings(name == 1, levels);
+        var settings = new ActListsSettings(name == 1, levels) { Resized = resized };
         const string notAsWritten = "The act lists in the file aren't as WorldExplorer writes them: ";
         if (ActListsSettingsProblem(settings) is { } bad) throw new ActListsRefused(notAsWritten + bad);
         var work = new BgdaExecutable((byte[])_data.Clone(), FilePath);
@@ -495,9 +645,10 @@ public partial class BgdaExecutable
         {
             work.ActListsCheckStock(settings.OwnNameAsKey);
             var adds = ActListsAddsOf(settings);
-            work.ActListsBudgetCheck(adds);
-            layout = work.ActListsLayoutOfFile(adds, acts.Select(a => a.Ptr).ToArray());
-            writes = work.ActListsWrites(adds, layout, settings.OwnNameAsKey);
+            var sizes = ActListsSizesOf(settings);
+            ActListsBudgetCheck(adds, sizes);
+            layout = ActListsLayoutOfFile(adds, ActListsPacks(adds, sizes), acts.Select(a => a.Ptr).ToArray());
+            writes = ActListsWrites(adds, sizes, layout, settings.OwnNameAsKey);
         }
         catch (ActListsRefused e)
         {
@@ -511,7 +662,7 @@ public partial class BgdaExecutable
                                           "(something else has changed them, or they were made some other way).");
         }
 
-        foreach (var (_, L) in layout)
+        foreach (var L in layout.Values.Where(l => l.Stretch >= 0))
         {
             var (start, end, _) = Pool4.Stretches[L.Stretch];
             var game = Pool4Original(start);
@@ -531,7 +682,7 @@ public partial class BgdaExecutable
                                           "game's bytes: another patch has written in it.");
         }
 
-        return (true, settings, layout.Values.Select(l => l.Stretch).OrderBy(i => i).ToArray());
+        return (true, settings, layout.Values.Select(l => l.Stretch).Where(i => i >= 0).OrderBy(i => i).ToArray());
     }
 
     /// <summary>Whether the patch is in: Off, On or Unrecognized; <paramref name="detail"/> says what was found, in a sentence.</summary>
@@ -550,8 +701,11 @@ public partial class BgdaExecutable
             if (settings.Levels.Count > 0)
                 parts.Add($"{settings.Levels.Count} level{(settings.Levels.Count == 1 ? "" : "s")} added to the act lists " +
                           $"({string.Join(", ", settings.Levels.Select(l => $"{l.Name} in Act {l.Act}"))})");
+            if (settings.Resized.Count > 0)
+                parts.Add($"room taken from {settings.Resized.Count} of the game's own levels " +
+                          $"({string.Join(", ", settings.Resized.Select(l => FormattableString.Invariant($"{l.Name} {l.Block:N0}")))})");
             if (settings.OwnNameAsKey) parts.Add("a level's own name as its name on the save/load screen when the game has none for it");
-            detail = $"In ({ActListsVersion}, in game code nothing runs): {string.Join("; ", parts)}.";
+            detail = $"In ({ActListsVersion}): {string.Join("; ", parts)}.";
             return ActListsState.On;
         }
         catch (ActListsRefused e)
@@ -580,11 +734,12 @@ public partial class BgdaExecutable
             var list = new List<ActListAct>();
             for (var k = 0; k < 4; k++)
             {
-                var entries = acts[k].Levels.Select((l, j) => new ActListEntry(l.Name, (int)ActListsBlockOf(l.Word),
-                    !(j < ActListsPatch.StockCounts[k] && l.Name == ActListsPatch.StockNames[k][j]))).ToList();
+                var entries = acts[k].Levels.Select((l, j) => new ActListEntry(l.Name, (int)ActListsBlockOf(l.Word), j >= ActListsPatch.StockCounts[k],
+                    j < ActListsPatch.StockCounts[k] ? (int)ActListsBlockOf(ActListsStockWord(k, 2 * j + 1)) : 0)).ToList();
                 var sum = entries.Sum(e => (long)e.Block);
-                var stock = acts[k].Ptr == ActListsPatch.StockPointers[k];
-                var stretch = stock ? (int?)null : Pool4.Stretches[ActListsStretchOf(acts[k].Ptr)].Start;
+                var stock = acts[k].Ptr == ActListsPatch.StockPointers[k] && !(k < 2 && ActListsPacked());
+                var i = ActListsStretchOf(acts[k].Ptr);
+                var stretch = i < 0 ? (int?)null : Pool4.Stretches[i].Start;
                 list.Add(new ActListAct(k + 1, acts[k].Count, acts[k].Ptr, stock, stretch, entries, sum, ActListsPatch.Cap - sum,
                     ActListsPatch.MaxLevels - acts[k].Count, ActListsPatch.Counts + 4 * k, ActListsPatch.Pointers + 4 * k));
             }
@@ -597,7 +752,7 @@ public partial class BgdaExecutable
         }
     }
 
-    /// <summary>The levels the patch added and whether the fallback is in, as the file has them (nothing when Off).</summary>
+    /// <summary>The levels the patch added, the game's own it resized and whether the fallback is in, as the file has them (nothing when Off).</summary>
     public ActListsSettings GetActListsSettings()
     {
         try
@@ -627,28 +782,21 @@ public partial class BgdaExecutable
     public int ActListsBytes => ActListsStretches().Sum(s => Pool4End(s) - s);
 
     /// <summary>
-    /// What each act would hold with these settings added to the game's own lists: levels, sum of blocks, room under 202,112
-    /// (negative when over) and slots left of 20. No refusals; null when the game's lists can't be read from this file.
+    /// What each act would hold with these settings: the game's own levels (with the resized ones' new blocks) and the added ones, as
+    /// levels, sum of blocks, room under 202,112 (negative when over) and slots left of 20. No refusals; null when the file is too short
+    /// to be the game's.
     /// </summary>
     public IReadOnlyList<ActListsBudgetRow>? ActListsBudget(ActListsSettings settings)
     {
         if (!ActListsFit) return null;
         var adds = ActListsAddsOf(settings);
-        try
+        var sizes = ActListsSizesOf(settings);
+        return Enumerable.Range(0, 4).Select(k =>
         {
-            return Enumerable.Range(0, 4).Select(k =>
-            {
-                long sum = adds[k].Sum(a => (long)a.Block);
-                for (var j = 0; j < ActListsPatch.StockCounts[k]; j++)
-                    sum += ActListsBlockOf(VaWord(ActListsPatch.StockPointers[k] + 8 * j + 4));
-                var n = ActListsPatch.StockCounts[k] + adds[k].Count;
-                return new ActListsBudgetRow(k + 1, n, sum, ActListsPatch.Cap - sum, ActListsPatch.MaxLevels - n);
-            }).ToList();
-        }
-        catch (ArgumentException)
-        {
-            return null;
-        }
+            var sum = ActListsSumOf(k, adds, sizes);
+            var n = ActListsPatch.StockCounts[k] + adds[k].Count;
+            return new ActListsBudgetRow(k + 1, n, sum, ActListsPatch.Cap - sum, ActListsPatch.MaxLevels - n);
+        }).ToList();
     }
 
     // ═══════════════════════════════ writing ═══════════════════════════════
@@ -660,15 +808,18 @@ public partial class BgdaExecutable
     private byte[] ActListsApply(ActListsSettings settings)
     {
         if (ActListsSettingsProblem(settings) is { } bad) throw new ActListsRefused(bad, aboutSettings: true);
+        // a level given the block it has in the game isn't resized
+        settings = settings with { Resized = settings.Resized.Where(l => ActListsStockLevels(l.Act).First(g => g.Name == l.Name).Block != l.Block).ToList() };
         var (installed, _, _) = ActListsRead();
         var work = new BgdaExecutable((byte[])_data.Clone(), FilePath);
         if (installed) work.ActListsTakeOut();
         if (settings.IsEmpty) return work._data;
         work.ActListsCheckStock(settings.OwnNameAsKey);
         var adds = ActListsAddsOf(settings);
-        work.ActListsBudgetCheck(adds);
-        var layout = work.ActListsPlan(adds);
-        foreach (var (at, bytes) in work.ActListsWrites(adds, layout, settings.OwnNameAsKey)) bytes.CopyTo(work._data, FileOffset(at));
+        var sizes = ActListsSizesOf(settings);
+        ActListsBudgetCheck(adds, sizes);
+        var layout = work.ActListsPlan(adds, ActListsPacks(adds, sizes));
+        foreach (var (at, bytes) in ActListsWrites(adds, sizes, layout, settings.OwnNameAsKey)) bytes.CopyTo(work._data, FileOffset(at));
         return work._data;
     }
 

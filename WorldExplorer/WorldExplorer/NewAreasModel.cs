@@ -2,17 +2,19 @@
 // NEW FILE: WorldExplorer/WorldExplorer/NewAreasModel.cs
 //
 // The New Areas tab of Executable Tuning (Views/NewAreasView.xaml): what a new level (a GOB added to the disc) needs from the
-// executable, in two groups, each a patch of its own (BgdaExecutable.LevelRows.cs, BgdaExecutable.ActLists.cs; levelrows.py "rows1"
-// and actlists.py "acts1", both played in the game on 14 December 2026).
-//   - Level settings: a settings row for the level's name (friendly area, which act it counts as, no Recall), as its own row (a copy
-//     of the default row or of a stock row, with the flags word replaced) or as the same as a stock row. One row (LevelSettingsRow)
-//     a level; the flags boxes (Friendly, Act, No Recall) and the hex word stay in step.
+// executable, in two groups, each a patch of its own (BgdaExecutable.LevelRows.cs, BgdaExecutable.ActLists.cs; levelrows.py "rows2"
+// and actlists.py "acts2", both played in the game on 24 December 2026).
+//   - Level settings: a settings row for the level's name (friendly area, which act it counts as, no Recall, its area level), as its own
+//     row (a copy of the default row or of a stock row, with the flags word and, if wanted, the area level replaced) or as the same as a
+//     stock row. One row (LevelSettingsRow) a level; the flags boxes (Friendly, Act, No Recall) and the hex word stay in step.
 //   - Saved state: the level goes into an act's list, so the game keeps its state between visits and in the save, with a block in
-//     bytes (SavedStateRow); an act table (ActBudgetLine) that follows the edits; and the fallback that gives a level the game has no
-//     name for its own name on the save/load screen.
+//     bytes (SavedStateRow); an act table (ActBudgetLine) that follows the edits; room for it in Acts 1 and 2, which are full, taken from
+//     the act's own levels (GameLevelRow, by hand or by FindRoom); a warning when a change would run past the end of the saved area in
+//     games that are saved already (SavedCaution); and the fallback that gives a level the game has no name for its own name on the
+//     save/load screen.
 // A group whose bytes read as Unrecognized (something else is where the patch goes) is shown as such, can't be edited, and is left alone
 // when saving. The same name may be in both groups; not twice in one. Every text the tab shows is here. No WPF types, so it runs in
-// tests (tools/areacheck).
+// tests (NewAreasModelTests).
 //
 // Saving (ExecutableEditorWindow.SaveAs_Click): Read checks both groups before the file name is asked for (throws ArgumentException
 // naming the row and the reason) and says what to write; Apply writes it once the file name is chosen, after every other tab's patch
@@ -57,6 +59,7 @@ public sealed class LevelSettingsRow : ObservableObject
     private uint _flags;
     private string? _hexText;
     private bool _hexBad;
+    private string? _levelText;
 
     internal LevelSettingsRow(NewAreasModel owner, LevelRowSetting? loaded)
     {
@@ -66,6 +69,7 @@ public sealed class LevelSettingsRow : ObservableObject
         _uses = loaded != null && !loaded.IsOwn;
         _row = loaded?.Use ?? loaded?.Base ?? "default";
         _flags = loaded is { IsOwn: true } ? loaded.Flags : BgdaExecutable.LevelRowsStockRowNamed("default")!.Flags;
+        _levelText = loaded?.Level is { } level ? NewAreasModel.LevelTextOf(level) : null;
     }
 
     public string Name
@@ -90,6 +94,7 @@ public sealed class LevelSettingsRow : ObservableObject
             _uses = uses;
             _hexText = null;
             _hexBad = false;
+            _levelText = null;
             _owner.Edited();
         }
     }
@@ -109,8 +114,27 @@ public sealed class LevelSettingsRow : ObservableObject
     /// <summary>The flags word the level gets: the stock row's as it is when it uses one, else its own.</summary>
     public uint Flags => _uses ? StockFlags : _flags;
 
-    /// <summary>The flags boxes and the hex word can be edited (not when the level uses a stock row as it is).</summary>
+    /// <summary>The flags boxes, the hex word and the area level can be edited (not when the level uses a stock row as it is).</summary>
     public bool CanEditFlags => !_uses;
+
+    private float StockLevel => BgdaExecutable.LevelRowsStockRowNamed(_row)?.Level ?? 0;
+
+    /// <summary>The area level, as typed; the stock row's while nothing else has been typed.</summary>
+    public string AreaLevelText
+    {
+        get => _levelText ?? NewAreasModel.LevelTextOf(StockLevel);
+        set
+        {
+            if (_uses) return;
+            _levelText = value ?? "";
+            _owner.Edited();
+        }
+    }
+
+    /// <summary>The area level the row gets of its own: null when it is the stock row's (or can't be read).</summary>
+    private float? OwnLevel => !_uses && _levelText != null && NewAreasModel.TryParseLevel(_levelText, out var level) && level != StockLevel ? level : null;
+
+    private bool LevelBad => !_uses && _levelText != null && !NewAreasModel.TryParseLevel(_levelText, out _);
 
     public bool Friendly
     {
@@ -173,7 +197,7 @@ public sealed class LevelSettingsRow : ObservableObject
     }
 
     /// <summary>The level as settings.</summary>
-    public LevelRowSetting Setting => _uses ? LevelRowSetting.UsingRow(_name, _row) : LevelRowSetting.OwnRow(_name, _row, _flags);
+    public LevelRowSetting Setting => _uses ? LevelRowSetting.UsingRow(_name, _row) : LevelRowSetting.OwnRow(_name, _row, _flags, OwnLevel);
 
     /// <summary>The row's place in the grid (1 for the first).</summary>
     public int Position => _owner.Levels.IndexOf(this) + 1;
@@ -182,7 +206,7 @@ public sealed class LevelSettingsRow : ObservableObject
     public string Label => _name.Length == 0 ? $"row {Position}" : $"row {Position} (\"{_name}\")";
 
     /// <summary>True when it isn't as the file has it.</summary>
-    public bool IsEdited => _loaded == null || _loaded != Setting || _hexBad;
+    public bool IsEdited => _loaded == null || _loaded != Setting || _hexBad || LevelBad;
 
     /// <summary>What is wrong with the row, or null.</summary>
     public string? Problem
@@ -194,6 +218,11 @@ public sealed class LevelSettingsRow : ObservableObject
             if (_owner.CountLevelName(_name) > 1) return $"\"{_name}\" is in this list twice.";
             if (_uses) return null;
             if (_hexBad) return "The flags word must be 1 to 8 hex digits, like 0x00100020.";
+            if (LevelBad)
+            {
+                return $"The area level must be a number from {BgdaExecutable.LevelRowsLeastLevel} to {BgdaExecutable.LevelRowsMostLevel}, like 6.";
+            }
+
             if (IsEdited && BgdaExecutable.LevelRowsActsOf(_flags).Count != 1)
             {
                 return "The flags word must hold exactly one act bit: 0x00080000 (Act 1), 0x00100000 (Act 2) or 0x00200000 (Act 3).";
@@ -210,11 +239,11 @@ public sealed class LevelSettingsRow : ObservableObject
         {
             if (BgdaExecutable.LevelRowsNameProblem(_name) != null) return "";
             var mine = _uses
-                ? $"Uses the {_row} row as it is: {NewAreasModel.DescribeFlags(StockFlags)}. Costs no room."
-                : $"Its own row, a copy of the {_row} row with the flags {NewAreasModel.HexOf(_flags)}: {NewAreasModel.DescribeFlags(_flags)}.";
+                ? $"Uses the {_row} row as it is: {NewAreasModel.DescribeFlags(StockFlags)}, area level {AreaLevelText}. Costs no room."
+                : $"Its own row, a copy of the {_row} row with the flags {NewAreasModel.HexOf(_flags)}: {NewAreasModel.DescribeFlags(_flags)}, area level {AreaLevelText.Trim()}.";
             var would = BgdaExecutable.LevelRowsStockRowFor(_name);
             var wouldText = would.Index == BgdaExecutable.LevelRowsStockTable.Count - 1 ? "the default row" : $"the {would.Name} row";
-            var text = $"{mine} Without this the game would give it {wouldText}: {NewAreasModel.DescribeFlags(would.Flags)}.";
+            var text = $"{mine} Without this the game would give it {wouldText}: {NewAreasModel.DescribeFlags(would.Flags)}, area level {NewAreasModel.LevelTextOf(would.Level)}.";
             foreach (var w in BgdaExecutable.LevelRowsNameWarnings(_name)) text += " " + w.Text;
             return text;
         }
@@ -225,7 +254,7 @@ public sealed class LevelSettingsRow : ObservableObject
         foreach (var p in new[]
                  {
                      nameof(Name), nameof(Kind), nameof(Row), nameof(Flags), nameof(CanEditFlags), nameof(Friendly), nameof(NoRecall),
-                     nameof(ActValue), nameof(FlagsText), nameof(Position), nameof(Label), nameof(Problem), nameof(Note)
+                     nameof(ActValue), nameof(AreaLevelText), nameof(FlagsText), nameof(Position), nameof(Label), nameof(Problem), nameof(Note)
                  })
         {
             OnPropertyChanged(p);
@@ -348,10 +377,83 @@ public sealed class SavedStateRow : ObservableObject
     }
 }
 
+/// <summary>One of the game's own levels in Act 1 or 2, in the grid that gives its room to a new one.</summary>
+public sealed class GameLevelRow : ObservableObject
+{
+    private readonly NewAreasModel _owner;
+    private string _blockText;
+
+    internal GameLevelRow(NewAreasModel owner, ActListLevel game, int block)
+    {
+        _owner = owner;
+        Game = game;
+        _blockText = NewAreasModel.NumberOf(block);
+    }
+
+    /// <summary>The level as the game has it.</summary>
+    internal ActListLevel Game { get; }
+
+    public string Name => Game.Name;
+
+    public int Act => Game.Act;
+
+    /// <summary>The block the game gives it.</summary>
+    public string GameBlockText => NewAreasModel.NumberOf(Game.Block);
+
+    /// <summary>Its block, as typed (the game's when nothing is taken from it).</summary>
+    public string BlockText
+    {
+        get => _blockText;
+        set
+        {
+            if (SetProperty(ref _blockText, value ?? "")) _owner.Edited();
+        }
+    }
+
+    /// <summary>The level with its block: the game's while the box doesn't read as a number.</summary>
+    internal ActListLevel Level => Game with { Block = NewAreasModel.TryParseNumber(_blockText, out var block) ? block : Game.Block };
+
+    /// <summary>Sets the block without telling the owner (for changing many at once).</summary>
+    internal void SetBlock(int block) => _blockText = NewAreasModel.NumberOf(block);
+
+    /// <summary>The bytes it gives up: "" for none.</summary>
+    public string GivenText => Level.Block < Game.Block ? NewAreasModel.NumberOf(Game.Block - Level.Block) : "";
+
+    /// <summary>The bytes its block has for objects.</summary>
+    public string RoomText => NewAreasModel.NumberOf(Math.Max(0, Level.Block - NewAreasModel.BlockOverhead));
+
+    /// <summary>The bytes of objects it had after a quick playthrough.</summary>
+    public string UsedText => BgdaExecutable.ActListsMeasuredUse(Name) is { } used ? NewAreasModel.NumberOf(used) : "not measured";
+
+    /// <summary>What is wrong with its block, or null.</summary>
+    public string? Problem =>
+        !NewAreasModel.TryParseNumber(_blockText, out _)
+            ? $"Type the block in bytes: a multiple of {BgdaExecutable.ActListsBlockStep}, from {NewAreasModel.NumberOf(BgdaExecutable.ActListsMinBlock)} to {GameBlockText}."
+            : BgdaExecutable.ActListsSettingsProblem(ActListsSettings.None with { Resized = new[] { Level } });
+
+    /// <summary>What a smaller block means for the level, or "".</summary>
+    public string Note
+    {
+        get
+        {
+            if (Level.Block >= Game.Block || Problem != null) return "";
+            if (BgdaExecutable.ActListsMeasuredUse(Name) is not { } used) return "Not measured, so how much it needs isn't known: better to leave it as it is.";
+            if (Level.Block - NewAreasModel.BlockOverhead < used)
+                return "Too small: its objects took more than this after a quick playthrough. The game would drop loot and bodies there, or crash.";
+            return Level.Block < BgdaExecutable.ActListsCarefulBlock(Name) ? "Little to spare: after a thorough playthrough the game may drop some loot and bodies there." : "";
+        }
+    }
+
+    internal void Refresh()
+    {
+        foreach (var p in new[] { nameof(BlockText), nameof(GivenText), nameof(RoomText), nameof(Problem), nameof(Note) }) OnPropertyChanged(p);
+    }
+}
+
 public sealed class NewAreasModel : ObservableObject
 {
     /// <summary>A block holds its size less this many bytes of objects and marks (0x450 for the automap, 0x18 besides).</summary>
-    internal const int BlockOverhead = 0x450 + 0x18;
+    internal const int BlockOverhead = BgdaExecutable.ActListsBlockOverhead;
 
     /// <summary>The automap's bytes at the end of a block.</summary>
     internal const int AutomapBytes = 0x450;
@@ -375,6 +477,8 @@ public sealed class NewAreasModel : ObservableObject
     private bool _ownNameAsKey;
     private LevelSettingsRow? _selectedLevel;
     private SavedStateRow? _selectedSaved;
+    private int _roomAct = 1;
+    private string? _findRoomText;
 
     public NewAreasModel(BgdaExecutable exe)
     {
@@ -414,6 +518,9 @@ public sealed class NewAreasModel : ObservableObject
         new NewAreasActChoice(3, "Act 3"), new NewAreasActChoice(4, "Act 4")
     };
 
+    /// <summary>The acts that are full, whose own levels can give room.</summary>
+    public static IReadOnlyList<NewAreasActChoice> RoomActChoices { get; } = SavedActChoices.Where(a => BgdaExecutable.ActListsCanResize(a.Value)).ToList();
+
     // ═══════════════════════════════ small helpers (static, so the checks can use them) ═══════════════════════════════
 
     /// <summary>"0x00100020".</summary>
@@ -443,6 +550,14 @@ public sealed class NewAreasModel : ObservableObject
         return true;
     }
 
+    /// <summary>"6", "7.5".</summary>
+    public static string LevelTextOf(float level) => level.ToString("0.###", CultureInfo.InvariantCulture);
+
+    /// <summary>An area level: a number from 1 to 30, with a decimal point (or a comma) if wanted.</summary>
+    public static bool TryParseLevel(string? text, out float level) =>
+        float.TryParse((text ?? "").Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out level) &&
+        level >= BgdaExecutable.LevelRowsLeastLevel && level <= BgdaExecutable.LevelRowsMostLevel;
+
     /// <summary>What a flags word says, in words: "friendly, Act 2", "hostile, Act 3, no Recall".</summary>
     public static string DescribeFlags(uint flags)
     {
@@ -462,7 +577,7 @@ public sealed class NewAreasModel : ObservableObject
     public string Intro =>
         "A level the game doesn't know, a new GOB added to the disc, needs two things from the executable. Level settings say what " +
         "kind of area it is. Saved state makes the game keep it between visits and in the save. Each is a patch of its own, put in, " +
-        "changed or taken out here, in game code nothing runs. Nothing is written until you save, and the patch notes name both.";
+        "changed or taken out here. Nothing is written until you save, and the patch notes name both.";
 
     public string LevelsHeading => "LEVEL SETTINGS";
 
@@ -480,10 +595,19 @@ public sealed class NewAreasModel : ObservableObject
         "Recall potion takes the heroes: Act 1 the Tavern, Act 2 the Mine Camp, Act 3 swamp1. The game reads the act bits in other " +
         "places too, and what else they change isn't known. No Recall sets the row's no-Recall bit. The whole flags word is shown in " +
         "hex and can be typed: the boxes and the word stay in step.",
-        $"A level that uses one of the game's rows as it is costs no room, and its boxes show that row's flags. A row of its own is " +
-        $"a copy of the row it is copied from with these flags, and uses one of {_exe.LevelRowSlots} row slots; levels " +
+        AreaLevelTip,
+        $"A level that uses one of the game's rows as it is costs no room, and its boxes show that row's settings. A row of its own is " +
+        $"a copy of the row it is copied from with these settings, and uses one of {_exe.LevelRowSlots} row slots; levels " +
         $"that ask for the same settings share one. At most {BgdaExecutable.LevelRowsMostLevels} levels fit."
     };
+
+    /// <summary>What the area level is, and the game's own.</summary>
+    public static string AreaLevelTip { get; } =
+        "Area level: how strong the monsters are and what they are worth. Their health, damage and experience are worked out from it together with " +
+        "the act, so the same number means much stronger monsters in Act 3 than in Act 1. The game's own: " +
+        string.Join("; ", new[] { 1, 2, 3 }.Select(act => $"Act {act} " + string.Join(", ", BgdaExecutable.LevelRowsStockTable
+            .Where(l => BgdaExecutable.LevelRowsActsOf(l.Flags)[0] == act && l.Name is not ("default" or "tutor") && (l.Flags & BgdaExecutable.LevelFlagPeaceful) == 0)
+            .Select(l => $"{l.Name} {LevelTextOf(l.Level)}")))) + ".";
 
     public string AddLevelTip =>
         $"Adds a level: its own row copied from the default row (hostile, Act 3). At most {BgdaExecutable.LevelRowsMostLevels} levels fit.";
@@ -499,14 +623,12 @@ public sealed class NewAreasModel : ObservableObject
         "every time it is entered.",
         $"Each act has a fixed budget: the blocks of its levels add up to at most {NumberOf(BgdaExecutable.ActListsCap)} bytes (that " +
         $"number sizes the save file), and an act holds {BgdaExecutable.ActListsMaxLevels} levels at most. Acts 1 and 2 are full, so a " +
-        "level can only be added to them by taking room from another level, which this tab doesn't do. A block is a multiple of " +
+        "level added to one of them takes its room from the act's own levels, further down. A block is a multiple of " +
         $"{BgdaExecutable.ActListsBlockStep} bytes, at least {NumberOf(BgdaExecutable.ActListsMinBlock)}. The table below follows your edits.",
         "Once a game has stored a level, the level is rebuilt from the save and its objects.ob isn't read, so later changes to the " +
         "level's objects don't show in that game: use a save from before, or one in another act. Entering a level that is in another " +
-        "act's list changes the current act and clears the state stored for the act the heroes came from.",
-        "Because Acts 1 and 2 are full, a new area that the heroes reach from Act 1 or Act 2 levels can't keep its state safely with this " +
-        "tab: it could only go in Act 3's or Act 4's list, and entering it would then switch the game to that act and clear the state " +
-        "stored for the act the heroes came from."
+        "act's list changes the current act and clears the state stored for the act the heroes came from, so put a level in the list of the " +
+        "act the heroes are in when they reach it."
     };
 
     /// <summary>The warning about a block that is too small (shown in the warning colour); the three outcomes are alternatives, as the sources give them.</summary>
@@ -519,11 +641,30 @@ public sealed class NewAreasModel : ObservableObject
         "level's. The game's own levels avoid this by their margins. shells1 needed 4,876 of its 5,528 bytes after only several kills " +
         "(93 records: the level's own, the three heroes, the loot and the debris), so give a level more than you think it needs.";
 
-    public string AddSavedTip => "Adds a level to an act's list: Act 3 with a block of 6,656 bytes. Acts 1 and 2 are full.";
+    public string AddSavedTip =>
+        "Adds a level to an act's list: Act 3 with a block of 6,656 bytes. In Acts 1 and 2, which are full, the act's own levels have to give it the room.";
 
     public string RemoveSavedTip => "Takes the selected level out of its act's list; saving gives the game's own bytes back for it.";
 
     public string ActTableHeading => "WHAT EACH ACT WOULD HOLD";
+
+    public string RoomHeading => "ROOM IN ACTS 1 AND 2";
+
+    public string RoomIntroText => string.Join("\n",
+        "Acts 1 and 2 are full, but some of their levels have more room than they need. Give the new level its block above, then lower the blocks of " +
+        $"the act's own levels here until the act comes to {NumberOf(BgdaExecutable.ActListsCap)} bytes again. Find the room does it for you: it takes what is " +
+        "missing from the levels that need theirs least.",
+        "Used is what each level's objects took after a quick playthrough with three heroes: some enemies killed, some chests opened, some loot left. " +
+        "A thorough one takes more. So Find the room leaves each level three tenths more than that (the Town, the Tavern and the Mine Camp half again, " +
+        "as people are often added there) and takes nothing from a level that wasn't measured.",
+        "Games that are saved already go on as they were: the levels they have stored keep their old blocks, and as long as one of those isn't the size " +
+        "it has here, a level added to the act isn't stored in them and starts fresh on every visit. In a new game everything is stored.",
+        "The game's own levels can only be made smaller than the game has them, never bigger: in a game that is saved already a bigger one could run past " +
+        "the end of the saved area." + (_exe.Version == BgdaVersion.Us ? "\nThis has been played on the EU version; on the US one it has only been checked outside the game." : ""));
+
+    public string FindRoomTip => "Takes what the act is over by from its own levels, most from those that have the most room for what they used.";
+
+    public string GiveBackTip => "Gives every level of this act the block the game gives it.";
 
     public string FallbackText => "Use a level's own name as its name on the save/load screen when the game has none for it";
 
@@ -537,6 +678,27 @@ public sealed class NewAreasModel : ObservableObject
     public ObservableCollection<LevelSettingsRow> Levels { get; } = new();
 
     public ObservableCollection<SavedStateRow> Saved { get; } = new();
+
+    /// <summary>The game's own levels of Acts 1 and 2.</summary>
+    internal IReadOnlyList<GameLevelRow> GameLevels { get; private set; } = Array.Empty<GameLevelRow>();
+
+    /// <summary>The act whose own levels are shown: 1 or 2.</summary>
+    public int RoomAct
+    {
+        get => _roomAct;
+        set
+        {
+            if (!BgdaExecutable.ActListsCanResize(value) || !SetProperty(ref _roomAct, value)) return;
+            _findRoomText = null;
+            RoomRows = RowsOf(value);
+            foreach (var p in new[] { nameof(RoomRows), nameof(RoomStatus), nameof(CanFindRoom), nameof(CanGiveBack) }) OnPropertyChanged(p);
+        }
+    }
+
+    /// <summary>That act's own levels.</summary>
+    public IReadOnlyList<GameLevelRow> RoomRows { get; private set; } = Array.Empty<GameLevelRow>();
+
+    private List<GameLevelRow> RowsOf(int act) => GameLevels.Where(r => r.Act == act).ToList();
 
     public LevelSettingsRow? SelectedLevel
     {
@@ -593,12 +755,20 @@ public sealed class NewAreasModel : ObservableObject
 
     public bool CanRemoveSaved => SavedUsable && SelectedSaved != null;
 
+    /// <summary>The bytes the act shown is over by (negative: left over), or 0 when it can't be worked out.</summary>
+    private int RoomOver => -(int)(_budget?.FirstOrDefault(b => b.Act == _roomAct)?.RoomUnderCap ?? 0);
+
+    public bool CanFindRoom => SavedUsable && RoomOver > 0 && RoomRows.All(r => r.Problem == null);
+
+    public bool CanGiveBack => SavedUsable && RoomRows.Any(r => r.BlockText != r.GameBlockText);
+
     /// <summary>Saving changes the level settings in the executable.</summary>
     public bool LevelsChanged => LevelsUsable && !LevelSettings().SequenceEqual(_loadedLevels);
 
     /// <summary>Saving changes the act lists in the executable.</summary>
     public bool SavedChanged =>
-        SavedUsable && (_ownNameAsKey != _loadedSaved.OwnNameAsKey || !SavedLevels().SequenceEqual(_loadedSaved.Levels));
+        SavedUsable && (_ownNameAsKey != _loadedSaved.OwnNameAsKey || !SavedLevels().SequenceEqual(_loadedSaved.Levels) ||
+                        !ResizedLevels().SequenceEqual(_loadedSaved.Resized.Where(IsResized)));
 
     /// <summary>Saving changes something on this tab.</summary>
     public bool Changed => LevelsChanged || SavedChanged;
@@ -607,6 +777,13 @@ public sealed class NewAreasModel : ObservableObject
 
     /// <summary>The levels of the Saved state grid whose block boxes read as numbers.</summary>
     private List<ActListLevel> SavedLevels() => Saved.Select(r => r.Level).OfType<ActListLevel>().ToList();
+
+    /// <summary>The game's own levels whose blocks aren't the game's, in the lists' order.</summary>
+    private List<ActListLevel> ResizedLevels() => GameLevels.Select(r => r.Level).Where(IsResized).ToList();
+
+    private bool IsResized(ActListLevel level) => GameLevels.First(r => r.Name == level.Name).Game.Block != level.Block;
+
+    private ActListsSettings SavedSettings() => new(_ownNameAsKey, SavedLevels()) { Resized = ResizedLevels() };
 
     internal int CountLevelName(string name) => Levels.Count(r => r.Name == name);
 
@@ -630,7 +807,7 @@ public sealed class NewAreasModel : ObservableObject
         {
             return $"Act {act}'s blocks would come to {NumberOf(row.Sum)} bytes, {NumberOf(-row.RoomUnderCap)} over the " +
                    $"{NumberOf(BgdaExecutable.ActListsCap)} the game allows" +
-                   (act is 1 or 2 ? " (Acts 1 and 2 are full)." : ".");
+                   (BgdaExecutable.ActListsCanResize(act) ? ". The act's own levels have to give them: see Room in Acts 1 and 2, below." : ".");
         }
 
         return null;
@@ -662,27 +839,35 @@ public sealed class NewAreasModel : ObservableObject
             foreach (var l in _loadedSaved.Levels) Saved.Add(new SavedStateRow(this, l, l));
         }
 
+        GameLevels = RoomActChoices.SelectMany(a => BgdaExecutable.ActListsStockLevels(a.Value))
+            .Select(l => new GameLevelRow(this, l, _loadedSaved.Resized.FirstOrDefault(r => r.Name == l.Name)?.Block ?? l.Block)).ToList();
+        // the act that has something to show, the first one otherwise
+        _roomAct = _loadedSaved.Levels.Concat(_loadedSaved.Resized).Select(l => l.Act).Where(BgdaExecutable.ActListsCanResize).DefaultIfEmpty(1).Min();
+        RoomRows = RowsOf(_roomAct);
+
         _ownNameAsKey = _loadedSaved.OwnNameAsKey;
         _selectedLevel = null;
         _selectedSaved = null;
         _loading = false;
         Edited();
-        foreach (var p in new[] { nameof(OwnNameAsKey), nameof(SelectedLevel), nameof(SelectedSaved) }) OnPropertyChanged(p);
+        foreach (var p in new[] { nameof(OwnNameAsKey), nameof(SelectedLevel), nameof(SelectedSaved), nameof(RoomAct), nameof(RoomRows) }) OnPropertyChanged(p);
     }
 
     /// <summary>A row was added, taken out or edited: everything that follows from the rows is worked out again.</summary>
     internal void Edited()
     {
         if (_loading) return;
+        _findRoomText = null;
         Recompute();
         foreach (var r in Levels) r.Refresh();
         foreach (var r in Saved) r.Refresh();
+        foreach (var r in GameLevels) r.Refresh();
         foreach (var p in new[]
                  {
                      nameof(LevelsStatus), nameof(SavedStatus), nameof(ActTable), nameof(Changed), nameof(LevelsChanged),
                      nameof(SavedChanged), nameof(LevelsLocked), nameof(SavedLocked), nameof(LevelsUsable), nameof(SavedUsable),
                      nameof(CanAddLevel), nameof(CanRemoveLevel), nameof(CanAddSaved), nameof(CanRemoveSaved), nameof(LevelsStateText),
-                     nameof(SavedStateText)
+                     nameof(SavedStateText), nameof(RoomStatus), nameof(CanFindRoom), nameof(CanGiveBack), nameof(SavedCaution)
                  })
         {
             OnPropertyChanged(p);
@@ -722,17 +907,17 @@ public sealed class NewAreasModel : ObservableObject
         _savedProblem = null;
         if (SavedUsable)
         {
-            var levels = SavedLevels();
-            _budget = _exe.ActListsBudget(new ActListsSettings(false, levels));
+            var settings = SavedSettings();
+            _budget = _exe.ActListsBudget(settings);
             ActTable = (_budget ?? Array.Empty<ActListsBudgetRow>()).Select(b => new ActBudgetLine(
                 $"Act {b.Act}", b.Levels.ToString(CultureInfo.InvariantCulture), NumberOf(b.Sum),
                 b.RoomUnderCap < 0 ? $"over by {NumberOf(-b.RoomUnderCap)}" : NumberOf(b.RoomUnderCap),
                 b.SlotsLeft < 0 ? $"over by {-b.SlotsLeft}" : b.SlotsLeft.ToString(CultureInfo.InvariantCulture))).ToList();
-            if (Saved.All(r => r.Problem == null) && SavedChanged)
+            if (Saved.All(r => r.Problem == null) && GameLevels.All(r => r.Problem == null) && SavedChanged)
             {
                 try
                 {
-                    Trial().SetActLists(new ActListsSettings(_ownNameAsKey, levels));
+                    Trial().SetActLists(settings);
                 }
                 catch (Exception e) when (e is ArgumentException or InvalidOperationException)
                 {
@@ -784,7 +969,69 @@ public sealed class NewAreasModel : ObservableObject
         SelectedSaved = Saved.Count == 0 ? null : Saved[Math.Min(at, Saved.Count - 1)];
     }
 
+    /// <summary>Takes what the act shown is over by from its own levels (<see cref="BgdaExecutable.ActListsFindRoom"/>).</summary>
+    public void FindRoom()
+    {
+        if (!CanFindRoom) return;
+        var over = RoomOver;
+        var (levels, missing) = BgdaExecutable.ActListsFindRoom(RoomRows.Select(r => r.Level).ToList(), over);
+        for (var i = 0; i < levels.Count; i++) RoomRows[i].SetBlock(levels[i].Block);
+        Edited();
+        if (missing == 0) return;
+        _findRoomText = $"Act {_roomAct}'s own levels can spare {(missing == over ? "nothing" : $"only {NumberOf(over - missing)} bytes")} more, so it is still {NumberOf(missing)} over. " +
+                        "Give the new level less, or take more by hand from levels you know have room.";
+        OnPropertyChanged(nameof(RoomStatus));
+    }
+
+    /// <summary>Gives the act shown's own levels their blocks back.</summary>
+    public void GiveBack()
+    {
+        if (!CanGiveBack) return;
+        foreach (var r in RoomRows) r.SetBlock(r.Game.Block);
+        Edited();
+    }
+
     // ═══════════════════════════════ what the tab says ═══════════════════════════════
+
+    /// <summary>How the act shown stands.</summary>
+    public string RoomStatus
+    {
+        get
+        {
+            if (!SavedUsable || _budget == null) return "";
+            if (_findRoomText != null) return _findRoomText;
+            var cap = NumberOf(BgdaExecutable.ActListsCap);
+            return RoomOver switch
+            {
+                > 0 => $"Act {_roomAct} is {NumberOf(RoomOver)} bytes over: take them from the levels below, or press Find the room.",
+                < 0 => $"Act {_roomAct} has {NumberOf(-RoomOver)} bytes left: give them to the new level, or back to the act's own.",
+                _ => CanGiveBack ? $"Act {_roomAct} comes to {cap} bytes, as it should." : $"Act {_roomAct} is as the game has it: full, at {cap} bytes."
+            };
+        }
+    }
+
+    /// <summary>A warning when saving would let games that are saved already store past the end of the saved area, or null.</summary>
+    public string? SavedCaution
+    {
+        get
+        {
+            if (!SavedChanged) return null;
+            var after = SavedSettings();
+            var lines = new List<string>();
+            foreach (var act in SavedActChoices)
+            {
+                var over = BgdaExecutable.ActListsSavedGamesOverrun(_loadedSaved, after, act.Value);
+                if (over == 0) continue;
+                var names = _loadedSaved.Levels.Where(l => l.Act == act.Value && (after.Levels.FirstOrDefault(a => a.Name == l.Name)?.Block ?? 0) < l.Block).Select(l => l.Name).ToList();
+                var who = names.Count > 0 ? string.Join(" or ", names) : $"one of {act.Text}'s levels";
+                lines.Add($"After this change, don't carry on with a game that has been in {who}: it has stored that level with the block this executable gives it, so {act.Text} " +
+                          $"could run up to {NumberOf(over)} bytes past the end of the saved area, which can crash the game or spoil the save. Start a new game, or load a save from " +
+                          $"before {(names.Count == 1 ? names[0] : "then")}{(names.Count == 1 ? " was entered" : "")}.");
+            }
+
+            return lines.Count == 0 ? null : string.Join("\n", lines);
+        }
+    }
 
     /// <summary>What the file has, for the top of the Level settings group.</summary>
     public string LevelsStateText
@@ -839,7 +1086,8 @@ public sealed class NewAreasModel : ObservableObject
             if (SavedLocked) return _savedDetail + " The act lists can't be put in, changed or taken out here, and saving leaves those bytes as they are.";
             var names = _loadedSaved.Levels.Select(l => $"{l.Name} in Act {l.Act}").ToList();
             var inFile = _savedState == ActListsState.On
-                ? $"In this executable: {names.Count} level{(names.Count == 1 ? "" : "s")} added to the act lists ({string.Join(", ", names)})" +
+                ? $"In this executable: {names.Count} level{(names.Count == 1 ? "" : "s")} added to the act lists{(names.Count == 0 ? "" : $" ({string.Join(", ", names)})")}" +
+                  (_loadedSaved.Resized.Count == 0 ? "" : $", with room taken from {string.Join(", ", _loadedSaved.Resized.Select(l => l.Name))}") +
                   (_loadedSaved.OwnNameAsKey ? ", and the save/load screen's fallback." : ".")
                 : "Not in this executable: the four act lists are the game's own, so a new level starts fresh every time.";
             return SavedBlocked ? inFile + " Can't be put in: " + _savedCantGoIn : inFile;
@@ -854,9 +1102,11 @@ public sealed class NewAreasModel : ObservableObject
             if (!SavedUsable) return "";
             if (_savedProblem != null) return "Can't be saved: " + _savedProblem;
             if (!SavedChanged) return "";
-            return Saved.Count == 0 && !_ownNameAsKey
+            var resized = ResizedLevels().Count;
+            return Saved.Count == 0 && resized == 0 && !_ownNameAsKey
                 ? "Saving takes the act lists out."
-                : $"Saving writes {Saved.Count} level{(Saved.Count == 1 ? "" : "s")}{(_ownNameAsKey ? " and the save/load screen's fallback" : "")}.";
+                : $"Saving writes {Saved.Count} level{(Saved.Count == 1 ? "" : "s")}{(resized > 0 ? $", with room from {resized} of the game's own" : "")}" +
+                  $"{(_ownNameAsKey ? " and the save/load screen's fallback" : "")}.";
         }
     }
 
@@ -892,9 +1142,14 @@ public sealed class NewAreasModel : ObservableObject
                 if (r.Problem is { } p) throw new ArgumentException($"New Areas tab, saved state, {r.Label}: {p}");
             }
 
+            foreach (var r in GameLevels)
+            {
+                if (r.Problem is { } p) throw new ArgumentException($"New Areas tab, room in Act {r.Act}, {r.Name}: {p}");
+            }
+
             if (SavedChanged)
             {
-                var wanted = new ActListsSettings(_ownNameAsKey, SavedLevels());
+                var wanted = SavedSettings();
                 if (_exe.ActListsProblem(wanted) is { } why) throw new ArgumentException("New Areas tab, saved state: " + why);
                 acts = wanted;
             }

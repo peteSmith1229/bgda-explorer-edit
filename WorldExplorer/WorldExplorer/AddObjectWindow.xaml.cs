@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Dialogue;
 using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.Models;
 using JetBlackEngineLib.Data.World;
@@ -38,6 +39,8 @@ public partial class AddObjectWindow : Window
     private readonly GobFile? _gob;
     private readonly List<ClassChoice> _classes;
     private readonly string? _dataPath;
+    private readonly BgdaVersion _version;
+    private readonly Func<LevelText?> _levelText;
     private readonly string _propertiesHint;
     private string? _presetShown;
 
@@ -65,14 +68,19 @@ public partial class AddObjectWindow : Window
     /// <param name="archive">An archive to start with: its classes, or its models when no class uses it.</param>
     /// <param name="dataPath">The game's data folder, where an ItemProp's item is checked against the executable next to it.</param>
     /// <param name="version">The version of the game the level is for: its disc has the archives the GOB lacks.</param>
+    /// <param name="levelText">Reads the level's text, to show and measure the prompt a message= names.</param>
     public AddObjectWindow(GobFile? gob, (float X, float Y, float Z) position, double facing, string placementHint,
-        string? archive = null, string? dataPath = null, BgdaVersion version = BgdaVersion.Eu)
+        string? archive = null, string? dataPath = null, BgdaVersion version = BgdaVersion.Eu, Func<LevelText?>? levelText = null)
     {
         InitializeComponent();
         Infrastructure.WindowSize.Remember(this);
         ThemeManager.Attach(this);
         _gob = gob;
         _dataPath = dataPath;
+        _version = version;
+        // (read once, when a prompt is first typed: nothing changes it while the window is open)
+        var text = new Lazy<LevelText?>(() => levelText?.Invoke());
+        _levelText = () => text.Value;
         _discArchives = BgdaDisc.Archives(version);
         _propertiesHint = PropertiesHint.Text;
 
@@ -563,7 +571,7 @@ public partial class AddObjectWindow : Window
     /// <summary>
     /// For an ItemProp, what the game lays with the properties as typed; for a Beholder (Mini Beholder too), whether it is
     /// Xantam or a mini beholder and how big; for a spider, whether it is a Sword or Phase Spider; for a monster, whether it is a
-    /// Champion; and what is wrong with them.
+    /// Champion; for any object, how wide its prompt is on its line and when its deathScript runs; and what is wrong with them.
     /// </summary>
     private void UpdateItemPropNote()
     {
@@ -579,9 +587,10 @@ public partial class AddObjectWindow : Window
             var properties = PropertiesBox.Text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).ToList();
             note = LevelObjectChecks.Describe(choice.Class.Name, properties, App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
                 new[] { _dataPath, App.Settings.Get("Files.DataPath", "") });
+            note = LevelObjectNotes.AddTo(note, choice.Class.Name, properties, _version, _levelText);
         }
 
-        PropertiesHint.Text = note?.Note ?? _propertiesHint;
+        PropertiesHint.Text = note is { Note.Length: > 0 } ? note.Note : _propertiesHint;
         ItemPropProblem.Text = note?.Problem ?? "";
         ItemPropProblem.Visibility = note?.Problem == null ? Visibility.Collapsed : Visibility.Visible;
     }

@@ -132,6 +132,8 @@ public partial class BgdaExecutable
         Words(ActListsPatch.NameWord1);
         Words(ActListsPatch.NameWord2);
         foreach (var i in ActListsPatch.Candidates) Bytes(Pool4.Stretches[i].Start, Pool4.Stretches[i].End - Pool4.Stretches[i].Start);
+        Bytes(ActListsPatch.Region, ActListsPatch.Act4List - ActListsPatch.Region);
+        Bytes(ActListsPatch.Store, ActListsPatch.StoreEnd - ActListsPatch.Store);
 
         Words(ItemPropFixVa);
         foreach (var hook in SpiderPatch.Hooks) Words(hook.Va);
@@ -187,13 +189,24 @@ public partial class BgdaExecutable
         }
     }
 
-    /// <summary>The act lists' own copies of an act's list; the rest of their stretches are names.</summary>
+    /// <summary>
+    /// The act lists' own copies of an act's list; the rest of their stretches are names. Acts 1's and 2's, when they are written anew, are
+    /// where the game has them, with their names after them. (The function that stores a level, which changes with them, is code like any other.)
+    /// </summary>
     private void UsActLists(UsShape shape)
     {
         var state = GetActListsState(out var detail);
         if (state == ActListsState.Off) return;
         if (state != ActListsState.On) throw new UsConversionException("the levels' saved state isn't as WorldExplorer writes it (" + detail.TrimEnd('.') + ")");
-        for (var act = 0; act < 4; act++)
+        var packed = ActListsPacked();
+        if (packed)
+        {
+            var end = (int)VaWord(ActListsPatch.Pointers + 4) + 8 * (int)VaWord(ActListsPatch.Counts + 4);
+            shape.Tables.Add((ActListsPatch.Region, end));
+            if (end < ActListsPatch.Act4List) shape.Text.Add((end, ActListsPatch.Act4List));
+        }
+
+        for (var act = packed ? 2 : 0; act < 4; act++)
         {
             var list = (int)VaWord(ActListsPatch.Pointers + 4 * act);
             if (list == ActListsPatch.StockPointers[act]) continue;

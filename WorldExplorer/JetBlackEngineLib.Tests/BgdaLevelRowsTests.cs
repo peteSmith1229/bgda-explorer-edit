@@ -10,7 +10,7 @@ namespace JetBlackEngineLib.Tests;
 
 /// <summary>
 /// Settings for new levels (BgdaExecutable.LevelRows.cs) on the stock PAL executable in Test_files (skipped when it is not
-/// present): what WorldExplorer writes is levelrows.py's (version rows1), the addresses are the ones worked out by hand in
+/// present): what WorldExplorer writes is levelrows.py's (version rows2; without an area level its files are rows1's), the addresses are the ones worked out by hand in
 /// levelrows' expected_layout.json, taking it out gives the game's bytes back, the settings read back, every refusal leaves
 /// the file as it was, a test build's tripwires count as free, and every other patch leaves it alone and it leaves them.
 /// </summary>
@@ -211,7 +211,7 @@ public class BgdaLevelRowsTests
     [Test]
     public void ItsConstantsAreTheOraclesAndThePoolsOwn()
     {
-        Assert.That(BgdaExecutable.LevelRowsVersion, Is.EqualTo("rows1"));
+        Assert.That(BgdaExecutable.LevelRowsVersion, Is.EqualTo("rows2"));
         Assert.That(BgdaExecutable.LevelRowsNameMax, Is.EqualTo(8));
         Assert.That(BgdaExecutable.LevelRowsPoolStretches, Is.EqualTo(15));
         Assert.That(BgdaExecutable.LevelRowsPoolBytes, Is.EqualTo(960));
@@ -933,6 +933,93 @@ public class BgdaLevelRowsTests
         Assert.That(reopened.GetLevelRowSettings(), Is.EqualTo(Delivered()));
         reopened.RemoveLevelRows();
         Assert.That(SaveAndReopen(reopened, "held-1-out").Bytes, Is.EqualTo(_stockBytes));
+    }
+
+    // ─────────────────────────────── an area level of its own ───────────────────────────────
+
+    /// <summary>The house and the docks, as played on 24 December 2026.</summary>
+    private static List<LevelRowSetting> Docks() => new()
+    {
+        LevelRowSetting.OwnRow("dwarfhse", "default", 0x00100020), LevelRowSetting.OwnRow("docks1", "default", 0x00080000, 6)
+    };
+
+    [Test]
+    public void AnAreaLevelIsLevelrowsPys()
+    {
+        // levelrows.py rows2 on the stock file and on the tripwire file
+        var halves = new List<LevelRowSetting>
+        {
+            LevelRowSetting.OwnRow("a", "thieves1", 0x00080000, 7.5f), LevelRowSetting.OwnRow("b", "default", 0x00200000, 30), LevelRowSetting.OwnRow("c", "sewer1", 0x00080000, 1)
+        };
+        foreach (var (name, levels, md5) in new[] { ("docks", Docks(), "c6954c7f8642995837bb505e2b65ca96"), ("halves", halves, "03d2774fab9fa6c59e7ceab32ff6c3c9") })
+        {
+            var exe = Stock();
+            exe.SetLevelRows(levels);
+            var (saved, bytes) = SaveAndReopen(exe, "level-" + name);
+            Assert.That(Md5(bytes), Is.EqualTo(md5), name);
+            Assert.That(saved.GetLevelRows().Select(e => e.Level), Is.EqualTo(levels.Select(l => l.Level ?? 1)), name);
+            foreach (var e in saved.GetLevelRows())
+                Assert.That(BitConverter.ToSingle(bytes, e.RowAt + 4 - FileOffset), Is.EqualTo(e.Level), $"{name}: {e.Name}'s row");
+            saved.SetLevelRows(saved.GetLevelRowSettings());
+            Assert.That(SaveAndReopen(saved, "level-again").Bytes, Is.EqualTo(bytes), name + ": what is read writes the same");
+            saved.RemoveLevelRows();
+            Assert.That(SaveAndReopen(saved, "level-out").Bytes, Is.EqualTo(_stockBytes), name);
+        }
+
+        // sewer1's row differs from tutor's in its level alone besides bytes that differ too, so "c" is still sewer1's; a level that is the base's own is no change
+        var back = Stock();
+        back.SetLevelRows(Docks());
+        Assert.That(back.GetLevelRowSettings(), Is.EqualTo(Docks()));
+        Assert.That(back.GetLevelRows().Select(e => (e.Base, e.OwnLevel)), Is.EqualTo(new (string?, bool)[] { ("default", false), ("default", true) }));
+        back.SetLevelRows(new List<LevelRowSetting> { LevelRowSetting.OwnRow("x", "default", 0x00080000, 1) });
+        Assert.That(back.GetLevelRowSettings().Single(), Is.EqualTo(LevelRowSetting.OwnRow("x", "default", 0x00080000)));
+        // two levels that differ in their area level alone have a row each
+        back.SetLevelRows(new List<LevelRowSetting> { LevelRowSetting.OwnRow("x", "default", 0x00080000, 2), LevelRowSetting.OwnRow("y", "default", 0x00080000, 3), LevelRowSetting.OwnRow("z", "default", 0x00080000, 2) });
+        Assert.That(back.GetLevelRows().Select(e => e.RowAt).Distinct().Count(), Is.EqualTo(2));
+        Assert.That(back.GetLevelRows().Select(e => e.Level), Is.EqualTo(new[] { 2f, 3f, 2f }));
+    }
+
+    [Test]
+    public void TheGamesAreaLevels()
+    {
+        var levels = BgdaExecutable.LevelRowsStockTable.ToDictionary(r => r.Name, r => r.Level);
+        Assert.That(new[] { "cellar", "sewer1", "sewer2", "crypt1", "crypt2", "thieves1", "thieves2", "thieves3", "mine1", "burnfrst", "icecave3", "swamp1", "towert", "default" }
+            .Select(n => levels[n]), Is.EqualTo(new[] { 1f, 2, 3, 4, 5, 6, 7, 8, 7, 10, 13, 2, 15, 1 }));
+        foreach (var r in BgdaExecutable.LevelRowsStockTable)
+            Assert.That(BitConverter.ToSingle(_stockBytes, Table + RowSize * r.Index + 4 - FileOffset), Is.EqualTo(r.Level), r.Name);
+    }
+
+    [Test]
+    public void ItRefusesAreaLevelsOutOfRange()
+    {
+        foreach (var level in new[] { 0f, 0.5f, 30.5f, -1f, float.NaN, float.PositiveInfinity })
+        {
+            var exe = Stock();
+            var bad = new List<LevelRowSetting> { LevelRowSetting.OwnRow("x", "default", 0x00080000, level) };
+            Assert.That(exe.LevelRowsProblem(bad), Does.Contain("from 1 to 30"), level.ToString());
+            Assert.Throws<ArgumentException>(() => exe.SetLevelRows(bad));
+        }
+
+        Assert.That(Stock().LevelRowsProblem(new[] { LevelRowSetting.UsingRow("x", "crypt1") with { Level = 6 } }), Does.Contain("as it is"));
+
+        // one in a file is not what WorldExplorer writes
+        var docks = Stock();
+        docks.SetLevelRows(Docks());
+        var (_, bytes) = SaveAndReopen(docks, "level-range");
+        BitConverter.GetBytes(99f).CopyTo(bytes, docks.GetLevelRows()[1].RowAt + 4 - FileOffset);
+        var path = Path.Combine(_workDir, "level-99");
+        File.WriteAllBytes(path, bytes);
+        Assert.That(BgdaExecutable.Open(path).GetLevelRowsState(out var detail), Is.EqualTo(LevelRowsState.Unrecognized));
+        Assert.That(detail, Does.Contain("from 1 to 30"));
+    }
+
+    [Test]
+    public void ThePatchNotesNameTheAreaLevel()
+    {
+        var with = Stock();
+        with.SetLevelRows(Docks());
+        var lines = BgdaPatchNotes.Compare(Stock(), with).Changes.Single(c => c.Title == BgdaExecutable.LevelRowsName).Lines;
+        Assert.That(lines, Is.EqualTo(new[] { "dwarfhse: its own row, from default, flags 0x00100020", "docks1: its own row, from default, flags 0x00080000, area level 6" }));
     }
 
     [Test]

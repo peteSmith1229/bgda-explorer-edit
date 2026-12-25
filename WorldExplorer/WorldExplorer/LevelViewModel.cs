@@ -851,7 +851,8 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
 
     // ── The collision map (CollisionWindow) ──────────────────────────────────────────────────────
 
-    private bool IsDarkAlliance =>
+    /// <summary>True for a level of Dark Alliance (the only game whose objects and texts are known).</summary>
+    public bool IsDarkAlliance =>
         (MainViewModel.World?.EngineVersion ?? App.Settings.Get<EngineVersion>("Core.EngineVersion")) == EngineVersion.DarkAlliance;
 
     string? ICollisionLevel.LevelName => WorldNode?.Label;
@@ -892,6 +893,20 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     /// <summary>The version of Dark Alliance the level is for.</summary>
     public BgdaVersion GameVersion => MainViewModel?.World?.GameVersion ?? BgdaVersion.Eu;
 
+    /// <summary>The level's text as it is now, with GTEXT behind it, or null when it can't be read.</summary>
+    public LevelText? ReadLevelText()
+    {
+        if (WorldNode == null || !IsDarkAlliance) return null;
+        try
+        {
+            return LevelText.Read(WorldNode.LmpFileProperty, MainViewModel.GameTextOfFile());
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
     BgdaLevelCheckInput? ICollisionLevel.MakeCheckInput(BgdaCollisionReach? reach)
     {
         if (WorldNode == null || !IsDarkAlliance) return null;
@@ -899,15 +914,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         var world = MainViewModel.World;
         var gob = world?.WorldGob;
 
-        LevelText? text = null;
-        try
-        {
-            text = LevelText.Read(lmp, MainViewModel.GameTextOfFile());
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            // Without the level's text, keys aren't checked.
-        }
+        var text = ReadLevelText(); // without it, keys aren't checked and prompts aren't measured
 
         // The levels there are: the GOBs in the game's data folder.
         List<string>? levels = null;
@@ -938,6 +945,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
             EntryNames = lmp.EffectiveEntryNames(),
             Entry = lmp.GetEntryBytes,
             TextExists = text == null ? null : key => text.Get(key, 0) != null,
+            Text = text == null ? null : text.Get,
             GobArchives = gob?.Directory.Keys.ToList() ?? new List<string> { lmp.Name },
             GobEntryNames = gobEntries,
             Levels = levels,

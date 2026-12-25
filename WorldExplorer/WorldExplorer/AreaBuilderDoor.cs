@@ -1,6 +1,10 @@
 // One side of a way between two levels, as it is filled in in Build Area: no window in it, so it can be tested.
 using System;
 using System.Globalization;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using JetBlackEngineLib.Data.Executable;
+using JetBlackEngineLib.Data.World;
 using WorldExplorer.Infrastructure;
 
 namespace WorldExplorer;
@@ -22,11 +26,27 @@ public sealed class AreaBuilderDoor : ObservableObject
     public string Facing { get => _facing; set => SetProperty(ref _facing, value ?? ""); }
 
     public string Icon { get => _icon; set => SetProperty(ref _icon, value ?? "north"); }
-    public string English { get => _english; set => SetProperty(ref _english, value); }
-    public string French { get => _french; set => SetProperty(ref _french, value); }
-    public string German { get => _german; set => SetProperty(ref _german, value); }
-    public string Italian { get => _italian; set => SetProperty(ref _italian, value); }
-    public string Spanish { get => _spanish; set => SetProperty(ref _spanish, value); }
+    public string English { get => _english; set => SetPrompt(ref _english, value); }
+    public string French { get => _french; set => SetPrompt(ref _french, value); }
+    public string German { get => _german; set => SetPrompt(ref _german, value); }
+    public string Italian { get => _italian; set => SetPrompt(ref _italian, value); }
+    public string Spanish { get => _spanish; set => SetPrompt(ref _spanish, value); }
+
+    private void SetPrompt(ref string field, string value, [CallerMemberName] string? name = null)
+    {
+        if (SetProperty(ref field, value ?? "", name)) OnPropertyChanged(nameof(PromptProblem));
+    }
+
+    /// <summary>What is wrong with the prompt's length: the languages it is too long for its line in (one left empty shows the English), or null.</summary>
+    public string? PromptProblem
+    {
+        get
+        {
+            var texts = new[] { English, French, German, Italian, Spanish }.Select(t => t.Trim()).ToArray();
+            var tooLong = BgdaPrompts.TooLong(i => texts[i], true, BgdaVersion.Eu);
+            return tooLong.Count == 0 ? null : $"This prompt is {BgdaPrompts.Describe(tooLong, true, BgdaVersion.Eu)}";
+        }
+    }
 
     /// <summary>The prompt's key in the level's text, or empty: one is made from the other level's name.</summary>
     public string Key { get => _key; set => SetProperty(ref _key, value); }

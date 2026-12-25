@@ -33,6 +33,10 @@
     <!-- and what the Build Area window's buttons do -->
     <Compile Include="..\WorldExplorer\AreaBuilderModel.cs" Link="AreaBuilderModel.cs" />
     <Compile Include="..\WorldExplorer\AreaBuilderDoor.cs" Link="AreaBuilderDoor.cs" />
+    <!-- and what the level view says of an object's prompt and deathScript -->
+    <Compile Include="..\WorldExplorer\LevelObjectNotes.cs" Link="LevelObjectNotes.cs" />
+    <!-- and what Executable Tuning's New Areas tab does -->
+    <Compile Include="..\WorldExplorer\NewAreasModel.cs" Link="NewAreasModel.cs" />
     <Compile Include="..\WorldExplorer\Controls\TextSummary.cs" Link="TextSummary.cs" />
     <Compile Include="..\WorldExplorer\Infrastructure\ObservableObject.cs" Link="ObservableObject.cs" />
   </ItemGroup>

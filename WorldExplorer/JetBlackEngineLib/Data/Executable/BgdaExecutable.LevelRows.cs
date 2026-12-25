@@ -8,14 +8,16 @@
 // Why: when a level loads, the game looks its name up in a table of 46 rows (45 named, then a default row) at 0x002AB2D8 and
 // takes the first row whose name is contained in the level's name, else the default row, which is "hostile, Act 3". The row's
 // flags word says what the level is: 0x20 a friendly area (no attacking, no feats), one of three act bits (0x00080000 Act 1,
-// 0x00100000 Act 2, 0x00200000 Act 3: which act's Recall destination and scaling it counts as), 0x01000000 no Recall.
+// 0x00100000 Act 2, 0x00200000 Act 3: which act's Recall destination and scaling it counts as), 0x01000000 no Recall. Its area
+// level (+0x04, a float: 1 in the Cellar, 6 to 8 in the Thieves' Guild) is what the monsters' health, damage and experience are
+// worked out from, together with the act.
 //
-// What the patch does (levelrows.py, version "rows1"; the constants in BgdaLevelRowsPatch.cs):
+// What the patch does (levelrows.py, version "rows2"; the constants in BgdaLevelRowsPatch.cs; a file with rows1 in it is read the same):
 //   - one word of the loader (0x001828D8) becomes a "j" to a 19-word hook at 0x001D49E0, which compares the level's name,
 //     letter for letter, with a list of 12-byte entries (name pointer, byte offset from the table, row number N). A name in
 //     the list gets the row at the table + N x 56: a stock row ("uses stock row X": N 0-45) or a row of its own, a copy of a
-//     stock row with the whole flags word replaced, kept in the third pool below the table (N negative). Any other name goes
-//     through the game's own lookup as before;
+//     stock row with the whole flags word replaced and, if wanted, the area level (the docks, 24 December 2026), kept in the
+//     third pool below the table (N negative). Any other name goes through the game's own lookup as before;
 //   - the placement is a fixed rule, pinned by the plan's hand-derived addresses: the code at 0x001D49E0; own rows (one per
 //     distinct content, shared by levels that ask for the same) in the row stretches from the highest address down; the list
 //     in the first of stretches 64, 60, 57, 38, 17 that holds it; the names, first fit, in the free space round the rows, then
@@ -29,7 +31,8 @@
 // What it refuses: a file whose loader or table isn't the game's, a hook word that is neither the game's nor this patch's, a
 // patch that doesn't read back as WorldExplorer writes it (levelrows.py's rules, and WorldExplorer's own check that the file is
 // what it would write for the levels it holds), a name that isn't 1-8 of a-z 0-9 _, the same name twice, an unknown stock row,
-// more than six different own rows, a list or names that don't fit, and a stretch it needs that holds something else.
+// an area level that isn't from 1 to 30, more than six different own rows, a list or names that don't fit, and a stretch it needs
+// that holds something else.
 // ═══════════════════════════════════════════════════════════════════════════════
 using System;
 using System.Collections.Generic;
@@ -56,20 +59,23 @@ public enum LevelRowsState
 /// <param name="Index">The row's number: 0-44 for the named rows, 45 for the default row.</param>
 /// <param name="Name">The name the game matches (a part of the level's name), or "default" for row 45.</param>
 /// <param name="Flags">The row's flags word (+0x34).</param>
-public sealed record StockLevelRow(int Index, string Name, uint Flags);
+/// <param name="Level">The row's area level (+0x04).</param>
+public sealed record StockLevelRow(int Index, string Name, uint Flags, float Level);
 
 /// <summary>
 /// The settings of one new level, as the user gives them: either it uses a stock row as it is (<see cref="Use"/>), or it has a
-/// row of its own, a copy of a stock row (<see cref="Base"/>) with the whole flags word replaced (<see cref="Flags"/>). Stock
+/// row of its own, a copy of a stock row (<see cref="Base"/>) with the whole flags word replaced (<see cref="Flags"/>) and, when
+/// <see cref="Level"/> isn't null, with that area level instead of the stock row's. Stock
 /// rows are named as in <see cref="BgdaExecutable.LevelRowsStockTable"/>; "default" is the default row.
 /// </summary>
-public sealed record LevelRowSetting(string Name, string? Use, string? Base, uint Flags)
+public sealed record LevelRowSetting(string Name, string? Use, string? Base, uint Flags, float? Level = null)
 {
     /// <summary>A level that uses the stock row <paramref name="row"/> as it is (costs no room).</summary>
     public static LevelRowSetting UsingRow(string name, string row) => new(name, row, null, 0);
 
-    /// <summary>A level with a row of its own: a copy of the stock row <paramref name="baseRow"/> with its flags word replaced.</summary>
-    public static LevelRowSetting OwnRow(string name, string baseRow, uint flags) => new(name, null, baseRow, flags);
+    /// <summary>A level with a row of its own: a copy of the stock row <paramref name="baseRow"/> with its flags word replaced, and its
+    /// area level too when one is given.</summary>
+    public static LevelRowSetting OwnRow(string name, string baseRow, uint flags, float? level = null) => new(name, null, baseRow, flags, level);
 
     /// <summary>True when the level has a row of its own.</summary>
     public bool IsOwn => Use == null;
@@ -85,12 +91,15 @@ public sealed record LevelRowSetting(string Name, string? Use, string? Base, uin
 /// <param name="Flags">The row's flags word.</param>
 /// <param name="Use">The stock row it uses as it is (null for an own row).</param>
 /// <param name="Base">For an own row, the first stock row (the default row tried first) whose bytes match it apart from its
-/// name pointer and its flags: the file doesn't record which row it was copied from (null for a stock row).</param>
+/// name pointer and its flags, or, when there is none, apart from its area level too: the file doesn't record which row it was copied
+/// from (null for a stock row).</param>
+/// <param name="Level">The row's area level.</param>
+/// <param name="OwnLevel">True for an own row whose area level isn't its base's.</param>
 public sealed record LevelRowEntry(string Name, int NameAt, int Offset, int Index, int RowAt, bool IsOwn, uint Flags, string? Use,
-    string? Base)
+    string? Base, float Level, bool OwnLevel)
 {
     /// <summary>The entry as settings.</summary>
-    public LevelRowSetting Setting => IsOwn ? LevelRowSetting.OwnRow(Name, Base!, Flags) : LevelRowSetting.UsingRow(Name, Use!);
+    public LevelRowSetting Setting => IsOwn ? LevelRowSetting.OwnRow(Name, Base!, Flags, OwnLevel ? Level : null) : LevelRowSetting.UsingRow(Name, Use!);
 }
 
 /// <summary>The room the patch's 15 stretches of the third pool have left (<see cref="BgdaExecutable.GetLevelRowsRoom"/>).</summary>
@@ -136,6 +145,9 @@ public partial class BgdaExecutable
     public const uint LevelFlagPeaceful = 0x20, LevelFlagAct1 = 0x00080000, LevelFlagAct2 = 0x00100000, LevelFlagAct3 = 0x00200000,
         LevelFlagNoRecall = 0x01000000;
 
+    /// <summary>The least and the most an own row's area level can be (the game's own go from 1 to 15).</summary>
+    public const int LevelRowsLeastLevel = 1, LevelRowsMostLevel = 30;
+
     /// <summary>The 15 stretches of the third pool the patch may use, and their bytes.</summary>
     public static int LevelRowsPoolStretches => LevelRowsPatch.Pool.Length;
 
@@ -153,7 +165,7 @@ public partial class BgdaExecutable
 
     /// <summary>The game's table of level settings: 45 named rows and the default row (number 45), as the game has them.</summary>
     public static IReadOnlyList<StockLevelRow> LevelRowsStockTable { get; } =
-        LevelRowsPatch.StockRows.Select((r, i) => new StockLevelRow(i, r.Name, r.Flags)).ToList();
+        LevelRowsPatch.StockRows.Select((r, i) => new StockLevelRow(i, r.Name, r.Flags, r.Level)).ToList();
 
     /// <summary>The levels on the disc (their GOB files' names without .GOB).</summary>
     public static IReadOnlyList<string> LevelRowsDiscLevels => LevelRowsPatch.DiscLevels;
@@ -265,6 +277,10 @@ public partial class BgdaExecutable
             var row = lv.Use ?? lv.Base!;
             if (LevelRowsStockRowNamed(row) == null)
                 return $"{lv.Name}: there is no stock row \"{row}\" (the rows are named as in the game's table; \"default\" is the default row).";
+            if (lv.Level is not { } level) continue;
+            if (lv.Use != null) return $"{lv.Name}: a level that uses a stock row as it is can't have an area level of its own.";
+            if (!(level >= LevelRowsLeastLevel && level <= LevelRowsMostLevel))
+                return $"{lv.Name}: the area level must be from {LevelRowsLeastLevel} to {LevelRowsMostLevel}.";
         }
 
         return null;
@@ -358,7 +374,7 @@ public partial class BgdaExecutable
             throw new LevelRowsRefused($"The game's table of level settings (2,576 bytes at 0x{LevelRowsPatch.Table:X8}) isn't the game's own.");
         for (var i = 0; i < LevelRowsPatch.StockRows.Length; i++)
         {
-            var (name, flags) = LevelRowsPatch.StockRows[i];
+            var (name, flags, _) = LevelRowsPatch.StockRows[i];
             var at = LevelRowsPatch.Table + i * LevelRowsPatch.RowSize;
             var p = VaWord(at);
             if (i == LevelRowsPatch.DefaultRow)
@@ -459,29 +475,41 @@ public partial class BgdaExecutable
 
     private static uint JumpTo(int va) => 0x08000000u | (uint)((va >> 2) & 0x03FFFFFF);
 
-    /// <summary>The first stock row (the default row tried first) whose bytes match the row at <paramref name="rowAt"/> apart from the name pointer and the flags.</summary>
-    private string? LevelRowsBaseOf(int rowAt)
+    /// <summary>
+    /// The first stock row (the default row tried first) whose bytes match the row at <paramref name="rowAt"/> apart from the name pointer
+    /// and the flags; when none does, the first that matches apart from the area level too (then <c>OwnLevel</c> is true).
+    /// </summary>
+    private (string? Base, bool OwnLevel) LevelRowsBaseOf(int rowAt)
     {
-        byte[] Blank(byte[] b)
+        foreach (var ownLevel in new[] { false, true })
         {
-            var c = (byte[])b.Clone();
-            Array.Clear(c, 0, 4);
-            Array.Clear(c, LevelRowsPatch.FlagsAt, 4);
-            return c;
+            byte[] Blank(byte[] b)
+            {
+                var c = (byte[])b.Clone();
+                Array.Clear(c, 0, 4);
+                Array.Clear(c, LevelRowsPatch.FlagsAt, 4);
+                if (ownLevel) Array.Clear(c, LevelRowsPatch.LevelAt, 4);
+                return c;
+            }
+
+            var mine = Blank(_data.AsSpan(FileOffset(rowAt), LevelRowsPatch.RowSize).ToArray());
+            foreach (var i in new[] { LevelRowsPatch.DefaultRow }.Concat(Enumerable.Range(0, LevelRowsPatch.DefaultRow)))
+            {
+                if (Blank(LevelRowsStockBytes(i)).AsSpan().SequenceEqual(mine)) return (LevelRowsPatch.StockRows[i].Name, ownLevel);
+            }
         }
 
-        var mine = Blank(_data.AsSpan(FileOffset(rowAt), LevelRowsPatch.RowSize).ToArray());
-        foreach (var i in new[] { LevelRowsPatch.DefaultRow }.Concat(Enumerable.Range(0, LevelRowsPatch.DefaultRow)))
-        {
-            if (Blank(LevelRowsStockBytes(i)).AsSpan().SequenceEqual(mine)) return LevelRowsPatch.StockRows[i].Name;
-        }
-
-        return null;
+        return (null, false);
     }
 
     private IReadOnlyList<LevelRowEntry> LevelRowsEntriesOf(LevelRowsFound f) =>
-        f.Levels.Select(l => new LevelRowEntry(l.Name, l.NameAt, l.Offset, l.N, (int)l.RowAt, l.Own, l.Flags,
-            l.Own ? null : LevelRowsPatch.StockRows[l.N].Name, l.Own ? LevelRowsBaseOf((int)l.RowAt) : null)).ToList();
+        f.Levels.Select(l =>
+        {
+            var (from, ownLevel) = l.Own ? LevelRowsBaseOf((int)l.RowAt) : (null, false);
+            var level = BitConverter.UInt32BitsToSingle(VaWord((int)l.RowAt + LevelRowsPatch.LevelAt));
+            return new LevelRowEntry(l.Name, l.NameAt, l.Offset, l.N, (int)l.RowAt, l.Own, l.Flags,
+                l.Own ? null : LevelRowsPatch.StockRows[l.N].Name, from, level, ownLevel);
+        }).ToList();
 
     /// <summary>
     /// Reads the patch back (checking the loader and the table, decoding as levelrows.py does) and, when it is in, checks
@@ -500,7 +528,7 @@ public partial class BgdaExecutable
         if (!f.Installed) return f;
         var entries = LevelRowsEntriesOf(f);
         if (entries.FirstOrDefault(e => e.IsOwn && e.Base == null) is { } odd)
-            throw new LevelRowsRefused($"{odd.Name}: its own row at 0x{odd.RowAt:X8} isn't a copy of any of the game's rows with other flags, so " +
+            throw new LevelRowsRefused($"{odd.Name}: its own row at 0x{odd.RowAt:X8} isn't a copy of any of the game's rows with other flags or another area level, so " +
                                        "WorldExplorer can't tell what it is.");
         var settings = entries.Select(e => e.Setting).ToList();
         if (LevelRowsSettingsProblem(settings) is { } bad)
@@ -575,7 +603,7 @@ public partial class BgdaExecutable
 
     /// <summary>
     /// The extra levels in the file, in list order (none when Off), each as a stock row it uses or a row of its own with its
-    /// flags. Throws <see cref="InvalidOperationException"/> when the file is <see cref="LevelRowsState.Unrecognized"/>.
+    /// flags and area level. Throws <see cref="InvalidOperationException"/> when the file is <see cref="LevelRowsState.Unrecognized"/>.
     /// </summary>
     public IReadOnlyList<LevelRowEntry> GetLevelRows()
     {
@@ -678,6 +706,7 @@ public partial class BgdaExecutable
             var c = LevelRowsStockBytes(LevelRowsIndexOf(lv.Base!));
             Array.Clear(c, 0, 4);
             BitConverter.GetBytes(lv.Flags).CopyTo(c, LevelRowsPatch.FlagsAt);
+            if (lv.Level is { } level) BitConverter.GetBytes(level).CopyTo(c, LevelRowsPatch.LevelAt);
             var same = rows.FindIndex(r => r.Content.AsSpan().SequenceEqual(c));
             if (same >= 0) rows[same].Names.Add(lv.Name);
             else rows.Add((c, new List<string> { lv.Name }));
@@ -865,7 +894,7 @@ public partial class BgdaExecutable
     /// <summary>
     /// Puts level settings in for these levels, or changes them (the patch that is in is taken out first, as levelrows.py does);
     /// an empty list takes the patch out and gives every stretch it used the game's bytes back. Throws
-    /// <see cref="ArgumentException"/> for levels that can't be written (a bad or repeated name, an unknown stock row, no room) and
+    /// <see cref="ArgumentException"/> for levels that can't be written (a bad or repeated name, an unknown stock row, an area level out of range, no room) and
     /// <see cref="InvalidOperationException"/> when the file isn't recognized or something else is where the patch goes; in both
     /// cases nothing is written.
     /// </summary>

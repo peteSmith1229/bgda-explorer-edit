@@ -78,11 +78,21 @@ Alliance II files are read with the Dark Alliance formats for now.
     a dialogue file startDialog starts that isn't in the archive; an archive an object needs that is neither in the
     GOB nor on the disc; no Player1; more than 64 callNames. Warnings: flags that aren't among the game's 115 story
     flags, text keys the level's text and GTEXT don't have, callNames nobody has, class names the game makes
-    nothing of, and places the heroes can fall into and not get out of. Notes: dialogue files nothing starts, and
-    chests, save crystals, PushTriggers and characters out of the heroes' reach. Only the lines of a conversation
-    reachable from where the script starts it are checked, as a shared tree (Ethon's) has lines for other levels.
-    The shipped levels have a few of these themselves: the Tavern starts Keaira's talk as "Kaeira", and some
-    shipped conversations set flags the game has no room for.
+    nothing of, places the heroes can fall into and not get out of, prompts (`message=`, `lockMessage=`) whose English
+    text is too long for its line, a `deathScript=` on a Lizardman or Bulette (which never run it) and one that several
+    thieves share. Notes: dialogue files nothing starts, prompts too long only in other languages, thieves with a
+    `deathScript=` of their own, and chests, save crystals, PushTriggers and characters out of the heroes' reach. Only
+    the lines of a conversation reachable from where the script starts it are checked, as a shared tree (Ethon's) has
+    lines for other levels.
+    The shipped levels have a few of these themselves: the Tavern starts Keaira's talk as "Kaeira", some
+    shipped conversations set flags the game has no room for, and some translated prompts are cut off.
+  - **Prompts** are measured in the game's own font. Each hero has one line for them, 550 pixels wide, with the button
+    and (with several heroes) "P1" before a `message=`; the EU game cuts a longer text off with "...", and the US one, which
+    doesn't cut it, has 640 to the edges of the screen. The note under an object's properties (in the properties panel and in
+    Add Object) shows the text a prompt names, its width and what the game would show of it.
+  - **A thief's deathScript** runs on every frame of his fall, over a hundred times; other monsters' run once. So one that counts
+    or shows something must do its work the first time only, in a function of his own (a script can't ask who called it), or use
+    the Kill counter template. Setting a flag (`deathScript=#flag`) does no harm. The note under the properties says so.
   - "Every door open" leaves out the world parts that have a door object (DoorSwing, RollDoor, DoorSecret, VineDoor)
     on them. Other world parts (Thieves 2 has 89, its bridges and trap floors) stay as the level has them.
 - **Stale shadows** (Dark Alliance): a level's light and shade are painted into each element's own texture, so
@@ -428,10 +438,11 @@ Alliance II files are read with the Dark Alliance formats for now.
   level scripts have Dark Alliance's format and reward commands).
 - **Work on the US version's engine file** (Dark Alliance, `SLUS_200.35`): open it in Executable Tuning as you would
   `SLES_506.72`. XP per level, starting stats, items, shops and loot, monster HP, difficulty, new areas and story flags
-  work on it, and so do friendly cats (put in when you add a cat to a level), the ItemProp fix, the Sword Spiders,
-  Phase Spiders and Broodmother, and Shadows. The new monsters' times are the same in seconds as in the EU game.
-  Feats and spells, three players, the other Enhancements and the Items tab's other patches are for the EU version so
-  far: on a US file they are switched off and say so. Open the file from the disc, or one WorldExplorer saved. A saved US file holds a small record of its changes
+  work on it (room taken from Act 1's or 2's own levels for a new one hasn't been played on it yet), and so do friendly
+  cats (put in when you add a cat to a level), the ItemProp fix, the Sword Spiders, Phase Spiders and Broodmother, and
+  Shadows. The new monsters' times are the same in seconds as in the EU game. Feats and spells, three players, the other
+  Enhancements and the Items tab's other patches are for the EU version so far: on a US file they are switched off and
+  say so. Open the file from the disc, or one WorldExplorer saved. A saved US file holds a small record of its changes
   after the game's own bytes, which WorldExplorer reads them back from, so nothing else should change the file. It
   also lets every level remember as much as in the EU version; 26 levels have less room for it in the US game, too
   little for some levels made for the EU one. Two of the three kinds of Bugbear have less health in the US game, and
@@ -740,7 +751,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   - **Cut a Hole**: drag a box over the floor. The triangles that will go are red: only those wholly inside it, so Grow to
     the Floor's Lines makes the box big enough for all it touches. The floor there is closed to walking (a stairwell).
   - **Connect Levels**: in each of two levels, click where the door is and where the heroes arrive, and write its prompt.
-    That makes a `PushTrigger`, an arrival point and the prompt's text in both.
+    That makes a `PushTrigger`, an arrival point and the prompt's text in both. It says when a prompt is too long for its line.
   - **Floor Shadows**: a level's light is painted into its textures, so a table taken out leaves its shadow
     and a piece brought in has none. This paints the old shadows out with clean floor from a flagstone repeat
     away, lays floor where the level had none under a piece that is gone, and paints shadows in for new
@@ -749,37 +760,43 @@ Alliance II files are read with the Dark Alliance formats for now.
   A new level's two files must also be added to the disc image's folder listing. The Tavern's upper floor
   (`tavern2`) was built this way; a name with `tavern` in it takes the Tavern's settings.
 - **Give a new level its settings and saved state** on Executable Tuning's New Areas tab, for a level added to the disc
-  (a GOB the game doesn't know). The tab has two groups, each a patch of its own, put in, changed or taken out here, in
-  game code nothing runs (the level settings in the third pool, the act lists in the fourth), with or without the other
-  tabs' patches. Nothing is written until you save; a row with a mistake stops the save with a message naming the row and
+  (a GOB the game doesn't know). The tab has two groups, each a patch of its own, put in, changed or taken out here (the
+  level settings in the third pool of game code nothing runs, the act lists in the fourth and in the game's own places for
+  them), with or without the other tabs' patches. Nothing is written until you save; a row with a mistake stops the save with a message naming the row and
   the reason.
   - **Level settings**: the game looks a level's name up in a table of settings, and a name that contains none of the game's
     row names gets the last row, hostile and Act 3. Each level added here (up to six) has a name (its file name without `.GOB`, in lower case, 1
     to 8 characters of `a-z 0-9 _`) and either a row of its own, copied from the default row or from one of the game's,
     or the same as one of the game's rows (which costs no room). A row's settings are Friendly area (no attacking, no
-    feats), its act (Act 1, 2 or 3: a Recall potion takes the heroes to the Tavern, the Mine Camp or `swamp1`) and No
-    Recall; the boxes and the whole flags word in hex stay in step, and the word can be typed. A note says what the
+    feats), its act (Act 1, 2 or 3: a Recall potion takes the heroes to the Tavern, the Mine Camp or `swamp1`), its area level
+    (1 to 30: with the act, what the monsters' health, damage and experience are worked out from; Crypt 1 is 4, the Thieves'
+    Guild 6 to 8) and No Recall; the boxes and the whole flags word in hex stay in step, and the word can be typed. A note says what the
     game would give the level without it, and warns when its name is a game row's or a level's on the disc.
   - **Saved state**: a level in one of the four act lists keeps its state (dead monsters, broken pots, opened chests, the
     explored automap) between visits and in the save; a level in none starts fresh every time. A level has an act and a
     block in bytes (a multiple of 128, at least 2,176); the blocks of an act's levels add up to at most 202,112 and an
-    act holds 20 levels, so Acts 1 and 2, which are full, can't take one. A table of the four acts (levels, sum of
-    blocks, room left, slots left) follows your edits. The block must hold everything the level stores. When a level's
+    act holds 20 levels. A table of the four acts (levels, sum of
+    blocks, room left, slots left) follows your edits. Acts 1 and 2 are full, so a level there takes its room from the act's own
+    levels: lower their blocks in the table below, or press Find the room, which takes what is missing from those with the most
+    room for what they used in a quick playthrough with three heroes, and leaves each well more than that (Act 1 can give about
+    24,000 bytes, Act 2 about 8,800). In a game that is saved already the levels it has stored keep their old blocks, and while
+    it has one of those the new level starts fresh on every visit. The tab warns when a later change (taking the new level out, or
+    making it smaller) would let a game that has been in it write past the end of the saved area. The block must hold everything the level stores. When a level's
     state doesn't fit its block, the game does one of these: it drops some of the loot, debris and bodies lying about
     (harmless); or it stores a bad block, and entering that level again then crashes, and a save made afterwards keeps
     the bad block until an act change clears it; or, with nothing it can drop, it writes past the block into the next
     stored level's. Entering a level that is in another act's list changes the current act and clears the state stored
-    for the act the heroes came from, so a level should be in the list of the act the heroes reach it in; since Acts 1
-    and 2 are full, a new area reached from Act 1 or Act 2 levels can't keep its state safely with this tab. An optional
+    for the act the heroes came from, so a level should be in the list of the act the heroes reach it in. An optional
     box gives a level the game has no name for its own name on the save/load screen. Once a game has stored a level, it
     is rebuilt from the save, so later changes to its objects don't show in that game.
   - The same level name can be in both groups; twice in one is refused. If a file's level settings or act lists aren't
     the game's or this patch's, the tab says so, doesn't let you edit that group and leaves those bytes alone. The patch
     notes name both patches and every level in them.
 
-  They are WorldExplorer's version of `levelrows.py` ("rows1") and `actlists.py` ("acts1"), both played in the game
-  (the dwarf house: no attacking or feats, Recall to the Mine Camp; `shells1` in Act 3 with 6,656 bytes: the bodies, loot and
-  kill counter were as left after a save and a reload); they write the same bytes as those tools, byte for byte, on the
+  They are WorldExplorer's version of `levelrows.py` ("rows2") and `actlists.py` ("acts2"; files with "rows1" and "acts1" are
+  read the same), both played in the game (the dwarf house: no attacking or feats, Recall to the Mine Camp; `shells1` in Act 3
+  with 6,656 bytes: the bodies, loot and kill counter were as left after a save and a reload; the shipping docks in Act 1 with
+  18,432 bytes from four of its levels, and area level 6); they write the same bytes as those tools, byte for byte, on the
   stock executable and on three-player builds.
 - **Add story flags of your own** on Executable Tuning's Story Flags tab. The game remembers a story's progress in 115
   flags, saved with the game, and only two of them are free for a new quest (`BART_TheifComment` and `mine3Clear`;
