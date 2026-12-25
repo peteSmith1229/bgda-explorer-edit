@@ -783,6 +783,13 @@ Alliance II files are read with the Dark Alliance formats for now.
     where they go in yours. They stand there as they will, to be moved and turned, until Add puts them in. Their meshes
     and textures come along bit for bit, a collision record is made for them (their own shape, or a box round them), and
     their colours can be matched to the new level's light. The Level view then moves and turns them as it does any piece.
+  - **Pieces of your own** (under Add Pieces): Export the Picked Pieces writes them as a glTF file for Blender, where you can
+    cut them, leave parts out, bend them or model something new, one unit there being one of the level's (a hero is about 60
+    tall). Bring Pieces from a File reads a `.glb` or `.gltf` and lists it under From, like a level: each object is a piece, to pick
+    and set down as any other. Read the file again after changing it and its pieces are replaced. A material that keeps its name
+    (`tavern #42`) and its picture keeps the game's own texture, bit for bit; any other brings its picture, an image as its Base
+    Color, with light and shadow painted in as the game's are. A level's texture can only have a size the levels have, so the
+    picture is fitted to the nearest of those, 255 x 511 at most; clear parts of it make the piece see-through.
   - **Remove Pieces**: click the ones to take out; the floor under them can be made walkable.
   - **Cut a Hole**: drag a box over the floor. The triangles that will go are red: only those wholly inside it, so Grow to
     the Floor's Lines makes the box big enough for all it touches. The floor there is closed to walking (a stairwell).
@@ -792,9 +799,12 @@ Alliance II files are read with the Dark Alliance formats for now.
     and a piece brought in has none. This paints the old shadows out with clean floor from a flagstone repeat
     away, lays floor where the level had none under a piece that is gone, and paints shadows in for new
     pieces. It works from the pictures of the level the floor came from, so it can be run again.
+  - **Automap**, on the same page: draws the map (L1) from the floor the heroes can walk to from the level's start points. A
+    copied level keeps the map of the one it came from until this is done.
 
-  A new level's two files must also be added to the disc image's folder listing. The Tavern's upper floor
-  (`tavern2`) was built this way; a name with `tavern` in it takes the Tavern's settings.
+  A new level's two files must also be added to the disc image's folder listing. The Tavern's upper floor (`tavern2`) and the
+  shipping docks (`docks1`) were built with the steps above, by the scripts they come from, and played in the game; a name with
+  `tavern` in it takes the Tavern's settings.
 - **Give a new level its settings and saved state** on Executable Tuning's New Areas tab, for a level added to the disc
   (a GOB the game doesn't know). The tab has two groups, each a patch of its own, put in, changed or taken out here (the
   level settings in the third pool of game code nothing runs, the act lists in the fourth and in the game's own places for
@@ -851,7 +861,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   the game's data, and say when a name differs from a flag only in capitals (the game compares names exactly). The level
   check also notes a level that reads `karneDead`, which never survives a save and load (the game's table has it twice).
 
-  It is WorldExplorer's version of `moreflags.py` ("flags2", run in emulation and not yet played; the first version was
+  It is WorldExplorer's version of `moreflags.py` ("flags2", played in the game with the shipping docks' quest, whose stages are in `quest02`; the first version was
   played in the game: Crypt 1's levers set `quest01`, which opens the door, stays set through a save at a crystal, quitting
   and loading, and is cleared by a new game), and writes the same bytes, byte for byte, on the stock executable and on
   three-player builds.

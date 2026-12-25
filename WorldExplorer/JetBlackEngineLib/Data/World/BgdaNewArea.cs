@@ -304,7 +304,7 @@ public static class BgdaNewArea
         // every 12-unit cell lit, over the floor and a little more
         int lx0 = (int)Math.Floor((x0 - 24) / 12.0), ly0 = (int)Math.Floor((y0 - 24) / 12.0);
         area.World.NewLight(lx0, ly0, (int)Math.Ceiling((x1 + 24) / 12.0) - lx0, (int)Math.Ceiling((y1 + 24) / 12.0) - ly0, true);
-        area.World.Automap = Automap(x0, y0, x1, y1);
+        area.World.Automap = BgdaAreaMap.Picture(x0, y0, x1, y1, (x, y) => x >= x0 - 2 && x <= x1 + 2 && y >= y0 + 2 && y <= y1 + 2).Tex;
 
         area.Objects.Add(new ObjectData("Player1", 16384, new[] { 0f, 0f, 0f }, new List<string> { "default=1" }));
         foreach (var light in source.Objects.Where(o => o.Name.Contains("Light", StringComparison.Ordinal)))
@@ -332,81 +332,5 @@ public static class BgdaNewArea
         report.Notes.Add($"The floor is {columns * width:0} × {rows * depth:0} units round 0, 0, of {columns * rows} copies of {source.Name} #{floorPiece}.");
         report.Notes.Add($"Add {newName.ToUpperInvariant()}.GOB and {newName.ToUpperInvariant()}.TEX to the disc image's folder listing, or the game stops when the level is entered.");
         return result;
-    }
-
-    // ── the automap of a plain rectangle, as the first built level has it: 0.12 pixels a unit, a 32-pixel border ──
-
-    private static readonly byte[][] AutomapPalette =
-    {
-        new byte[] { 0, 0, 0, 0 }, new byte[] { 8, 8, 8, 4 }, new byte[] { 24, 24, 24, 10 }, new byte[] { 38, 38, 38, 14 },
-        new byte[] { 62, 62, 62, 23 }, new byte[] { 94, 94, 94, 29 }, new byte[] { 120, 120, 120, 34 }, new byte[] { 140, 140, 140, 38 },
-        new byte[] { 160, 160, 160, 36 }, new byte[] { 206, 206, 206, 39 }, new byte[] { 216, 216, 216, 33 }, new byte[] { 230, 230, 230, 59 },
-        new byte[] { 244, 244, 244, 38 }, new byte[] { 246, 246, 246, 21 }, new byte[] { 254, 254, 254, 8 }, new byte[] { 254, 254, 254, 12 },
-    };
-
-    private static byte[] Automap(double x0, double y0, double x1, double y1)
-    {
-        double minX = Math.Min(0, x0), maxX = Math.Max(0, x1), minY = Math.Min(0, y0), maxY = Math.Max(0, y1);
-        double mx = (minX + maxX) / 2, my = (minY + maxY) / 2;
-        int width = (int)(((maxX - minX) * 0.12) + 0.5) + 65, height = (int)(((maxY - minY) * 0.12) + 0.5) + 65;
-        var solid = new bool[width * height];
-        for (var r = 0; r < height; r++)
-        for (var q = 0; q < width; q++)
-        {
-            double x = mx + ((q + 0.5 - (width / 2)) / 0.12), y = my + ((r + 0.5 - (height - (height / 2))) / 0.12);
-            solid[(r * width) + q] = x >= x0 - 2 && x <= x1 + 2 && y >= y0 + 2 && y <= y1 + 2;
-        }
-
-        bool[] Grow(bool[] m)
-        {
-            var g = new bool[m.Length];
-            for (var r = 0; r < height; r++)
-            for (var q = 0; q < width; q++)
-            {
-                var any = false;
-                for (var dr = -1; dr <= 1 && !any; dr++)
-                for (var dq = -1; dq <= 1 && !any; dq++)
-                {
-                    int rr = r + dr, qq = q + dq;
-                    if (rr >= 0 && rr < height && qq >= 0 && qq < width && m[(rr * width) + qq]) any = true;
-                }
-
-                g[(r * width) + q] = any;
-            }
-
-            return g;
-        }
-
-        var index = new byte[width * height];
-        var ringNow = (bool[])solid.Clone();
-        foreach (var colour in new byte[] { 8, 5, 3, 1 })
-        {
-            var next = Grow(ringNow);
-            for (var k = 0; k < index.Length; k++)
-            {
-                if (next[k] && !ringNow[k]) index[k] = colour;
-            }
-
-            ringNow = next;
-        }
-
-        for (var k = 0; k < index.Length; k++)
-        {
-            if (solid[k]) index[k] = 14;
-        }
-
-        var inside = (bool[])solid.Clone();
-        foreach (var colour in new byte[] { 10, 13, 15 })
-        {
-            var outside = Grow(inside.Select(v => !v).ToArray());
-            for (var k = 0; k < index.Length; k++)
-            {
-                if (inside[k] && outside[k]) index[k] = colour;
-            }
-
-            inside = outside.Select(v => !v).ToArray();
-        }
-
-        return BgdaAutomapTex.Encode(index, width, height, AutomapPalette);
     }
 }

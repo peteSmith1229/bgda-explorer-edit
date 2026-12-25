@@ -30,11 +30,18 @@ public static class BgdaPieceMesh
         /// <summary>The corners' texture coordinates in sixteenths of a texel.</summary>
         public readonly (short U, short V) UvA, UvB, UvC;
 
+        /// <summary>The corners' normals in 1/127, or null when the mesh has none for them.</summary>
+        public readonly sbyte[]? NormalA, NormalB, NormalC;
+
         /// <summary>The byte of the mesh whose top bit hides this triangle, or -1 when it has no word of its own.</summary>
         public readonly int HideAt;
 
-        public Triangle(short[] a, short[] b, short[] c, (short, short) uvA, (short, short) uvB, (short, short) uvC, int hideAt)
+        public Triangle(short[] a, short[] b, short[] c, (short, short) uvA, (short, short) uvB, (short, short) uvC, int hideAt,
+            sbyte[]? normalA = null, sbyte[]? normalB = null, sbyte[]? normalC = null)
         {
+            NormalA = normalA;
+            NormalB = normalB;
+            NormalC = normalC;
             A = a;
             B = b;
             C = c;
@@ -48,6 +55,7 @@ public static class BgdaPieceMesh
     private sealed class Chunk
     {
         public readonly List<short[]> Vertices = new();
+        public readonly List<sbyte[]> Normals = new();
         public readonly List<(int At, ushort A, ushort B, ushort C)> Places = new();
         public List<(int At, ushort Value)>? Extra;
         public readonly List<(short U, short V)> Uvs = new();
@@ -132,6 +140,12 @@ public static class BgdaPieceMesh
                         o += ((count * 6) + 3) & ~3;
                         break;
                     case (2, 2):
+                        Inside(mesh, o, count * 3);
+                        if (!unsigned && !afterDraw && current != null)
+                        {
+                            for (var i = 0; i < count; i++) current.Normals.Add(new[] { (sbyte)mesh[o + (i * 3)], (sbyte)mesh[o + (i * 3) + 1], (sbyte)mesh[o + (i * 3) + 2] });
+                        }
+
                         o += ((count * 3) + 3) & ~3;
                         break;
                     case (3, 0):
@@ -239,8 +253,9 @@ public static class BgdaPieceMesh
                 }
 
                 if ((strip[i] & 0x8000) != 0 || Math.Max(a, Math.Max(b, c)) >= vertices || i >= chunk.Uvs.Count) continue;
+                sbyte[]? Normal(int v) => v < chunk.Normals.Count ? chunk.Normals[v] : null;
                 result.Add(new Triangle(chunk.Vertices[a], chunk.Vertices[b], chunk.Vertices[c], chunk.Uvs[ua], chunk.Uvs[ub],
-                    chunk.Uvs[i], source[i] < 0 ? -1 : source[i] + 1));
+                    chunk.Uvs[i], source[i] < 0 ? -1 : source[i] + 1, Normal(a), Normal(b), Normal(c)));
             }
         }
 

@@ -106,8 +106,8 @@ public static class ArmorGltf
         return Write(parts, BoneCentres(new[] { body ?? piece }), note);
     }
 
-    private static (double X, double Y, double Z) ToGltf(double x, double y, double z) => (x, z, -y);
-    private static (double X, double Y, double Z) FromGltf(double x, double y, double z) => (x, -z, y);
+    internal static (double X, double Y, double Z) ToGltf(double x, double y, double z) => (x, z, -y);
+    internal static (double X, double Y, double Z) FromGltf(double x, double y, double z) => (x, -z, y);
 
     // ───────────────────────────── writing ─────────────────────────────
 
@@ -723,7 +723,7 @@ public static class ArmorGltf
     }
 
     /// <summary>The JSON and, for a .glb, its binary chunk.</summary>
-    private static (byte[] Json, byte[]? Bin) Split(byte[] file)
+    internal static (byte[] Json, byte[]? Bin) Split(byte[] file)
     {
         if (file.Length >= 12 && BitConverter.ToUInt32(file, 0) == 0x46546C67)
         {
@@ -779,9 +779,9 @@ public static class ArmorGltf
 
     // ───────────────────────────── matrices (column-major, as glTF) ─────────────────────────────
 
-    private static double[] Identity() => new double[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    internal static double[] Identity() => new double[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
 
-    private static double[] Local(JsonElement node)
+    internal static double[] Local(JsonElement node)
     {
         if (node.TryGetProperty("matrix", out var m)) return m.EnumerateArray().Select(x => x.GetDouble()).ToArray();
         double[] V(string name, double[] fallback) =>
@@ -799,7 +799,7 @@ public static class ArmorGltf
         };
     }
 
-    private static double[] Mul(double[] a, double[] b)
+    internal static double[] Mul(double[] a, double[] b)
     {
         var r = new double[16];
         for (var col = 0; col < 4; col++)
@@ -816,7 +816,7 @@ public static class ArmorGltf
     private static double[] Scale(double[] m, double s) => m.Select(x => x * s).ToArray();
     private static double[] Add(double[] a, double[] b) => a.Select((x, i) => x + b[i]).ToArray();
 
-    private static double[] Transform(double[] m, double[] v, double w) => new[]
+    internal static double[] Transform(double[] m, double[] v, double w) => new[]
     {
         m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12] * w,
         m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13] * w,
@@ -824,7 +824,7 @@ public static class ArmorGltf
     };
 
     /// <summary>A normal through <paramref name="m"/>'s inverse transpose, keeping its length when the transform keeps lengths.</summary>
-    private static double[] NormalTransform(double[] m, double[] n)
+    internal static double[] NormalTransform(double[] m, double[] n)
     {
         // cofactors of the 3×3 part (row by row) = det × inverse transpose
         double a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10];
