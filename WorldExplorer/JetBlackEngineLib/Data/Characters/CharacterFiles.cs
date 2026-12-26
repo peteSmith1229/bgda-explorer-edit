@@ -8,6 +8,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using JetBlackEngineLib.Data.Animation;
 using JetBlackEngineLib.Data.Appearance;
 using JetBlackEngineLib.Data.Armour;
 using JetBlackEngineLib.Data.Equipment;
@@ -65,6 +66,32 @@ public static class CharacterFiles
 
         return null;
     }
+
+    /// <summary>
+    /// The movements of <paramref name="model"/> among an archive's animations: those that are most likely its own (AnimationModels), or, when none are (a far
+    /// copy's are the model's), those it can be moved by. All have one skeleton, the one of the first by its name.
+    /// </summary>
+    public static IReadOnlyList<(string Name, BgdaAnimation Movement)> MovementsOf(string model, IReadOnlyCollection<string> names, Func<string, byte[]> bytesOf)
+    {
+        var models = names.Where(n => Is(n, ".vif")).Select(n =>
+        {
+            var vif = bytesOf(n);
+            return new AnimationModels.Candidate(n, CharacterGltf.Problem(vif) == null ? HighestBone(vif) + 1 : 0, vif.Length);
+        }).ToList();
+        var bones = models.FirstOrDefault(m => m.Name.Equals(model, StringComparison.OrdinalIgnoreCase)).Bones;
+        var fit = names.Where(n => Is(n, ".anm")).Select(n => (Name: n, Bytes: bytesOf(n))).Where(a => BgdaAnimation.Problem(a.Bytes) == null)
+            .Select(a => (a.Name, Movement: BgdaAnimation.Read(a.Bytes))).Where(a => AnimationModels.Fits(bones, a.Movement.Bones)).ToList();
+        var own = fit.Where(a => string.Equals(AnimationModels.Pick(a.Name, a.Movement.Bones, models), model, StringComparison.OrdinalIgnoreCase)).ToList();
+        var from = own.Count > 0 ? own : fit;
+        return from.Where(a => SameSkeleton(a.Movement, from[0].Movement)).Select(a => (System.IO.Path.GetFileNameWithoutExtension(a.Name), a.Movement)).ToList();
+    }
+
+    /// <summary>The highest bone that moves a vertex of a model, -1 when none does.</summary>
+    public static int HighestBone(byte[] vif) => new ArmorModel(vif).GetWeights().SelectMany(w => w).Where(w => w.Weight > 0).Select(w => w.Bone).DefaultIfEmpty(-1).Max();
+
+    /// <summary>Whether two animations move the same bones, at rest in the same places.</summary>
+    public static bool SameSkeleton(BgdaAnimation a, BgdaAnimation b) =>
+        a.Depths.SequenceEqual(b.Depths) && a.Rest.Zip(b.Rest).All(r => (r.First - r.Second).Length <= 0.5);
 
     /// <summary>A texture's picture as R, G, B, A, or null when it is of a kind that can't be read here.</summary>
     public static byte[]? Picture(byte[] tex) =>

@@ -11,6 +11,9 @@
 // (ArmorModelWriter turns them back into the game's bytes, 98% exactly), weights as stored (/255).
 // Both sides drawn.
 //
+// With movements (.anm files, for a character's model) the bones are the skeleton those have, one under the other, and the
+// file has an animation of each; AnimationGltf.cs brings one back.
+//
 // Reading (.glb, or .gltf with embedded or neighbouring buffers): every mesh object not named
 // "body: …" becomes part of the piece, posed by its skin (or its node transforms when it has none),
 // back to Z up. Weights come from the skin's joints by name (any name ending in the bone's number,
@@ -27,6 +30,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using JetBlackEngineLib.Data.Animation;
 
 namespace JetBlackEngineLib.Data.Armour;
 
@@ -111,9 +115,13 @@ public static class ArmorGltf
 
     // ───────────────────────────── writing ─────────────────────────────
 
-    /// <summary>A .glb file with <paramref name="parts"/> skinned to the game's bones at <paramref name="bones"/>.</summary>
+    /// <summary>
+    /// A .glb file with <paramref name="parts"/> skinned to the game's bones at <paramref name="bones"/>. With <paramref name="movements"/> the bones are
+    /// the first one's skeleton, each at its rest place and under its parent, and every movement is an animation of its name; a bone the skeleton
+    /// doesn't have stays by itself. They must all have one skeleton.
+    /// </summary>
     public static byte[] Write(IReadOnlyList<Part> parts, IReadOnlyDictionary<int, (double X, double Y, double Z)> bones,
-        string? note = null)
+        string? note = null, IReadOnlyList<(string Name, BgdaAnimation Movement)>? movements = null)
     {
         var bin = new List<byte>();
         var bufferViews = new JsonArray();
@@ -149,21 +157,24 @@ public static class ArmorGltf
 
         static byte[] Floats(IEnumerable<double> values) => values.SelectMany(v => BitConverter.GetBytes((float)v)).ToArray();
 
-        // the skeleton: "Armature" with the 64 bones under it
-        nodes.Add(new JsonObject
-        {
-            ["name"] = "Armature",
-            ["children"] = new JsonArray(Enumerable.Range(1, BoneCount).Select(i => (JsonNode)i).ToArray())
-        });
+        // the skeleton: "Armature" with the 64 bones under it, or as the movements have them
+        var skeleton = movements is { Count: > 0 } ? movements[0].Movement : null;
+        int ParentOf(int bone) => skeleton != null && bone < skeleton.Bones ? skeleton.Parents[bone] : -1;
+        JsonArray Under(int bone) => new(Enumerable.Range(0, BoneCount).Where(b => ParentOf(b) == bone).Select(b => (JsonNode)(b + 1)).ToArray());
+        nodes.Add(new JsonObject { ["name"] = "Armature", ["children"] = Under(-1) });
         var centres = new (double X, double Y, double Z)[BoneCount];
         for (var b = 0; b < BoneCount; b++)
         {
-            centres[b] = bones.TryGetValue(b, out var c) ? ToGltf(c.X, c.Y, c.Z) : (0, 0, 0);
-            nodes.Add(new JsonObject
+            centres[b] = skeleton != null && b < skeleton.Bones ? ToGltf(skeleton.Rest[b].X, skeleton.Rest[b].Y, skeleton.Rest[b].Z) :
+                bones.TryGetValue(b, out var c) ? ToGltf(c.X, c.Y, c.Z) : (0, 0, 0);
+            var from = ParentOf(b) is >= 0 and var up ? centres[up] : (X: 0, Y: 0, Z: 0);
+            var node = new JsonObject
             {
                 ["name"] = BoneName(b),
-                ["translation"] = new JsonArray(centres[b].X, centres[b].Y, centres[b].Z)
-            });
+                ["translation"] = new JsonArray(centres[b].X - from.X, centres[b].Y - from.Y, centres[b].Z - from.Z)
+            };
+            if (Under(b) is { Count: > 0 } children) node["children"] = children;
+            nodes.Add(node);
         }
 
         var inverseBind = new List<double>();
@@ -287,6 +298,50 @@ public static class ArmorGltf
             sceneNodes.Add(nodes.Count - 1);
         }
 
+        // the movements: every bone's turn at every frame, and its place where that changes
+        var animations = new JsonArray();
+        foreach (var (name, movement) in movements ?? Array.Empty<(string, BgdaAnimation)>())
+        {
+            var samplers = new JsonArray();
+            var channels = new JsonArray();
+            var frames = movement.Poses.Count;
+            var times = Accessor(Floats(Enumerable.Range(0, frames).Select(f => f / (double)BgdaAnimation.FramesPerSecond)), null, 5126, frames, "SCALAR",
+                new[] { 0.0 }, new[] { (double)(float)(movement.Frames / (double)BgdaAnimation.FramesPerSecond) });
+            void Channel(int bone, string path, IEnumerable<double> values, string type)
+            {
+                samplers.Add(new JsonObject { ["input"] = times, ["output"] = Accessor(Floats(values), null, 5126, frames, type), ["interpolation"] = "LINEAR" });
+                channels.Add(new JsonObject { ["sampler"] = samplers.Count - 1, ["target"] = new JsonObject { ["node"] = bone + 1, ["path"] = path } });
+            }
+
+            for (var b = 0; b < movement.Bones; b++)
+            {
+                var bone = b;
+                var turns = new List<double>();
+                var last = BgdaAnimation.Turn.None;
+                foreach (var pose in movement.Poses)
+                {
+                    var t = pose[bone].Turn.Unit();
+                    if (t.Dot(last) < 0) t = t.Negative;
+                    last = t;
+                    var (x, y, z) = ToGltf(t.X, t.Y, t.Z);
+                    turns.AddRange(new[] { x, y, z, t.W });
+                }
+
+                Channel(b, "rotation", turns, "VEC4");
+                var rest = movement.Parents[b] < 0 ? movement.Rest[b] : movement.Rest[b] - movement.Rest[movement.Parents[b]];
+                if (movement.Poses.Any(p => (p[bone].Place - rest).Length > 0.01))
+                {
+                    Channel(b, "translation", movement.Poses.SelectMany(p =>
+                    {
+                        var (x, y, z) = ToGltf(p[bone].Place.X, p[bone].Place.Y, p[bone].Place.Z);
+                        return new[] { x, y, z };
+                    }), "VEC3");
+                }
+            }
+
+            animations.Add(new JsonObject { ["name"] = name, ["samplers"] = samplers, ["channels"] = channels });
+        }
+
         var asset = new JsonObject { ["version"] = "2.0", ["generator"] = "WorldExplorer (ARMOR.YAK)" };
         if (note != null) asset["extras"] = new JsonObject { ["note"] = note };
         while (bin.Count % 4 != 0) bin.Add(0);
@@ -302,6 +357,7 @@ public static class ArmorGltf
             ["bufferViews"] = bufferViews,
             ["buffers"] = new JsonArray(new JsonObject { ["byteLength"] = bin.Count })
         };
+        if (animations.Count > 0) root["animations"] = animations;
         if (images.Count > 0)
         {
             root["materials"] = materials;

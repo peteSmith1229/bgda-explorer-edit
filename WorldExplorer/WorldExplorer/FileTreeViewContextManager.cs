@@ -169,6 +169,9 @@ internal partial class FileTreeViewContextManager
                 if (editable) BuildHeldItems(entry); // EQUIPMNT.LMP's weapons, shields and pickups
                 if (editable) BuildCharacterItems(entry); // characters' and monsters' models, with their bones
                 break;
+            case NodeKind.Animation when editable:
+                BuildAnimationItems(entry); // characters' and monsters' movements, with the model they move
+                break;
             case NodeKind.Script when editable && GameTools.IsAvailable(GameTools.ScriptRewards, ViewModel.SelectedGame):
                 // Reward patching follows the Dark Alliance script calling convention.
                 Add("Edit Script Rewards…", "Icon.Kind.Script", () => EditScriptRewards(entry));

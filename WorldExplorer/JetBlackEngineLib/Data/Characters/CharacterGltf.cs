@@ -5,9 +5,10 @@
 // woman2.vif). Armour (ArmorGltf) and held weapons (HeldGltf) have their own, on the same glTF and model writer.
 //
 // Such a model has up to 31 meshes, its parts: the body, hair, hats, a tankard. Which are drawn is the header's (VifMeshOptions). In the glTF
-// each is an object, "part 00", "part 01 …", all of them on one skin of the game's 64 bones (each bone at the middle of what it moves: the models
-// hold no skeleton, that is in the .anm files). Coming back, an object goes by the number in its name; a part the file doesn't have
-// stays as it was. Any shape will do: new vertices without weights take the nearest old vertex's.
+// each is an object, "part 00", "part 01 …", all of them on one skin of the game's 64 bones. The models hold no skeleton, that is in the .anm
+// files: with some of those the bones are as they have them (AnimationGltf brings a movement back), else each is at the middle of what it moves.
+// Coming back, an object goes by the number in its name; a part the file doesn't have stays as it was. Any shape will do: new vertices without
+// weights take the nearest old vertex's.
 //
 // Texture coordinates are in the texture's own pixels, so they are read against its size as it is now. To make a texture bigger, export the
 // model, import the bigger picture, then import the model: or have the model's coordinates scaled (ScaleUvs) with the picture.
@@ -16,6 +17,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using JetBlackEngineLib.Data.Animation;
 using JetBlackEngineLib.Data.Armour;
 using JetBlackEngineLib.Data.Models;
 
@@ -83,9 +85,11 @@ public static class CharacterGltf
 
     /// <summary>
     /// The model as a .glb: every part an object, those the game doesn't draw by default too (hats and hair to swap). <paramref name="rgba"/> is its
-    /// texture's picture (null: none), of the size its coordinates go by.
+    /// texture's picture (null: none), of the size its coordinates go by. With <paramref name="movements"/>, animations of the model with one skeleton, the
+    /// bones are that skeleton's and the file has each of them.
     /// </summary>
-    public static byte[] Export(string modelName, byte[] vif, byte[]? rgba, int textureWidth, int textureHeight)
+    public static byte[] Export(string modelName, byte[] vif, byte[]? rgba, int textureWidth, int textureHeight,
+        IReadOnlyList<(string Name, BgdaAnimation Movement)>? movements = null)
     {
         if (Problem(vif) is { } problem) throw new InvalidDataException(problem);
         var model = new ArmorModel(vif);
@@ -99,7 +103,7 @@ public static class CharacterGltf
 
         var note = $"{modelName}: change the parts' shape as you like, keep their names' numbers, weight them to the game's bones and keep their UVs on this " +
                    "texture. Export with the armature at 0, unturned and unscaled.";
-        return ArmorGltf.Write(parts, ArmorGltf.BoneCentres(parts.Select(p => p.Mesh)), note);
+        return ArmorGltf.Write(parts, ArmorGltf.BoneCentres(parts.Select(p => p.Mesh)), note, movements);
     }
 
     /// <summary>

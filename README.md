@@ -448,6 +448,13 @@ Alliance II files are read with the Dark Alliance formats for now.
     offers to change the model's texture coordinates with it, once, and lists the other costumes drawn on that model: they
     must be the same size. Most characters' textures leave out the parts of the picture nothing uses; paint there and the
     whole picture is kept.
+  - **Movements** (Dark Alliance): the exported model has the skeleton and the movements of the archive's animations that are its own, as
+    Blender actions. For one movement, right-click an animation (`drunk_sleeping.anm`): Export Movement with Its Model as glTF,
+    and Import Movement from glTF to bring back a changed or a new one of any length. Set Blender to 60 frames a second, as the game
+    has, and keep the numbers at the end of the bones' names. When the file has several movements, the one called as the `.anm` is
+    taken. A file from Blender can have a skeleton of its own (up to 64 bones, numbered from the root outwards, a bone and all that
+    hangs on it before the next), so a new character can have both its model and its movements made there: Add Entry for the files,
+    then import into them. The old animation's sounds stay at their frames.
   - **Near and far**: the game draws the people you can talk to from a simpler model beyond 240 units from the camera, with
     `low` in front of its name (`lowdrunk.vif`, `lowdrunk.tex`). Copy as the Far One, on a model's or texture's right-click menu, makes
     that copy from the file as it is, so do it before you put in a detailed one. For model props it takes Detailed Background
