@@ -1,9 +1,10 @@
 // ═══════════════════════════════════════════════════════════════════════════════
-// The explorer's actions for a character's or a monster's model (Dark Alliance): out to Blender with the game's bones and back (CharacterGltf), a
-// copy of it as the far one the game draws from a distance, and what goes with a texture of a new size (CharacterFiles). Held equipment and armour
+// The explorer's actions for a character's or a monster's model and its movements (Dark Alliance): out to Blender with the game's bones and back
+// (CharacterGltf, AnimationGltf), a copy of it as the far one the game draws from a distance, and what goes with a texture of a new size (CharacterFiles). Held equipment and armour
 // have their own (FileTreeViewContextManager.Equipment.cs, .Armour.cs). Every edit is pending until the archive or GOB is saved.
 // ═══════════════════════════════════════════════════════════════════════════════
 using JetBlackEngineLib;
+using JetBlackEngineLib.Data.Animation;
 using JetBlackEngineLib.Data.Appearance;
 using JetBlackEngineLib.Data.Characters;
 using JetBlackEngineLib.Data.DataContainers;
@@ -38,6 +39,14 @@ internal partial class FileTreeViewContextManager
         AddSeparator();
     }
 
+    private void BuildAnimationItems(LmpEntryTreeViewModel entry)
+    {
+        if (!IsCharacterEntry(entry) || BgdaAnimation.Problem(GetEntryBytes(entry.LmpFileProperty, entry.Label)) != null) return;
+        Add("Export Movement with Its Model as glTF (for Blender)…", "Icon.Export", () => ExportMovementGltf(entry));
+        Add("Import Movement from glTF…", "Icon.Import", () => ImportMovementGltf(entry));
+        AddSeparator();
+    }
+
     /// <summary>Offered on a model or a texture that has no far copy yet and isn't one.</summary>
     private void BuildFarCopyItem(LmpEntryTreeViewModel entry)
     {
@@ -62,27 +71,108 @@ internal partial class FileTreeViewContextManager
     public void ExportCharacterGltf(LmpEntryTreeViewModel entry)
     {
         var lmp = entry.LmpFileProperty;
-        var vif = GetEntryBytes(lmp, entry.Label);
-        var texName = CharacterFiles.TextureOf(entry.Label, lmp.EffectiveEntryNames(), n => TextureSize(lmp, n));
+        var movements = CharacterFiles.MovementsOf(entry.Label, lmp.EffectiveEntryNames().ToList(), n => GetEntryBytes(lmp, n));
+        if (ExportToBlender(lmp, entry.Label, Path.GetFileNameWithoutExtension(entry.Label), movements) is not { } done) return;
+        ViewModel.Notifications.Success("Model exported",
+            $"{done.Path}\nOpen it in Blender (File › Import › glTF 2.0). Each part of the model is an object (“part 00 …”), those the game only draws for some " +
+            "people too: keep the number in its name, its weights on the game's bones and its UVs" + (done.Texture != null ? $" on {done.Texture}" : "") +
+            ". Change its shape as you like; a part you delete stays as it was. Then export as glTF (.glb) and use Import Model from glTF." +
+            (movements.Count > 0
+                ? $" Its {(movements.Count == 1 ? "movement is" : $"{movements.Count:N0} movements are")} in the file too, as {(movements.Count == 1 ? "an action" : "actions")}: Import Movement from glTF, on the .anm, brings one back."
+                : "") +
+            (done.Texture == null ? " No texture was found for it in the archive, so the file has none." : ""));
+    }
+
+    /// <summary>Asks where to, and writes a model with its texture and movements. Null when nothing was written.</summary>
+    private (string Path, string? Texture)? ExportToBlender(LmpFile lmp, string model, string name, IReadOnlyList<(string Name, BgdaAnimation Movement)> movements)
+    {
+        var texName = CharacterFiles.TextureOf(model, lmp.EffectiveEntryNames(), n => TextureSize(lmp, n));
         var size = (texName != null ? TextureSize(lmp, texName) : null) ?? (Width: NoTextureSize, Height: NoTextureSize);
-        var path = PromptSavePath(Path.GetFileNameWithoutExtension(entry.Label) + ".glb", "glTF Binary|*.glb");
-        if (path == null) return;
+        var path = PromptSavePath(name + ".glb", "glTF Binary|*.glb");
+        if (path == null) return null;
         try
         {
             var picture = texName != null ? CharacterFiles.Picture(GetEntryBytes(lmp, texName)) : null;
-            File.WriteAllBytes(path, CharacterGltf.Export(entry.Label, vif, picture, size.Width, size.Height));
+            File.WriteAllBytes(path, CharacterGltf.Export(model, GetEntryBytes(lmp, model), picture, size.Width, size.Height, movements));
+            return (path, texName);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException)
         {
             ViewModel.Notifications.Warning("Couldn't export the model", ex.Message);
+            return null;
+        }
+    }
+
+    public void ExportMovementGltf(LmpEntryTreeViewModel entry)
+    {
+        var lmp = entry.LmpFileProperty;
+        var name = Path.GetFileNameWithoutExtension(entry.Label);
+        var movement = BgdaAnimation.Read(GetEntryBytes(lmp, entry.Label));
+        var models = lmp.EffectiveEntryNames().Where(n => n.EndsWith(".vif", StringComparison.OrdinalIgnoreCase)).Select(n => (Name: n, Vif: GetEntryBytes(lmp, n)))
+            .Where(m => CharacterGltf.Problem(m.Vif) == null).Select(m => new AnimationModels.Candidate(m.Name, CharacterFiles.HighestBone(m.Vif) + 1, m.Vif.Length)).ToList();
+        if (AnimationModels.Pick(entry.Label, movement.Bones, models) is not { } model)
+        {
+            ViewModel.Notifications.Warning("Couldn't export the movement", $"{lmp.Name} has no model that {entry.Label} could move ({movement.Bones} bones), and Blender needs one to hang the bones on.");
             return;
         }
 
-        ViewModel.Notifications.Success("Model exported",
-            $"{path}\nOpen it in Blender (File › Import › glTF 2.0). Each part of the model is an object (“part 00 …”), those the game only draws for some " +
-            "people too: keep the number in its name, its weights on the game's bones and its UVs" + (texName != null ? $" on {texName}" : "") +
-            ". Change its shape as you like; a part you delete stays as it was. Then export as glTF (.glb) and use Import Model from glTF." +
-            (texName == null ? " No texture was found for it in the archive, so the file has none." : ""));
+        if (ExportToBlender(lmp, model, name, new[] { (name, movement) }) is not { } done) return;
+        ViewModel.Notifications.Success("Movement exported",
+            $"{done.Path}\nIt has {model}, its bones and the action “{name}”, {movement.Frames:N0} frames at {BgdaAnimation.FramesPerSecond} a second. In Blender set the scene to " +
+            $"{BgdaAnimation.FramesPerSecond} frames a second (Output › Format) before importing it (File › Import › glTF 2.0), and keep the numbers at the end of the bones' names. " +
+            "Only turns and places can be animated, not sizes. In a loop the last frame is the first again. Then export as glTF (.glb) with Animation ticked, and use " +
+            "Import Movement from glTF on the .anm it is for.");
+    }
+
+    public void ImportMovementGltf(LmpEntryTreeViewModel entry)
+    {
+        var lmp = entry.LmpFileProperty;
+        var old = GetEntryBytes(lmp, entry.Label);
+        if (ChooseGltf($"Choose the glTF file with the movement for {entry.Label}") is not { } chosen) return;
+        AnimationImport made;
+        try
+        {
+            var file = File.ReadAllBytes(chosen.Path);
+            var names = AnimationGltf.Movements(file);
+            var which = AnimationGltf.Pick(names, entry.Label);
+            if (which < 0 && names.Count > 0)
+            {
+                ViewModel.Notifications.Warning("Which movement?",
+                    $"The file has {names.Count} movements ({string.Join(", ", names)}) and none is called “{Path.GetFileNameWithoutExtension(entry.Label)}”. Give the one you want that name " +
+                    "in Blender (Dope Sheet › Action Editor), or export only that one, and import it again.");
+                return;
+            }
+
+            made = AnimationGltf.Import(file, which, old, chosen.Neighbour);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or FormatException or System.Text.Json.JsonException or IOException or
+                                       KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
+        {
+            ViewModel.Notifications.Warning("Couldn't import the movement", ex.Message);
+            return;
+        }
+
+        if (MessageBox.Show(_window, made.Describe() + $"\n\nReplace {entry.Label} with this movement?", "Import Movement from glTF", MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        var shared = SharedWith(lmp, entry.Label);
+        lmp.ReplaceEntry(entry.Label, made.Anm);
+        EditApplied();
+        ViewModel.Notifications.Success($"New movement for {entry.Label}",
+            (shared.Count > 0 ? $"{string.Join(", ", shared)} shared its bytes and keeps the old movement. " : "") + PendingArchive);
+        Reselect(entry);
+    }
+
+    /// <summary>Asks for a glTF file; with it, how to load the files a .gltf names beside it. Null when none was chosen.</summary>
+    private (string Path, Func<string, byte[]?> Neighbour)? ChooseGltf(string title)
+    {
+        var dialog = new OpenFileDialog { Title = title, Filter = "glTF Model|*.glb;*.gltf|All Files|*.*" };
+        if (dialog.ShowDialog(_window) != true) return null;
+        var folder = Path.GetDirectoryName(dialog.FileName) ?? "";
+        return (dialog.FileName, relative =>
+        {
+            var p = Path.GetFullPath(Path.Combine(folder, relative));
+            return File.Exists(p) ? File.ReadAllBytes(p) : null;
+        });
     }
 
     public void ImportCharacterGltf(LmpEntryTreeViewModel entry)
@@ -92,24 +182,12 @@ internal partial class FileTreeViewContextManager
         var names = lmp.EffectiveEntryNames().ToList();
         var texName = CharacterFiles.TextureOf(entry.Label, names, n => TextureSize(lmp, n));
         var size = (texName != null ? TextureSize(lmp, texName) : null) ?? (Width: NoTextureSize, Height: NoTextureSize);
-        var dialog = new OpenFileDialog
-        {
-            Title = $"Choose the glTF model for {entry.Label}",
-            Filter = "glTF Model|*.glb;*.gltf|All Files|*.*"
-        };
-        if (dialog.ShowDialog(_window) != true) return;
-
-        var folder = Path.GetDirectoryName(dialog.FileName) ?? "";
-        byte[]? Neighbour(string relative)
-        {
-            var p = Path.GetFullPath(Path.Combine(folder, relative));
-            return File.Exists(p) ? File.ReadAllBytes(p) : null;
-        }
+        if (ChooseGltf($"Choose the glTF model for {entry.Label}") is not { } chosen) return;
 
         CharacterImport made;
         try
         {
-            made = CharacterGltf.Import(File.ReadAllBytes(dialog.FileName), entry.Label, vif, size.Width, size.Height, Neighbour);
+            made = CharacterGltf.Import(File.ReadAllBytes(chosen.Path), entry.Label, vif, size.Width, size.Height, chosen.Neighbour);
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or FormatException or System.Text.Json.JsonException or IOException or
                                        KeyNotFoundException or InvalidOperationException or IndexOutOfRangeException)
