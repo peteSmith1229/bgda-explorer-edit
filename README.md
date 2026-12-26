@@ -76,7 +76,9 @@ Alliance II files are read with the Dark Alliance formats for now.
     key=, exclamationSc=), a conversation or the level script (callScript) runs that the level script doesn't have;
     a cutscene (=name) the GOB has no `.cut` for; a level (+level, newWorld) that isn't in the game's data folder;
     a dialogue file startDialog starts that isn't in the archive; an archive an object needs that is neither in the
-    GOB nor on the disc; no Player1; more than 64 callNames. Warnings: flags that aren't among the game's 115 story
+    GOB nor on the disc; a model, texture or animation a model prop names that isn't in its archive; no Player1; more than
+    64 callNames. Warnings: a monster or animal whose own archive in the GOB lacks animations the disc's has (the game stops for
+    good the first time it plays one: put the whole archive in; for someone who only stands and talks it's a note); flags that aren't among the game's 115 story
     flags, text keys the level's text and GTEXT don't have, callNames nobody has, class names the game makes
     nothing of, places the heroes can fall into and not get out of, prompts (`message=`, `lockMessage=`) whose English
     text is too long for its line, a `deathScript=` on a Lizardman or Bulette (which never run it) and one that several
@@ -359,6 +361,14 @@ Alliance II files are read with the Dark Alliance formats for now.
     lines nothing reaches.
   - Right-click a level's archive and choose New Dialogue Tree… for a new tree of one line, with its text in all
     five languages, editable at once.
+  - **Copy a conversation to another level**: right-click the level's archive and choose Copy a Conversation from Another
+    Level… to move someone who talks. Pick the level he comes from and tick his conversations: they come with their
+    texts in all five languages and, for each line, the voice clip and the talking animation. Those two are in the
+    level's voice banks beside the GOB (`TAVERN.VAT` in English, `.VBF`, `.VBG`, `.VBI` and `.VBS` in French, German, Italian and
+    Spanish), so the new level's banks are written too when you save, with the clips at the end and the lists of them in the
+    level's archive; a level without banks gets them. Names the level uses already for something else are renamed. What a
+    conversation needs besides is listed (script functions, the character's own archive). New bank files have to go into
+    the ISO beside the GOB.
 - **Edit the game's text: the Quest Log and messages** (Dark Alliance): open `GTEXT.LMP` (in the game's data
   folder) and select `gtext.uni` (or any of its languages) for the Text view: every key with its text in English,
   French, German, Italian and Spanish side by side. GTEXT holds the texts every level has: the Quest Log's
@@ -427,6 +437,21 @@ Alliance II files are read with the Dark Alliance formats for now.
   The live 3D preview is what will be written. A character with a low copy, which the game draws from further away
   (`lowdrunk`), gets the same colours on that too. The new look goes in place of the old one, or in the archive as a new
   costume for model props. Monsters work the same way, and the files stay the same size.
+- **New shapes for characters** (Dark Alliance): right-click the model of a character or a monster (`barpatron.vif` in
+  `tman2.lmp`) and choose Export Model with Its Bones as glTF. Each part of the model (the body, hair, hats, a tankard) is an
+  object, `part 00 body`, `part 19 tankard`, on the game's 64 bones, with the texture on it. In Blender give it any shape: more
+  triangles, new objects joined to a part. Keep the number in each part's name, its weights and its UVs on the texture, and
+  export as glTF; Import Model from glTF writes the game's model anew. A part the file doesn't have stays byte for byte as
+  it was, and vertices without weights take the nearest old one's. The options that show and hide parts stay too.
+  - **A bigger texture**: Import PNG takes a picture of another size (up to 1,024 pixels each way, and 1,024 x 496, 720 x 720 or
+    512 x 1,008 in all; textures of 16 colours keep their size). A model places its texture by the pixel, so WorldExplorer
+    offers to change the model's texture coordinates with it, once, and lists the other costumes drawn on that model: they
+    must be the same size. Most characters' textures leave out the parts of the picture nothing uses; paint there and the
+    whole picture is kept.
+  - **Near and far**: the game draws the people you can talk to from a simpler model beyond 240 units from the camera, with
+    `low` in front of its name (`lowdrunk.vif`, `lowdrunk.tex`). Copy as the Far One, on a model's or texture's right-click menu, makes
+    that copy from the file as it is, so do it before you put in a detailed one. For model props it takes Detailed Background
+    Characters, on Executable Tuning's Enhancements tab.
 - **Tools** for the selected game are in the Tools menu, the Tools drop-down on the toolbar and the start page. For
   Dark Alliance: Executable Tuning (the XP each of the 40 levels needs, starting stats, feats and spells, items,
   monster HP, three-player co-op and difficulty scaling, enhancements, settings and saved state for new levels,
@@ -718,6 +743,17 @@ Alliance II files are read with the Dark Alliance formats for now.
   itself, with or without the other cards and three players; a file with wyrmlings test 1's version is left alone.
   It was played in the game as wyrmlings test 2, four of them on the way to Ciraxis in ICECAVE3.
 
+  **Background Characters** has two tick boxes for the models placed in a level from an archive (Add Object's A model from an
+  archive), such as the patrons of a tavern. **Background Characters Keep Moving**: the game plays such a model's animation at full
+  speed only near a spot 600 units in front of the camera, which a conversation's close camera can leave behind someone it
+  shows, who then moves about one frame a second; with this everyone the camera can see keeps moving (one number in the
+  game's code). **Detailed Background Characters**: up to 240 units from the camera such a model is drawn as it is and beyond that
+  from its low copy, as the game does with the people you can talk to, when its archive has one (see New shapes for characters
+  above); without a low copy nothing changes. It goes into three stretches of the fourth pool and two of the third (280 bytes); level
+  settings, act lists and extra shop items' names already there are moved round it, and the card says so. Both were played in the
+  game in a Tavern full of people, and they write the same bytes as `propawake.py` and `propswitch2.py` ("props2"). On a US
+  file only the first can be ticked so far, and it hasn't been played there.
+
   They go into game code nothing ever runs (about 40 KB of it in 99 stretches, the same in the stock executable and
   every three-player build, so three players can still be turned on or off), the borrowed spells' names and
   descriptions (in all five languages) into `GTEXT.LMP` and their HUD icons into `ICONS.LMP`, each saved after
@@ -747,6 +783,13 @@ Alliance II files are read with the Dark Alliance formats for now.
     where they go in yours. They stand there as they will, to be moved and turned, until Add puts them in. Their meshes
     and textures come along bit for bit, a collision record is made for them (their own shape, or a box round them), and
     their colours can be matched to the new level's light. The Level view then moves and turns them as it does any piece.
+  - **Pieces of your own** (under Add Pieces): Export the Picked Pieces writes them as a glTF file for Blender, where you can
+    cut them, leave parts out, bend them or model something new, one unit there being one of the level's (a hero is about 60
+    tall). Bring Pieces from a File reads a `.glb` or `.gltf` and lists it under From, like a level: each object is a piece, to pick
+    and set down as any other. Read the file again after changing it and its pieces are replaced. A material that keeps its name
+    (`tavern #42`) and its picture keeps the game's own texture, bit for bit; any other brings its picture, an image as its Base
+    Color, with light and shadow painted in as the game's are. A level's texture can only have a size the levels have, so the
+    picture is fitted to the nearest of those, 255 x 511 at most; clear parts of it make the piece see-through.
   - **Remove Pieces**: click the ones to take out; the floor under them can be made walkable.
   - **Cut a Hole**: drag a box over the floor. The triangles that will go are red: only those wholly inside it, so Grow to
     the Floor's Lines makes the box big enough for all it touches. The floor there is closed to walking (a stairwell).
@@ -756,9 +799,12 @@ Alliance II files are read with the Dark Alliance formats for now.
     and a piece brought in has none. This paints the old shadows out with clean floor from a flagstone repeat
     away, lays floor where the level had none under a piece that is gone, and paints shadows in for new
     pieces. It works from the pictures of the level the floor came from, so it can be run again.
+  - **Automap**, on the same page: draws the map (L1) from the floor the heroes can walk to from the level's start points. A
+    copied level keeps the map of the one it came from until this is done.
 
-  A new level's two files must also be added to the disc image's folder listing. The Tavern's upper floor
-  (`tavern2`) was built this way; a name with `tavern` in it takes the Tavern's settings.
+  A new level's two files must also be added to the disc image's folder listing. The Tavern's upper floor (`tavern2`) and the
+  shipping docks (`docks1`) were built with the steps above, by the scripts they come from, and played in the game; a name with
+  `tavern` in it takes the Tavern's settings.
 - **Give a new level its settings and saved state** on Executable Tuning's New Areas tab, for a level added to the disc
   (a GOB the game doesn't know). The tab has two groups, each a patch of its own, put in, changed or taken out here (the
   level settings in the third pool of game code nothing runs, the act lists in the fourth and in the game's own places for
@@ -815,7 +861,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   the game's data, and say when a name differs from a flag only in capitals (the game compares names exactly). The level
   check also notes a level that reads `karneDead`, which never survives a save and load (the game's table has it twice).
 
-  It is WorldExplorer's version of `moreflags.py` ("flags2", run in emulation and not yet played; the first version was
+  It is WorldExplorer's version of `moreflags.py` ("flags2", played in the game with the shipping docks' quest, whose stages are in `quest02`; the first version was
   played in the game: Crypt 1's levers set `quest01`, which opens the door, stays set through a save at a crystal, quitting
   and loading, and is cleared by a new game), and writes the same bytes, byte for byte, on the stock executable and on
   three-player builds.

@@ -16,6 +16,7 @@
 
 using JetBlackEngineLib;
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Dialogue;
 using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.Textures;
 using JetBlackEngineLib.Data.World;
@@ -68,6 +69,13 @@ public class World
     /// undone writes the opened file's bytes back rather than leaving the changed one beside the GOB.
     /// </summary>
     public bool TexRewritten;
+
+    /// <summary>
+    /// Voices and talking animations added to the level's lists (Copy a Conversation from Another Level…): they go in the banks beside the GOB
+    /// (.VAT, .VBF, .VBG, .VBI, .VBS) when it is saved.
+    /// </summary>
+    public readonly PendingVoices Voices = new();
+
     public YakFile? WorldYak;
     public SdbFile? WorldSdb;
     public DdfFile? WorldDdf;

@@ -106,8 +106,8 @@ public static class ArmorGltf
         return Write(parts, BoneCentres(new[] { body ?? piece }), note);
     }
 
-    private static (double X, double Y, double Z) ToGltf(double x, double y, double z) => (x, z, -y);
-    private static (double X, double Y, double Z) FromGltf(double x, double y, double z) => (x, -z, y);
+    internal static (double X, double Y, double Z) ToGltf(double x, double y, double z) => (x, z, -y);
+    internal static (double X, double Y, double Z) FromGltf(double x, double y, double z) => (x, -z, y);
 
     // ───────────────────────────── writing ─────────────────────────────
 
@@ -358,7 +358,17 @@ public static class ArmorGltf
         /// coordinates are optional.
         /// </summary>
         public Dictionary<string, ArmorMesh> Aside { get; } = new();
+
+        /// <summary>
+        /// With <c>parts</c> in <see cref="Read"/>: the objects of a model with several meshes, by the number in their names ("part 03 hair" is 3; two
+        /// objects of one number are one mesh). Those without one are in <see cref="Skipped"/>.
+        /// </summary>
+        public Dictionary<int, ArmorMesh> Parts { get; } = new();
     }
+
+    /// <summary>The number of the mesh an object is, by its name ("part 03 hair", "Part 3.001"), or null.</summary>
+    public static int? PartNumber(string name) =>
+        Regex.Match(name, @"^\s*part[ _]*(\d{1,2})(?!\d)", RegexOptions.IgnoreCase) is { Success: true } m ? int.Parse(m.Groups[1].Value) : null;
 
     /// <summary>
     /// The armour in a glTF file (.glb, or .gltf whose other files <paramref name="external"/> loads by their relative
@@ -366,11 +376,12 @@ public static class ArmorGltf
     /// <paramref name="textureHeight"/>. Unweighted vertices take the nearest <paramref name="wearer"/> vertex's weights.
     /// With the <paramref name="character"/> the game draws (body and hair), the file's copy of it is compared with it
     /// (<see cref="Imported.Body"/>), and armour on a character moved in the file is put back. Objects whose names start
-    /// with one of <paramref name="aside"/> go to <see cref="Imported.Aside"/> instead of the armour. Throws
+    /// with one of <paramref name="aside"/> go to <see cref="Imported.Aside"/> instead of the armour. With <paramref name="parts"/> the objects are a
+    /// model's meshes (<see cref="Imported.Parts"/>). Throws
     /// <see cref="InvalidDataException"/> with what's wrong.
     /// </summary>
     public static Imported Read(byte[] file, int textureWidth, int textureHeight, Func<string, byte[]?>? external = null,
-        ArmorMesh? wearer = null, IReadOnlyCollection<ArmorMesh>? character = null, IReadOnlyCollection<string>? aside = null)
+        ArmorMesh? wearer = null, IReadOnlyCollection<ArmorMesh>? character = null, IReadOnlyCollection<string>? aside = null, bool parts = false)
     {
         var (json, glbBin) = Split(file);
         using var doc = JsonDocument.Parse(json);
@@ -593,6 +604,16 @@ public static class ArmorGltf
             {
                 if (!result.Aside.TryGetValue(name, out target!)) result.Aside[name] = target = new ArmorMesh();
             }
+            else if (parts)
+            {
+                if ((PartNumber(name) ?? PartNumber(mesh.TryGetProperty("name", out var pn) ? pn.GetString() ?? "" : "")) is not { } number)
+                {
+                    result.Skipped.Add($"{name} (its name doesn't start with \"part\" and a number)");
+                    continue;
+                }
+
+                if (!result.Parts.TryGetValue(number, out target!)) result.Parts[number] = target = new ArmorMesh();
+            }
             else
             {
                 target = result.Mesh;
@@ -690,8 +711,9 @@ public static class ArmorGltf
             if (read && !isAside) result.Objects.Add(name);
         }
 
-        if (result.Mesh.Triangles.Count == 0)
+        if (parts ? result.Parts.Values.All(p => p.Triangles.Count == 0) : result.Mesh.Triangles.Count == 0)
         {
+            if (parts) throw new InvalidDataException("The file has no object that is a part of the model: their names start with \"part\" and a number, as in the exported file.");
             throw new InvalidDataException(result.Skipped.Count > 0
                 ? "The file has no armour: every object in it is the wearer's (named \"body: …\")."
                 : "The file has no triangles.");
@@ -701,7 +723,7 @@ public static class ArmorGltf
     }
 
     /// <summary>The JSON and, for a .glb, its binary chunk.</summary>
-    private static (byte[] Json, byte[]? Bin) Split(byte[] file)
+    internal static (byte[] Json, byte[]? Bin) Split(byte[] file)
     {
         if (file.Length >= 12 && BitConverter.ToUInt32(file, 0) == 0x46546C67)
         {
@@ -757,9 +779,9 @@ public static class ArmorGltf
 
     // ───────────────────────────── matrices (column-major, as glTF) ─────────────────────────────
 
-    private static double[] Identity() => new double[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+    internal static double[] Identity() => new double[] { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
 
-    private static double[] Local(JsonElement node)
+    internal static double[] Local(JsonElement node)
     {
         if (node.TryGetProperty("matrix", out var m)) return m.EnumerateArray().Select(x => x.GetDouble()).ToArray();
         double[] V(string name, double[] fallback) =>
@@ -777,7 +799,7 @@ public static class ArmorGltf
         };
     }
 
-    private static double[] Mul(double[] a, double[] b)
+    internal static double[] Mul(double[] a, double[] b)
     {
         var r = new double[16];
         for (var col = 0; col < 4; col++)
@@ -794,7 +816,7 @@ public static class ArmorGltf
     private static double[] Scale(double[] m, double s) => m.Select(x => x * s).ToArray();
     private static double[] Add(double[] a, double[] b) => a.Select((x, i) => x + b[i]).ToArray();
 
-    private static double[] Transform(double[] m, double[] v, double w) => new[]
+    internal static double[] Transform(double[] m, double[] v, double w) => new[]
     {
         m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12] * w,
         m[1] * v[0] + m[5] * v[1] + m[9] * v[2] + m[13] * w,
@@ -802,7 +824,7 @@ public static class ArmorGltf
     };
 
     /// <summary>A normal through <paramref name="m"/>'s inverse transpose, keeping its length when the transform keeps lengths.</summary>
-    private static double[] NormalTransform(double[] m, double[] n)
+    internal static double[] NormalTransform(double[] m, double[] n)
     {
         // cofactors of the 3×3 part (row by row) = det × inverse transpose
         double a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10];

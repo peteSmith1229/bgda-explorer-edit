@@ -36,10 +36,10 @@ public sealed class AreaBuilderDoorFields
 }
 
 /// <summary>A level found in the folders. One that is in both is the work folder's.</summary>
-public sealed record AreaBuilderLevel(string Name, bool InWork)
+public sealed record AreaBuilderLevel(string Name, bool InWork, bool FromFile = false)
 {
     /// <summary>What to say beside its name.</summary>
-    public string Where => InWork ? "yours" : "the game's";
+    public string Where => FromFile ? "a file" : InWork ? "yours" : "the game's";
 
     public override string ToString() => Name;
 }
@@ -170,6 +170,7 @@ public sealed class AreaBuilderModel
     {
         var name = CleanName(level);
         if (name.Length == 0) throw new AreaBuilderException($"Name {what}.");
+        if (_pieceFiles.TryGetValue(name, out var file)) return (name, file.Gob, file.Tex);
         var found = Find(name) ?? throw new AreaBuilderException(
             $"{name.ToUpperInvariant()}.GOB and {name.ToUpperInvariant()}.TEX aren't in the work folder or the game folder.");
         return (name, File.ReadAllBytes(found.Gob), File.ReadAllBytes(found.Tex));
@@ -378,6 +379,112 @@ public sealed class AreaBuilderModel
     /// <summary>The level's plain floor pieces, the most evenly lit first: a patch of light on a piece shows as a pattern.</summary>
     public static List<BgdaNewArea.FloorPiece> FloorPieces(BgdaArea level) => BgdaNewArea.FloorPieces(level);
 
+    // ── pieces to Blender and from it ──
+
+    /// <summary>
+    /// The pieces of the files read (<see cref="ImportPieces"/>), each file as a small level of its own that is only in memory: pieces are looked at, picked
+    /// and set down from it as from any level.
+    /// </summary>
+    private readonly Dictionary<string, (string Path, byte[] Gob, byte[] Tex)> _pieceFiles = new();
+
+    /// <summary>The names pieces from files go by, to list after the levels.</summary>
+    public List<AreaBuilderLevel> PieceFiles() => _pieceFiles.Keys.Select(n => new AreaBuilderLevel(n, false, true)).ToList();
+
+    /// <summary>The levels a new piece's picture may take its size from, beside the one being built: they have the big ones and many small.</summary>
+    private static readonly string[] SizeLevels = { "tavern", "town", "thieves1", "cellar1", "thieves2", "swamp2" };
+
+    /// <summary>Pieces of a level as a glTF file (.glb) for Blender.</summary>
+    public byte[] ExportPieces(string level, string pieces)
+    {
+        var area = Open(level, "the level the pieces are in");
+        var numbers = Pieces(pieces);
+        CheckPieces(area, numbers);
+        try
+        {
+            return BgdaPieceGltf.Export(area.Lift(numbers));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
+        {
+            throw new AreaBuilderException(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Reads pieces from a glTF file. They are then a "level" of their own to pick from, under <paramref name="name"/>; reading the same file again
+    /// replaces them. <paramref name="decode"/> turns a picture file's bytes into its pixels. Returns what to say about them.
+    /// </summary>
+    public string ImportPieces(string path, string level, Func<byte[], BgdaPieceGltf.Image> decode, out string name)
+    {
+        var folder = Path.GetDirectoryName(path) ?? "";
+        byte[]? Neighbour(string relative)
+        {
+            var p = Path.GetFullPath(Path.Combine(folder, relative));
+            return File.Exists(p) ? File.ReadAllBytes(p) : null;
+        }
+
+        var opened = new Dictionary<string, BgdaArea?>();
+        BgdaArea? Area(string wanted)
+        {
+            wanted = CleanName(wanted);
+            if (opened.TryGetValue(wanted, out var area)) return area;
+            return opened[wanted] = wanted.Length > 0 && (Find(wanted) != null || _pieceFiles.ContainsKey(wanted)) ? Open(wanted, "a level") : null;
+        }
+
+        name = _pieceFiles.FirstOrDefault(f => f.Value.Path.Equals(path, StringComparison.OrdinalIgnoreCase)).Key ?? NewFileName(path);
+        try
+        {
+            var sizes = BgdaPieceGltf.Sizes(new[] { level }.Concat(SizeLevels).Distinct().Select(Area).OfType<BgdaArea>().SelectMany(a => a.Textures.Values).Distinct());
+            var head = opened.Values.OfType<BgdaArea>().SelectMany(a => a.World.Elements).FirstOrDefault(e => e.Mesh.Length >= 0x40)?.Mesh
+                       ?? throw new AreaBuilderException("Choose the folder of the game's levels first: a new piece takes some settings from theirs.");
+            var from = new HashSet<string>();
+            BgdaPiece? Piece(string wanted, int number)
+            {
+                if (Area(wanted) is not { } area || number >= area.World.Elements.Count || !area.Textures.ContainsKey(area.World.Elements[number])) return null;
+                from.Add(area.Name);
+                return area.Lift(new[] { number })[0];
+            }
+
+            var read = BgdaPieceGltf.Import(File.ReadAllBytes(path), Piece, sizes, head, decode, Neighbour);
+            var made = BgdaArea.Empty(name, name + ".world");
+            made.PathFromNothing = false;   // nobody walks in it, but a level must have some collision
+            made.World.Records.Add(new BgdaWorldParts.Record { MaxX = 4, MaxY = 4, Patch = new BgdaWorldParts.Patch { Width = 2, Height = 2, Cells = new short[4] } });
+            // pieces that kept a level's textures are painted for its light, so they can be matched to another's; ones with pictures of their own aren't
+            if (from.Count == 1 && read.Pieces.All(p => p.Texture?.Picture == null))
+            {
+                made.Objects.AddRange(opened[from.First()]!.Objects.Where(o => o.Name is "Ambient_Light" or "Directional_Light"));
+                made.ObjectsChanged();
+            }
+
+            made.Place(read.Pieces, 0, 0, null, 0, BgdaPieceCollision.None);
+            var (gob, tex) = made.Save(out _);
+            _pieceFiles[name] = (path, gob, tex);
+            var text = new StringBuilder();
+            text.AppendLine($"Read from {Path.GetFileName(path)}: {read.Pieces.Count} piece{(read.Pieces.Count == 1 ? "" : "s")}, {read.Triangles:N0} triangles, {read.MeshBytes:N0} bytes of shapes. Listed as \"{name}\".");
+            foreach (var note in read.Notes) text.AppendLine("  " + note);
+            return text.ToString();
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException or NotSupportedException or FormatException or
+                                       KeyNotFoundException or IndexOutOfRangeException or System.Text.Json.JsonException)
+        {
+            throw new AreaBuilderException($"{Path.GetFileName(path)}: {ex.Message}");
+        }
+    }
+
+    /// <summary>All of a level's piece numbers, as they are typed.</summary>
+    public string EveryPiece(string level) => PieceText(Enumerable.Range(0, Open(level, "the level").World.Elements.Count));
+
+    /// <summary>A name for a file's pieces that no level or other file has.</summary>
+    private string NewFileName(string path)
+    {
+        var clean = new string(Path.GetFileNameWithoutExtension(path).ToLowerInvariant().Where(c => c is >= 'a' and <= 'z' or >= '0' and <= '9').Take(12).ToArray());
+        if (clean.Length == 0 || char.IsAsciiDigit(clean[0])) clean = "file" + clean;
+        for (var n = 1;; n++)
+        {
+            var name = n == 1 ? clean : clean + n;
+            if (Find(name) == null && !_pieceFiles.ContainsKey(name)) return name;
+        }
+    }
+
     // ── pieces ──
 
     /// <summary>Sets pieces of another level down in the level being built, as one group.</summary>
@@ -533,6 +640,27 @@ public sealed class AreaBuilderModel
             {
                 if (FileIn(WorkFolder, name.ToUpperInvariant() + ".TEX") == null) Write(name, null, tex, text);
             }
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException)
+        {
+            throw new AreaBuilderException(ex.Message);
+        }
+
+        return text.ToString();
+    }
+
+    // ── the automap ──
+
+    /// <summary>Draws the level's automap again from the floor the heroes can walk on now.</summary>
+    public string RedrawMap(string level)
+    {
+        var area = Open(level, "the level being built");
+        var text = new StringBuilder();
+        try
+        {
+            var r = BgdaAreaMap.Redraw(area);
+            text.AppendLine($"The map of {area.Name}: {r.Width} x {r.Height} pixels, {r.FloorCells:N0} cells of floor the heroes can walk to.");
+            Save(area, text);
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException)
         {

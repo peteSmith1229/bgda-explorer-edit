@@ -709,4 +709,50 @@ cf030011 -30273 -489 -528 4 97.500 36.000 0.000 146.750 228.000 44.750
         Assert.That(second.Shaded, Is.EqualTo(report.Shaded));
         Assert.That(again.World.Elements, Has.Count.EqualTo(52));
     }
+
+    // ── the automap ──
+
+    /// <summary>
+    /// A map drawn from a level's floor lies over the level as its own does: the same size, light where that one is light,
+    /// and worse with either moved by ten pixels. (The Tavern's own map is of the building, wider than its floor.)
+    /// </summary>
+    [TestCase("TAVERN", 0.7)]
+    [TestCase("TOWN", 0.92)]
+    [TestCase("THIEVES1", 0.92)]
+    [TestCase("CELLAR1", 0.92)]
+    public void TheMapIsDrawnFromTheFloor(string name, double least)
+    {
+        var (gob, tex) = Level(name);
+        var area = BgdaArea.Open(name, gob, tex);
+        var stock = BgdaAutomapTex.Decode(area.World.Automap!, 0);
+        var report = BgdaAreaMap.Redraw(area);
+        var drawn = BgdaAutomapTex.Decode(area.World.Automap!, 0);
+        Assert.That((report.Width, report.Height), Is.EqualTo((drawn.Width, drawn.Height)));
+        Assert.That(Math.Abs(drawn.Width - stock.Width), Is.LessThanOrEqualTo(2));
+        Assert.That(Math.Abs(drawn.Height - stock.Height), Is.LessThanOrEqualTo(2));
+
+        // light is anything but the clear colour; both pictures have their middle on the level's
+        double Agree(int dx, int dy)
+        {
+            int both = 0, either = 0;
+            for (var y = 12; y < stock.Height - 12; y++)
+            for (var x = 12; x < stock.Width - 12; x++)
+            {
+                int xd = x - (stock.Width / 2) + (drawn.Width / 2) + dx, yd = y - (stock.Height / 2) + (drawn.Height / 2) + dy;
+                bool a = stock.Index[(y * stock.Width) + x] != 0, b = drawn.Index[(yd * drawn.Width) + xd] != 0;
+                if (a && b) both++;
+                if (a || b) either++;
+            }
+
+            return both / (double)either;
+        }
+
+        var here = Agree(0, 0);
+        Assert.That(here, Is.GreaterThan(least));
+        foreach (var (dx, dy) in new[] { (10, 0), (-10, 0), (0, 10), (0, -10) }) Assert.That(Agree(dx, dy), name == "TAVERN" ? Is.LessThanOrEqualTo(here) : Is.LessThan(here));
+
+        // and it goes into the level's file and comes back
+        var (after, _) = area.Save(out _);
+        Assert.That(BgdaAutomapTex.Decode(BgdaWorldParts.Read(WorldOf(after, name.ToLowerInvariant())).Automap!, 0).Index, Is.EqualTo(drawn.Index));
+    }
 }

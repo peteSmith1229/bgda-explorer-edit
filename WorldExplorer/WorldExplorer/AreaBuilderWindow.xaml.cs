@@ -16,9 +16,11 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 using JetBlackEngineLib.Data.World;
+using Microsoft.Win32;
 using WorldExplorer.Infrastructure;
 using WorldExplorer.Themes;
 using FolderBrowserDialog = System.Windows.Forms.FolderBrowserDialog;
@@ -171,7 +173,7 @@ public partial class AreaBuilderWindow : Window
         foreach (var box in new[] { levelBox, copyFromBox, floorFromBox, pieceFromBox, doorToBox, floorSourceBox })
         {
             var name = NameIn(box);
-            box.ItemsSource = levels;
+            box.ItemsSource = ReferenceEquals(box, pieceFromBox) ? levels.Concat(_model.PieceFiles()).ToList() : levels;
             Choose(box, name);
         }
 
@@ -198,7 +200,7 @@ public partial class AreaBuilderWindow : Window
     private void Source_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (_updating) return;
-        App.Settings[SourceSetting] = NameIn((ComboBox)sender);
+        if (Known(NameIn((ComboBox)sender))) App.Settings[SourceSetting] = NameIn((ComboBox)sender);   // (pieces from a file aren't there the next time)
         if (ReferenceEquals(sender, pieceFromBox)) pickBox.Text = "";
         if (ReferenceEquals(sender, floorFromBox))
         {
@@ -616,6 +618,52 @@ public partial class AreaBuilderWindow : Window
     private void PickClear_Click(object sender, RoutedEventArgs e) => pickBox.Text = "";
     private void TakeClear_Click(object sender, RoutedEventArgs e) => takeBox.Text = "";
 
+    private async void ExportPieces_Click(object sender, RoutedEventArgs e)
+    {
+        string from = NameIn(pieceFromBox), pieces = pickBox.Text;
+        if (from.Length == 0 || Numbers(pieces, null).Count == 0) return;
+        var dialog = new SaveFileDialog { Title = "Export the picked pieces", Filter = "glTF Binary|*.glb", FileName = from + " pieces.glb" };
+        if (dialog.ShowDialog(this) != true) return;
+        var count = Numbers(pieces, null).Count;
+        await Run($"export {Plural.Of(count, "piece")} of {from}", () =>
+        {
+            File.WriteAllBytes(dialog.FileName, _model.ExportPieces(from, pieces));
+            return $"Exported {Plural.Of(count, "piece")} of {from} to {dialog.FileName}. Keep a material's name to keep the game's own texture.";
+        }, $"Exported to {Path.GetFileName(dialog.FileName)}.");
+        ShowView();
+    }
+
+    private async void ImportPieces_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Title = "Pieces from a glTF file", Filter = "glTF Model|*.glb;*.gltf|All Files|*.*" };
+        if (dialog.ShowDialog(this) != true) return;
+        string level = Level, name = "";
+        if (await Run($"read {Path.GetFileName(dialog.FileName)}", () => _model.ImportPieces(dialog.FileName, level, DecodePicture, out name),
+                "Pieces read. Now show the level and click where they go."))
+        {
+            _updating = true;
+            Choose(pieceFromBox, name);
+            pickBox.Text = "";
+            _updating = false;
+            SetSide(0);
+            pickBox.Text = _model.EveryPiece(name);
+        }
+
+        ShowView();
+    }
+
+    /// <summary>A PNG's or JPEG's pixels as R, G, B, A.</summary>
+    private static BgdaPieceGltf.Image DecodePicture(byte[] file)
+    {
+        using var stream = new MemoryStream(file);
+        var frame = BitmapDecoder.Create(stream, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames[0];
+        var picture = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+        var pixels = new byte[picture.PixelWidth * picture.PixelHeight * 4];
+        picture.CopyPixels(pixels, picture.PixelWidth * 4, 0);
+        for (var i = 0; i < pixels.Length; i += 4) (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
+        return new BgdaPieceGltf.Image(pixels, picture.PixelWidth, picture.PixelHeight);
+    }
+
     private void Place_Click(object sender, RoutedEventArgs e)
     {
         SetSide(1);
@@ -811,6 +859,12 @@ public partial class AreaBuilderWindow : Window
         if (await Run($"repaint {level}'s floor", () => _model.RepaintFloor(level, source, paintOut, paintIn, newFloor, period), $"{level}'s floor is repainted.")) ShowView();
     }
 
+    private async void Map_Click(object sender, RoutedEventArgs e)
+    {
+        var level = Level;
+        await Run($"draw {level}'s automap", () => _model.RedrawMap(level), $"{level}'s automap is drawn.");
+    }
+
     // ═══════════════════════════════ running a step ═══════════════════════════════
 
     private void UpdateButtons()
@@ -829,7 +883,7 @@ public partial class AreaBuilderWindow : Window
 
         var level = Level;
         var picked = Numbers(pickBox.Text, null).Count;
-        pickOnTopButton.IsEnabled = pickClearButton.IsEnabled = picked > 0;
+        pickOnTopButton.IsEnabled = pickClearButton.IsEnabled = exportPiecesButton.IsEnabled = picked > 0;
         placeButton.Visibility = Side == 0 ? Visibility.Visible : Visibility.Collapsed;
         placePanel.Visibility = setDownButton.Visibility = Side == 0 ? Visibility.Collapsed : Visibility.Visible;
         placeButton.IsEnabled = picked > 0 && level.Length > 0;
@@ -858,6 +912,7 @@ public partial class AreaBuilderWindow : Window
         joinButton.IsEnabled = level.Length > 0 && to.Length > 0 && !same && _here.Missing == null && _there.Missing == null;
 
         floorButton.IsEnabled = level.Length > 0 && NameIn(floorSourceBox) is { Length: > 0 } origin && origin != level;
+        mapButton.IsEnabled = level.Length > 0;
 
         undoButton.IsEnabled = !_busy && _model.UndoName != null;
         undoButton.ToolTip = _model.UndoName is { } undo ? $"Undo: {undo}" : "Nothing to undo";

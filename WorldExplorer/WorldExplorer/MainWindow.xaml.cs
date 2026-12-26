@@ -1123,6 +1123,16 @@ public partial class MainWindow : Window
             }
 
             // ── 4. Write to disk ──────────────────────────────────────────────
+            // Voices that were added go in the level's banks beside the GOB first: a bank longer than the
+            // GOB's list says is harmless, one shorter isn't.
+            if (ConversationCopyModel.LevelArchive(gob, world.FilePath) is { } levelArchive)
+            {
+                foreach (var bank in world.Voices.Write(levelArchive.GetEntryBytes, world.FilePath, dialog.FileName))
+                {
+                    report.AppendLine($"Voices added: {Path.GetFileName(bank)} written ({new FileInfo(bank).Length:N0} bytes). It belongs on the disc with this GOB.");
+                }
+            }
+
             // Pending edits are kept: the in-memory archive still holds the
             // original bytes, so later saves must include these edits too.
             //

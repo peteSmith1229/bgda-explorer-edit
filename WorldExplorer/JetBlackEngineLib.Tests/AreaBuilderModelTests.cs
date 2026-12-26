@@ -234,4 +234,45 @@ public class AreaBuilderModelTests
         Assert.That(() => _model.RepaintFloor("hall1", "hall1", true, true, true, ""), Throws.InstanceOf<AreaBuilderException>());
         Assert.That(() => _model.RepaintFloor("hall1", "tavern", true, true, true, "wide"), Throws.InstanceOf<AreaBuilderException>());
     }
+
+    /// <summary>Pieces out to a file and back: listed like a level, picked, set down; the game's textures kept, or pictures of their own brought.</summary>
+    [Test]
+    public void PiecesGoToAFileAndComeBackAsALevelToPickFrom()
+    {
+        _model.NewEmpty("hall1", "tavern", "74", "8", "6");
+        var file = _model.ExportPieces("tavern", "52,121,122,54");
+        var path = Path.Combine(_work, "My Bed-01.glb");
+        File.WriteAllBytes(path, file);
+        var text = _model.ImportPieces(path, "hall1", BgdaPieceGltfTests.Decode, out var name);
+        Assert.That(name, Is.EqualTo("mybed01"));
+        Assert.That(text, Does.Contain("4 pieces").And.Contain("the texture of tavern #52"));
+        Assert.That(_model.PieceFiles().Single().Where, Is.EqualTo("a file"));
+        Assert.That(_model.Levels().Select(l => l.Name), Does.Not.Contain("mybed01"));
+        Assert.That(_model.EveryPiece(name), Is.EqualTo("0-3"));
+        Assert.That(File.Exists(Path.Combine(_work, "MYBED01.GOB")), Is.False, "it is only in memory");
+
+        // the same bytes of picture as the Tavern's own, and the bed as wide as it was
+        var tavern = BgdaArea.Open("tavern", _model.Load("tavern").Gob, _model.Load("tavern").Tex);
+        _model.SetDown("hall1", name, "0-3", "0", "0", "0", 0, BgdaPieceCollision.Shape, true);
+        var hall = Built("hall1");
+        Assert.That(hall.World.Elements, Has.Count.EqualTo(52));
+        var (was, now) = (tavern.World.Elements[52], hall.World.Elements[48]);
+        Assert.That(now.Bounds[3] - now.Bounds[0], Is.EqualTo(was.Bounds[3] - was.Bounds[0]).Within(0.26));
+        var (a, b) = (tavern.Textures[was], hall.Textures[now]);
+        Assert.That(BgdaWorldTex.Picture(b.Chunk, b.Texture, out _).AsSpan().SequenceEqual(BgdaWorldTex.Picture(a.Chunk, a.Texture, out _)), Is.True);
+
+        // a material with a name of its own; the same file again replaces what was read from it
+        var latin = System.Text.Encoding.Latin1;
+        File.WriteAllBytes(path, latin.GetBytes(latin.GetString(file).Replace("\"tavern #52\"", "\"my_oak_ 01\"")));
+        text = _model.ImportPieces(path, "hall1", BgdaPieceGltfTests.Decode, out var again);
+        Assert.That(again, Is.EqualTo(name));
+        Assert.That(text, Does.Contain("its own picture"));
+        Assert.That(_model.PieceFiles(), Has.Count.EqualTo(1));
+        _model.SetDown("hall1", name, "0", "100", "0", "0", 1, BgdaPieceCollision.None, true);
+        Assert.That(Built("hall1").World.Elements, Has.Count.EqualTo(53));
+
+        File.WriteAllBytes(path, new byte[40]);
+        Assert.That(() => _model.ImportPieces(path, "hall1", BgdaPieceGltfTests.Decode, out _), Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("My Bed-01.glb"));
+        Assert.That(() => _model.ExportPieces("tavern", "999"), Throws.InstanceOf<AreaBuilderException>());
+    }
 }

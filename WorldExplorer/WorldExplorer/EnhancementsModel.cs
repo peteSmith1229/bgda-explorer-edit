@@ -1279,6 +1279,103 @@ public sealed class ShadowsCard : ObservableObject
 }
 
 /// <summary>
+/// A card of the Background Characters part of the tab: a patch for the models placed in levels as a UserParamProp (a seated bar
+/// patron), on or off, with no settings (BgdaExecutable.Props.cs). Each goes in and out by itself, with or without the other cards
+/// and three players.
+/// </summary>
+public sealed class PropsCard : ObservableObject
+{
+    private readonly EnhancementsModel _owner;
+    private readonly Func<BgdaExecutable, (PropsPatchState State, string Detail)> _read;
+    private readonly Func<BgdaExecutable, string?> _cantGoIn;
+    private readonly Func<BgdaExecutable, IReadOnlyList<string>> _moves;
+    private readonly string _takenOut;
+    private PropsPatchState _state;
+    private string _detail = "";
+    private string? _problem;
+    private IReadOnlyList<string> _moving = Array.Empty<string>();
+    private bool _on;
+
+    internal PropsCard(EnhancementsModel owner, string title, string summary, string description, string takenOut,
+        Func<BgdaExecutable, (PropsPatchState State, string Detail)> read, Func<BgdaExecutable, string?>? cantGoIn = null,
+        Func<BgdaExecutable, IReadOnlyList<string>>? moves = null)
+    {
+        _owner = owner;
+        Title = title;
+        Summary = summary;
+        Description = description;
+        _takenOut = takenOut;
+        _read = read;
+        _cantGoIn = cantGoIn ?? (_ => null);
+        _moves = moves ?? (_ => Array.Empty<string>());
+    }
+
+    public string Title { get; }
+
+    /// <summary>What it does, in a line.</summary>
+    public string Summary { get; }
+
+    /// <summary>What it does in the game.</summary>
+    public string Description { get; }
+
+    public bool On
+    {
+        get => _on;
+        set
+        {
+            if (SetProperty(ref _on, value)) _owner.Edited();
+        }
+    }
+
+    /// <summary>The patch in the executable as it was loaded or last saved.</summary>
+    public PropsPatchState State => _state;
+
+    /// <summary>The tick box can be used: the file is one the patch knows, and it can go in when it isn't in.</summary>
+    public bool Usable => _state != PropsPatchState.Unrecognized && (InFile || _problem == null);
+
+    /// <summary>The executable has it now.</summary>
+    public bool InFile => _state == PropsPatchState.On;
+
+    /// <summary>True when saving changes it in the executable.</summary>
+    public bool Changed => Usable && _on != InFile;
+
+    /// <summary>What is in the file and what saving does with it, in a sentence or two.</summary>
+    public string Status
+    {
+        get
+        {
+            if (_state == PropsPatchState.Unrecognized) return _detail + " It can't be put in or taken out here.";
+            if (!Usable) return "Can't be put in: " + _problem;
+            if (InFile) return _on ? _detail + " Saving keeps it." : $"Taken out when you save: {_takenOut}";
+            return _on
+                ? "Goes in when you save" +
+                  (_moving.Count > 0 ? $"; what {string.Join(" and ", _moving)} have where it goes moves round it." : ".") +
+                  " It works with or without the other cards and three players."
+                : _detail + " Tick the box to put it in.";
+        }
+    }
+
+    /// <summary>Reads the patch's state from <paramref name="exe"/> (on opening, and after saving).</summary>
+    internal void Load(BgdaExecutable exe)
+    {
+        (_state, _detail) = _read(exe);
+        _problem = _state == PropsPatchState.Off ? _cantGoIn(exe) : null;
+        _moving = _state == PropsPatchState.Off && _problem == null ? _moves(exe) : Array.Empty<string>();
+        _on = InFile;
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(State));
+    }
+
+    internal void Refresh()
+    {
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(Usable));
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(Changed));
+    }
+}
+
+/// <summary>
 /// The White Dragon Wyrmlings card (the New Enemies part of the tab): on or off, with no settings. With it in, a Dragon with
 /// scale= is a wyrmling, Ciraxis at that percentage of his size fighting as an ordinary monster (BgdaExecutable.Wyrmlings.cs).
 /// It is a patch of its own, in the third pool of unused game code (stretches the spiders and the Champions don't use): it goes
@@ -1449,6 +1546,26 @@ public sealed class EnhancementsModel : ObservableObject
         Champions = new ChampionsCard(this);
         Shadows = new ShadowsCard(this);
         Wyrmlings = new WyrmlingsCard(this);
+        PropsAwake = new PropsCard(this, BgdaExecutable.PropsAwakeCardName,
+            "People in the background don't slow down during a conversation.",
+            "A model placed in a level from an archive (Add Object's A model from an archive, a UserParamProp), such as a seated bar " +
+            "patron, plays its animation at full speed only near a spot some way in front of the camera. In ordinary play that is " +
+            "everywhere you look, but a conversation's camera stands close, so someone sitting or standing just behind the person you " +
+            "talk to moves about one frame a second. With this they keep moving wherever the camera can see them. It changes one number " +
+            "in the game's code. Characters and monsters have rules of their own, which it leaves alone.",
+            "someone close to a conversation's camera slows down again, as in the original game.",
+            e => (e.GetPropsAwakeState(out var detail), detail));
+        PropModels = new PropsCard(this, BgdaExecutable.PropModelsCardName,
+            "Detailed models up close, simple ones further away.",
+            "The game draws the people you can talk to from a detailed model up close and from a simple copy (lowdrunk.vif, " +
+            $"lowdrunk.tex) further than {BgdaExecutable.PropModelsNear} from the camera; a model placed in a level from an archive has " +
+            "one for every distance. With this such a model gets the same treatment, when its archive has both low copies: the model's " +
+            "name and the texture's with \"low\" in front (barpatron.vif and lowbarpatron.vif, bp_costume2.tex and lowbp_costume2.tex). " +
+            "So you can give a level detailed patrons without drawing them all in detail all the time. Models without low copies look as " +
+            "they always did. To make a detailed one, right-click the model and its textures and choose Copy as the Far One, then export the " +
+            "model as glTF, change it in Blender and import it.",
+            "every background character is drawn from its one model again.",
+            e => (e.GetPropModelsState(out var detail), detail), e => e.PropModelsCantGoIn(), e => e.PropModelsMoves);
         Groups = HeroOrder.Select(h => new SpellGroup(h, Spells.Where(c => c.Info.Hero == h)
                                                            .OrderBy(c => c.Info.Title, StringComparer.CurrentCultureIgnoreCase).ToList()))
                           .Where(g => g.Cards.Count > 0).ToList();
@@ -1463,7 +1580,7 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>
     /// The Enable all / Disable all toggle at the top of the tab: true when every card is ticked, the fifteen spells', the
-    /// three Enemy AI cards', Mini Beholders, the spiders', the Champions', the Shadows' and the wyrmlings' (each when it can be used). Setting it ticks or
+    /// three Enemy AI cards', Mini Beholders, the spiders', the Champions', the Shadows', the wyrmlings' and the background characters' (each when it can be used). Setting it ticks or
     /// unticks them all; each card keeps the settings in its boxes.
     /// </summary>
     public bool AllOn
@@ -1472,7 +1589,8 @@ public sealed class EnhancementsModel : ObservableObject
                MiniBeholders is { } mini && (mini.On || !mini.Usable) && Spiders is { } spiders && (spiders.On || !spiders.Usable) &&
                Champions is { } champions && (champions.On || !champions.Usable) &&
                Shadows is { } shadows && (shadows.On || !shadows.Usable) &&
-               Wyrmlings is { } wyrmlings && (wyrmlings.On || !wyrmlings.Usable);
+               Wyrmlings is { } wyrmlings && (wyrmlings.On || !wyrmlings.Usable) &&
+               PropsAwake is { } awake && (awake.On || !awake.Usable) && PropModels is { } models && (models.On || !models.Usable);
         set
         {
             if (Usable)
@@ -1486,12 +1604,15 @@ public sealed class EnhancementsModel : ObservableObject
             if (Champions.Usable) Champions.On = value;
             if (Shadows.Usable) Shadows.On = value;
             if (Wyrmlings.Usable) Wyrmlings.On = value;
+            if (PropsAwake.Usable) PropsAwake.On = value;
+            if (PropModels.Usable) PropModels.On = value;
         }
     }
 
-    /// <summary>The toggle can be used: the feats, Mini Beholders, the spiders, the Champions, the Shadows or the wyrmlings can be.</summary>
+    /// <summary>The toggle can be used: the feats, Mini Beholders, the spiders, the Champions, the Shadows, the wyrmlings or a background characters' card can be.</summary>
     public bool AllUsable => Usable || MiniBeholders is { Usable: true } || Spiders is { Usable: true } || Champions is { Usable: true } ||
-                             Shadows is { Usable: true } || Wyrmlings is { Usable: true };
+                             Shadows is { Usable: true } || Wyrmlings is { Usable: true } || PropsAwake is { Usable: true } ||
+                             PropModels is { Usable: true };
 
     /// <summary>The toggle's text: "Disable all" once every card is ticked, else "Enable all".</summary>
     public string AllText => AllOn ? "Disable all" : "Enable all";
@@ -1530,6 +1651,12 @@ public sealed class EnhancementsModel : ObservableObject
     /// <summary>The White Dragon Wyrmlings card (the New Enemies part of the tab): a Dragon with scale= is a wyrmling.</summary>
     public WyrmlingsCard Wyrmlings { get; }
 
+    /// <summary>The Background Characters Keep Moving card (the Background Characters part of the tab).</summary>
+    public PropsCard PropsAwake { get; }
+
+    /// <summary>The Detailed Background Characters card (the Background Characters part of the tab).</summary>
+    public PropsCard PropModels { get; }
+
     /// <summary>Improved Enemy AI's parts in the executable as it was loaded or last saved (0: not in).</summary>
     internal int LoadedEnemyAi { get; private set; }
 
@@ -1556,6 +1683,8 @@ public sealed class EnhancementsModel : ObservableObject
         Champions.Load(_exe);
         Shadows.Load(_exe);
         Wyrmlings.Load(_exe);
+        PropsAwake.Load(_exe);
+        PropModels.Load(_exe);
         PowerAttackMana = _exe.GetFeatSpells().FirstOrDefault(f => f.Name == "powerattack")?.EnergyCost;
         _namesApplied = false;
         foreach (var card in Spells)
@@ -1583,9 +1712,9 @@ public sealed class EnhancementsModel : ObservableObject
     };
 
     /// <summary>True when saving changes the executable's spells, Improved Enemy AI, Mini Beholders, the spiders, the Champions,
-    /// the Shadows or the wyrmlings.</summary>
+    /// the Shadows, the wyrmlings or the background characters.</summary>
     public bool Changed => FeatsChanged || MiniBeholders.Changed || Spiders.Changed || Champions.Changed || Shadows.Changed ||
-                           Wyrmlings.Changed;
+                           Wyrmlings.Changed || PropsAwake.Changed || PropModels.Changed;
 
     /// <summary>True when saving changes the executable's spells or Improved Enemy AI (the feats patch).</summary>
     private bool FeatsChanged => Usable && (Spells.Any(c => c.Changed) || EnemyAiCards.Any(c => c.Changed) ||
@@ -1635,6 +1764,8 @@ public sealed class EnhancementsModel : ObservableObject
         if (Champions.Changed) _exe.SetChampions(Champions.On);
         if (Shadows.Changed) _exe.SetShadows(Shadows.On);
         if (Wyrmlings.Changed) _exe.SetWyrmlings(Wyrmlings.On);
+        if (PropsAwake.Changed) _exe.SetPropsAwake(PropsAwake.On);
+        if (PropModels.Changed) _exe.SetPropModels(PropModels.On);
     }
 
     // ═══════════════════════════════ GTEXT.LMP: the names ═══════════════════════════════
@@ -1779,6 +1910,7 @@ public sealed class EnhancementsModel : ObservableObject
             var rows = _exe.LevelRowsBytes;
             var acts = _exe.ActListsBytes;
             var flags = _exe.HasMoreFlags ? BgdaExecutable.MoreFlagsBytes : 0;
+            var (models3, models4) = PropModels is { On: true } ? (BgdaExecutable.PropModelsPool3Bytes, BgdaExecutable.PropModelsPool4Bytes) : (0, 0);
             return $"New feats, the Enemy AI cards and Mini Beholders go into game code that nothing ever runs: " +
                    $"{BgdaExecutable.FeatPoolStretches} stretches, {BgdaExecutable.FeatPoolBytes:N0} bytes, the same in the stock " +
                    "executable and every three-player build. " +
@@ -1792,7 +1924,7 @@ public sealed class EnhancementsModel : ObservableObject
                    $"{BgdaExecutable.Pool3Stretches} stretches and {BgdaExecutable.Pool3Bytes:N0} bytes, which nothing else uses, each in " +
                    $"stretches of its own: the spiders take {BgdaExecutable.SpidersBytes:N0} bytes of it when in, the Champions " +
                    $"{BgdaExecutable.ChampionsBytes:N0} and the wyrmlings {BgdaExecutable.WyrmlingsBytes:N0}, leaving " +
-                   $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0) - (Champions.On ? BgdaExecutable.ChampionsBytes : 0) - (Wyrmlings.On ? BgdaExecutable.WyrmlingsBytes : 0) - rows:N0} free. {BgdaExecutable.LevelRowsName} (New Areas) " +
+                   $"{BgdaExecutable.Pool3Bytes - (Spiders.On ? BgdaExecutable.SpidersBytes : 0) - (Champions.On ? BgdaExecutable.ChampionsBytes : 0) - (Wyrmlings.On ? BgdaExecutable.WyrmlingsBytes : 0) - rows - models3:N0} free. {BgdaExecutable.LevelRowsName} (New Areas) " +
                    (rows > 0 ? $"also use {rows:N0} bytes of it in this executable (its code, rows and level names). " : "use none of it in this executable. ") +
                    $"A fourth pool of unused game code and data, {BgdaExecutable.Pool4Stretches} stretches and " +
                    $"{BgdaExecutable.Pool4Bytes:N0} bytes (the largest {BgdaExecutable.Pool4Largest:N0}), is kept for the next new " +
@@ -1802,7 +1934,9 @@ public sealed class EnhancementsModel : ObservableObject
                    (shops > 0 ? $"{shops:N0} bytes in this executable" : "none in this executable, as it has no extra or random shop items") +
                    $". {BgdaExecutable.ActListsName} (New Areas) " +
                    (acts > 0 ? $"also take {acts:N0} bytes of it in this executable (its act lists)" : "take none of it in this executable") +
-                   $"; {BgdaExecutable.Pool4Bytes - (Shadows.On ? BgdaExecutable.ShadowsBytes : 0) - shops - acts:N0} bytes are left.";
+                   $". {BgdaExecutable.PropModelsCardName} take " +
+                   (models4 > 0 ? $"{models4:N0} bytes of it and {models3:N0} of the third pool" : $"{BgdaExecutable.PropModelsPool4Bytes:N0} bytes of it when in, and {BgdaExecutable.PropModelsPool3Bytes:N0} of the third pool") +
+                   $"; {BgdaExecutable.Pool4Bytes - (Shadows.On ? BgdaExecutable.ShadowsBytes : 0) - shops - acts - models4:N0} bytes are left.";
         }
     }
 
@@ -1822,6 +1956,8 @@ public sealed class EnhancementsModel : ObservableObject
         Champions?.Refresh();
         Shadows?.Refresh();
         Wyrmlings?.Refresh();
+        PropsAwake?.Refresh();
+        PropModels?.Refresh();
         OnPropertyChanged(nameof(AllOn));
         OnPropertyChanged(nameof(AllText));
         OnPropertyChanged(nameof(StateText));

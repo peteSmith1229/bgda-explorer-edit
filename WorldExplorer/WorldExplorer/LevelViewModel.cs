@@ -907,6 +907,25 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         }
     }
 
+    /// <summary>The names in an archive of the game's data folder, or null when it isn't there or can't be read.</summary>
+    private static IReadOnlyCollection<string>? DiscArchiveEntries(string? folder, string archive)
+    {
+        try
+        {
+            if (folder == null || !Directory.Exists(folder)) return null;
+            var path = Directory.GetFiles(folder, archive, new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive }).FirstOrDefault();
+            if (path == null) return null;
+            var bytes = File.ReadAllBytes(path);
+            var lmp = new LmpFile(EngineVersion.DarkAlliance, Path.GetFileName(path), bytes, 0, bytes.Length);
+            lmp.EnsureDirectory();
+            return lmp.EffectiveEntryNames().ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or IndexOutOfRangeException)
+        {
+            return null; // then it isn't compared
+        }
+    }
+
     BgdaLevelCheckInput? ICollisionLevel.MakeCheckInput(BgdaCollisionReach? reach)
     {
         if (WorldNode == null || !IsDarkAlliance) return null;
@@ -948,6 +967,8 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
             Text = text == null ? null : text.Get,
             GobArchives = gob?.Directory.Keys.ToList() ?? new List<string> { lmp.Name },
             GobEntryNames = gobEntries,
+            GobArchiveEntries = name => gob?.Directory.FirstOrDefault(a => a.Key.Equals(name, StringComparison.OrdinalIgnoreCase)).Value?.EffectiveEntryNames().ToList(),
+            DiscArchiveEntries = name => DiscArchiveEntries(world?.DataPath, name),
             Levels = levels,
             Reach = reach,
             // the story flags the executable adds (More story flags), read from the one the level view checks objects against

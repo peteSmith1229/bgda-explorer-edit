@@ -106,7 +106,7 @@
                     <StackPanel Orientation="Horizontal" Margin="4,3"><controls:GeometryIcon Data="{StaticResource Icon.Replace}" Margin="0,0,10,0" /><TextBlock Text="Connect Levels" /></StackPanel>
                 </ListBoxItem>
                 <ListBoxItem>
-                    <StackPanel Orientation="Horizontal" Margin="4,3"><controls:GeometryIcon Data="{StaticResource Icon.Light}" Margin="0,0,10,0" /><TextBlock Text="Floor Shadows" /></StackPanel>
+                    <StackPanel Orientation="Horizontal" Margin="4,3"><controls:GeometryIcon Data="{StaticResource Icon.Light}" Margin="0,0,10,0" /><TextBlock Text="Floor and Map" /></StackPanel>
                 </ListBoxItem>
             </ListBox>
 
@@ -179,6 +179,16 @@
                                     ToolTip="Also picks what stands on the picked pieces: the bedding on a bed, the books on a shelf" />
                             <Button x:Name="pickClearButton" Content="Clear" Click="PickClear_Click" />
                         </WrapPanel>
+                        <Expander Header="Pieces of your own (Blender)" Margin="0,10,0,0">
+                            <StackPanel>
+                                <controls:HelpText Text="Change the shape of the picked pieces, or bring in new ones."
+                                                   More="Export writes the picked pieces as a glTF file (.glb). In Blender, cut them, leave parts out, bend them, or model something new, one unit of Blender's being one of the level's (a hero is about 60 tall). A material that keeps its name (tavern #42) and its picture keeps the game's own texture. Any other brings its picture along: an image as its Base Color, with the light and shadow painted in, up to 255 x 511. Each object becomes a piece. Then Bring Pieces from a File lists them under From, like a level; export from Blender again and bring the file in again to replace them." />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button x:Name="exportPiecesButton" Content="Export the Picked Pieces…" Margin="0,0,8,8" Click="ExportPieces_Click" />
+                                    <Button x:Name="importPiecesButton" Content="Bring Pieces from a File…" Margin="0,0,0,8" Click="ImportPieces_Click" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Expander>
 
                         <DockPanel Margin="0,22,0,8">
                             <ContentControl Style="{StaticResource StepNumber}" Content="2" />
@@ -389,6 +399,11 @@
                             </DockPanel>
                         </Expander>
                         <Button x:Name="floorButton" Style="{StaticResource Go}" Content="Repaint the Floor" Click="Floor_Click" />
+
+                        <TextBlock Text="Automap" Style="{StaticResource PanelTitle}" Margin="0,28,0,0" />
+                        <controls:HelpText Text="Draws the map (L1) from the floor the heroes can walk on now."
+                                           More="A copied level keeps the map of the level it came from, and a new empty one has a map of its first floor. This draws it again for the level as it is: everywhere the heroes can walk to from its start points, with every door open." />
+                        <Button x:Name="mapButton" Style="{StaticResource Go}" Content="Draw the Automap" Click="Map_Click" />
                     </StackPanel>
                 </Grid>
             </ScrollViewer>

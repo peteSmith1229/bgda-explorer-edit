@@ -162,4 +162,77 @@ public class BgdaLevelCheckTests
 
         Assert.That(issues.Any(i => i.Kind == BgdaLevelIssueKind.Problem && i.Text.Contains("more than the 64")), Is.True);
     }
+
+    /// <summary>The Tavern with a cat.lmp that has only what sitting models of cats play, and then a wandering Cat, whose class plays the rest.</summary>
+    [Test]
+    public void AClassWhoseArchiveInTheGobIsIncomplete()
+    {
+        var path = Path.Combine(_dir, "CAT.LMP");
+        if (!File.Exists(path)) Assert.Ignore("Test_files/CAT.LMP was not found.");
+        var bytes = File.ReadAllBytes(path);
+        var disc = new LmpFile(EngineVersion.DarkAlliance, "CAT.LMP", bytes, 0, bytes.Length);
+        disc.ReadDirectory();
+        var gob = new GobFile(EngineVersion.DarkAlliance, Path.Combine(_dir, "TAVERN.GOB"));
+        foreach (var lmp in gob.Directory.Values) lmp.ReadDirectory();
+
+        List<BgdaLevelIssue> Check(Action<List<ObjectData>>? change, bool whole)
+        {
+            var tavern = Tavern(change);
+            var cat = disc.EffectiveEntryNames().Where(n => whole || !n.EndsWith(".anm") || n.Contains("idle")).ToList();
+            return BgdaLevelCheck.Run(new BgdaLevelCheckInput
+            {
+                LevelName = tavern.LevelName, Objects = tavern.Objects, EntryNames = tavern.EntryNames, Entry = tavern.Entry, GobArchives = tavern.GobArchives.Append("cat.lmp").ToList(),
+                GobArchiveEntries = n => n == "cat.lmp" ? cat
+                    : gob.Directory.FirstOrDefault(a => a.Key.Equals(n, StringComparison.OrdinalIgnoreCase)).Value?.EffectiveEntryNames(),
+                DiscArchiveEntries = n => n.Equals("cat.lmp", StringComparison.OrdinalIgnoreCase) ? disc.EffectiveEntryNames() : null
+            }).Where(i => i.Topic == "Archives").ToList();
+        }
+
+        void AddCat(List<ObjectData> objects) => objects.Add(LevelObjects.Create("Cat", -26, -112, 0, 0, Array.Empty<string>()));
+        Assert.That(Check(null, false), Is.Empty); // the game's own Tavern
+        var found = Check(AddCat, false).Single();
+        Assert.That(found.Kind, Is.EqualTo(BgdaLevelIssueKind.Warning));
+        Assert.That(found.Text, Does.Contain("6 animations").And.Contain("CAT.LMP").And.Contain("whole archive"));
+        Assert.That(Check(AddCat, true), Is.Empty);
+
+        // a model placed from an archive has to have what it names
+        var prop = Check(objects => objects.Add(LevelObjects.Create("UserParamProp", 0, 0, 0, 0,
+            new[] { "lump=cat.lmp", "model=cata.vif", "texture=cata.tex", "anim=cat_walk.anm" })), false).Single();
+        Assert.That(prop.Kind, Is.EqualTo(BgdaLevelIssueKind.Problem));
+        Assert.That(prop.Text, Does.Contain("uses cat_walk.anm, which isn't in cat.lmp"));
+    }
+
+    /// <summary>No level of the game's own has a class with an incomplete archive, or a model placed from an archive that isn't all there.</summary>
+    [Test]
+    public void TheGamesOwnLevelsHaveWholeArchives()
+    {
+        IReadOnlyList<string> Names(LmpFile lmp)
+        {
+            lmp.ReadDirectory();
+            return lmp.EffectiveEntryNames().ToList();
+        }
+
+        var disc = Directory.GetFiles(_dir, "*.LMP").ToDictionary(f => Path.GetFileName(f), f =>
+        {
+            var bytes = File.ReadAllBytes(f);
+            return Names(new LmpFile(EngineVersion.DarkAlliance, Path.GetFileName(f), bytes, 0, bytes.Length));
+        }, StringComparer.OrdinalIgnoreCase);
+        var levels = 0;
+        foreach (var path in Directory.GetFiles(_dir, "*.GOB"))
+        {
+            var gob = new GobFile(EngineVersion.DarkAlliance, path);
+            var archives = gob.Directory.ToDictionary(a => a.Key, a => Names(a.Value), StringComparer.OrdinalIgnoreCase);
+            if (gob.Directory.Values.FirstOrDefault(l => l.Directory.ContainsKey("objects.ob")) is not { } level) continue;
+            var ob = level.Directory["objects.ob"];
+            var found = BgdaLevelCheck.Run(new BgdaLevelCheckInput
+            {
+                Objects = ObDecoder.Decode(level.FileData, ob.StartOffset, ob.Length), GobArchives = archives.Keys.ToList(),
+                GobArchiveEntries = n => archives.GetValueOrDefault(n), DiscArchiveEntries = n => disc.GetValueOrDefault(n)
+            }).Where(i => i.Topic == "Archives").Select(i => i.Text).ToList();
+            Assert.That(found, Is.Empty, Path.GetFileName(path));
+            levels++;
+        }
+
+        Assert.That(levels, Is.GreaterThan(0));
+    }
 }

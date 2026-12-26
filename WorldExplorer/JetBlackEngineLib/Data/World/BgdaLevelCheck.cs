@@ -53,6 +53,12 @@ public sealed class BgdaLevelCheckInput
     /// <summary>The archives in the level's GOB.</summary>
     public IReadOnlyCollection<string> GobArchives { get; init; } = Array.Empty<string>();
 
+    /// <summary>What is in an archive of the level's GOB, or null when the GOB doesn't have it.</summary>
+    public Func<string, IReadOnlyCollection<string>?> GobArchiveEntries { get; init; } = _ => null;
+
+    /// <summary>What is in an archive of the game's data folder (CAT.LMP), or null when it isn't there: archives aren't compared with the disc's.</summary>
+    public Func<string, IReadOnlyCollection<string>?> DiscArchiveEntries { get; init; } = _ => null;
+
     /// <summary>The level names there are (the GOBs in the game's data folder); null: levels aren't checked.</summary>
     public IReadOnlyCollection<string>? Levels { get; init; }
 
@@ -72,7 +78,7 @@ public sealed class BgdaLevelCheckInput
 /// <summary>
 /// Checks a Dark Alliance level for what would go wrong in the game: script functions, dialogue files, cutscenes,
 /// levels, text keys, story flags and callNames that objects, dialogue trees and the level script name but the level
-/// doesn't have; archives the game can't load; more callNames than the game keeps; prompts too long for their line
+/// doesn't have; archives the game can't load, and ones in the GOB with less in them than their characters may need; more callNames than the game keeps; prompts too long for their line
 /// (<see cref="BgdaPrompts"/>); deathScripts that run too often or never (<see cref="BgdaDeathScripts"/>); and, from the collision,
 /// objects the heroes can't get to and pits they can't get out of.
 /// </summary>
@@ -271,6 +277,7 @@ public static class BgdaLevelCheck
             }
         }
 
+        issues.AddRange(IncompleteArchives(input));
         issues.AddRange(BgdaDeathScripts.Check(input.Objects));
 
         // Prompts too long for their line: a warning in English, a note when only other languages are (as in the game's own text).
@@ -417,6 +424,47 @@ public static class BgdaLevelCheck
         }
 
         return issues.OrderBy(i => i.Kind).ThenBy(i => i.Topic, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// Creatures and characters whose own archive in the GOB has fewer animations than the disc's. Their class plays them by name and doesn't check: the
+    /// first time it plays one that isn't there the game goes round for ever (a wandering Cat, put in a Tavern whose cat.lmp had only the five
+    /// idles of its sitting ones, December 2026). No level of the game's own has such an archive. A model placed from an archive (UserParamProp) is no reason:
+    /// it plays only what it names, and what it names has to be there.
+    /// </summary>
+    private static IEnumerable<BgdaLevelIssue> IncompleteArchives(BgdaLevelCheckInput input)
+    {
+        var entries = new Dictionary<string, IReadOnlyCollection<string>?>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyCollection<string>? InGob(string archive) => entries.TryGetValue(archive, out var e) ? e : entries[archive] = input.GobArchiveEntries(archive);
+
+        foreach (var group in input.Objects.Where(o => o.Floats.Length >= 3).GroupBy(o => o.Name))
+        {
+            var cls = BgdaObjectClasses.Find(group.Key);
+            if (cls?.Archive == null || cls.Kind is not (BgdaObjectKind.Npc or BgdaObjectKind.Monster or BgdaObjectKind.Ambient) ||
+                InGob(cls.Archive) is not { } have || input.DiscArchiveEntries(cls.Archive) is not { } disc) continue;
+            var missing = disc.Where(n => n.EndsWith(".anm", StringComparison.OrdinalIgnoreCase) && !have.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (missing.Count == 0) continue;
+            var stands = cls.Kind == BgdaObjectKind.Npc;
+            var first = group.First();
+            yield return new BgdaLevelIssue(stands ? BgdaLevelIssueKind.Note : BgdaLevelIssueKind.Warning, "Archives",
+                $"{Describe(first)}{(group.Count() > 1 ? $" and {group.Count() - 1} more" : "")}: {cls.Archive} in this GOB has {have.Count} files, without " +
+                $"{(missing.Count == 1 ? "an animation" : $"{missing.Count} animations")} the game's own {cls.Archive.ToUpperInvariant()} has " +
+                $"({string.Join(", ", missing.Take(4))}{(missing.Count > 4 ? "…" : "")}). The game stops for good the first time a {group.Key} plays one that isn't " +
+                (stands ? "there, though one who only stands and talks may never do so." : "there: put the game's whole archive in the GOB."),
+                first.Floats[0], first.Floats[1], first.Floats[2]);
+        }
+
+        // what a model placed from an archive names
+        foreach (var o in input.Objects.Where(o => o.Name == LevelObjects.ModelPropClass && o.Floats.Length >= 3))
+        {
+            if (o.GetProperty("lump") is not { Length: > 0 } lump || (InGob(lump) ?? input.DiscArchiveEntries(lump)) is not { } have) continue;
+            var gone = new[] { "model", "texture", "anim" }.Select(o.GetProperty).Where(n => n is { Length: > 0 } && n.Contains('.') &&
+                !have.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (gone.Count == 0) continue;
+            yield return new BgdaLevelIssue(BgdaLevelIssueKind.Problem, "Archives",
+                $"{Describe(o)} uses {string.Join(" and ", gone)}, which {(gone.Count == 1 ? "isn't" : "aren't")} in {lump}.",
+                o.Floats[0], o.Floats[1], o.Floats[2]);
+        }
     }
 
     private const int PatchUnitsOf = BgdaWorldCollision.PatchUnits;

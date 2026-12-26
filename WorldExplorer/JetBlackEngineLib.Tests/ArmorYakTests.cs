@@ -779,7 +779,7 @@ public class ArmorYakTests
     /// read a slot nothing has written yet (the shipped files have some; they are left out of the problems). Program 68
     /// stores an entry's copy after its vertex in the same pass, so a copy may never land on the entry's own slot.
     /// </summary>
-    private static List<string> GameReadProblems(byte[] vif, out int copyTiming)
+    internal static List<string> GameReadProblems(byte[] vif, out int copyTiming)
     {
         var m = new ArmorModel(vif);
         var d = m.Data;
