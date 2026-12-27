@@ -814,6 +814,11 @@ Alliance II files are read with the Dark Alliance formats for now.
   - **Remove Pieces**: click the ones to take out; the floor under them can be made walkable.
   - **Cut a Hole**: drag a box over the floor. The triangles that will go are red: only those wholly inside it, so Grow to
     the Floor's Lines makes the box big enough for all it touches. The floor there is closed to walking (a stairwell).
+  - **Swinging Door**: click a piece and the edge its hinge is on. That hangs it as the game's doors are hung (an entry in the level's
+    door list, a collision record that is there only while it is shut, and the `DoorSwing` object that turns it). Heroes open it, or only
+    the level's script (`callScript("*NAME", 0);`); it opens away from player 1, or towards him, for a bookcase or a panel in a
+    room's wall. In the game's own code, run outside the game, such pieces turn 122 degrees and stay on their hinge. None has been
+    tried in the game yet.
   - **Connect Levels**: in each of two levels, click where the door is and where the heroes arrive, and write its prompt.
     That makes a `PushTrigger`, an arrival point and the prompt's text in both. It says when a prompt is too long for its line.
   - **Floor Shadows**: a level's light is painted into its textures, so a table taken out leaves its shadow

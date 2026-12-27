@@ -103,6 +103,9 @@
                     <StackPanel Orientation="Horizontal" Margin="4,3"><controls:GeometryIcon Data="{StaticResource Icon.Frame}" Margin="0,0,10,0" /><TextBlock Text="Cut a Hole" /></StackPanel>
                 </ListBoxItem>
                 <ListBoxItem>
+                    <StackPanel Orientation="Horizontal" Margin="4,3"><controls:GeometryIcon Data="{StaticResource Icon.Redo}" Margin="0,0,10,0" /><TextBlock Text="Swinging Door" /></StackPanel>
+                </ListBoxItem>
+                <ListBoxItem>
                     <StackPanel Orientation="Horizontal" Margin="4,3"><controls:GeometryIcon Data="{StaticResource Icon.Replace}" Margin="0,0,10,0" /><TextBlock Text="Connect Levels" /></StackPanel>
                 </ListBoxItem>
                 <ListBoxItem>
@@ -295,6 +298,54 @@
                         <Button x:Name="fitButton" Content="Grow to the Floor's Lines" Margin="0,10,0,0" Click="Fit_Click"
                                 ToolTip="Makes the box big enough for every triangle it covers a part of" />
                         <Button x:Name="holeButton" Style="{StaticResource Go}" Content="Cut the Hole" Click="Hole_Click" />
+                    </StackPanel>
+
+                    <!-- ── Swinging Door ── -->
+                    <StackPanel x:Name="swingPanel" Visibility="Collapsed">
+                        <TextBlock Text="Swinging Door" Style="{StaticResource PanelTitle}" />
+                        <controls:HelpText Text="Hang a piece on a hinge: a door, a gate, or a bookcase that hides one."
+                                           More="The piece must be one of the level's own, standing where it is when shut. When it opens, heroes can walk through at once, and it turns about 120 degrees in a second. It swings a little further before it comes to rest, so leave it 140 degrees of room: it passes through whatever stands there. It stays open while the heroes are there: a level kept in the save remembers it, any other has it shut again on the next visit." />
+                        <TextBlock Text="A click in the view sets" Style="{StaticResource Above}" />
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="clickSwingPieceRadio" GroupName="swingClick" Content="the piece" IsChecked="True" Margin="0,0,18,0" />
+                            <RadioButton x:Name="clickHingeRadio" GroupName="swingClick" Content="its hinge" ToolTip="Goes to the nearest corner of the piece, or the middle of a side" />
+                        </StackPanel>
+                        <Grid Margin="0,10,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" /><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="36" /><RowDefinition Height="36" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Piece" Style="{StaticResource FieldLabel}" />
+                            <TextBox Grid.Column="1" x:Name="swingPieceBox" TextChanged="Swing_Changed" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="1" Text="Hinge X" Style="{StaticResource FieldLabel}" />
+                            <TextBox Grid.Row="1" Grid.Column="1" x:Name="hingeXBox" TextChanged="Swing_Changed" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="Y" Style="{StaticResource FieldLabel}" Margin="10,0,8,0" />
+                            <TextBox Grid.Row="1" Grid.Column="3" x:Name="hingeYBox" TextChanged="Swing_Changed" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Text="Swings" Style="{StaticResource Above}" />
+                        <ComboBox x:Name="swingWayBox" SelectedIndex="0">
+                            <ComboBoxItem Content="away from player 1, as the game's doors do" />
+                            <ComboBoxItem Content="towards player 1" ToolTip="For a door in the wall of a room, seen only from inside" />
+                        </ComboBox>
+                        <TextBlock Text="Opened by" Style="{StaticResource Above}" />
+                        <ComboBox x:Name="swingOpenerBox" SelectedIndex="0" SelectionChanged="SwingOpener_Changed">
+                            <ComboBoxItem Content="heroes" />
+                            <ComboBoxItem Content="the level's script only" />
+                        </ComboBox>
+                        <DockPanel x:Name="swingNamePanel" Margin="0,8,0,0" Visibility="Collapsed">
+                            <TextBlock Text="Name for the script" Style="{StaticResource FieldLabel}" />
+                            <TextBox x:Name="swingNameBox" MaxLength="31" TextChanged="Swing_Changed" ToolTip="The object's callName. Details shows the line that opens the door." />
+                        </DockPanel>
+                        <TextBlock Text="Sound" Style="{StaticResource Above}" />
+                        <ComboBox x:Name="swingSoundBox" SelectedIndex="0">
+                            <ComboBoxItem Content="a wooden door" Tag="" />
+                            <ComboBoxItem Content="a barred gate" Tag="jail" />
+                            <ComboBoxItem Content="none" Tag="none" ToolTip="For a script that plays its own" />
+                        </ComboBox>
+                        <TextBlock x:Name="swingText" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,14,0,0" />
+                        <Button x:Name="swingButton" Style="{StaticResource Go}" Content="Make It Swing" Click="Swing_Click" />
                     </StackPanel>
 
                     <!-- ── Connect Levels ── -->

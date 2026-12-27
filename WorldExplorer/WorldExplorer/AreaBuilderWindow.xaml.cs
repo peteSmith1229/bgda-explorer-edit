@@ -40,7 +40,7 @@ public partial class AreaBuilderWindow : Window
 
     private static readonly Color PickColor = Color.FromRgb(0x3D, 0xA0, 0xFF), RemoveColor = Color.FromRgb(0xFF, 0x50, 0x38);
 
-    private enum Tool { New, Add, Remove, Hole, Connect, Shadows }
+    private enum Tool { New, Add, Remove, Hole, Swing, Connect, Shadows }
 
     private sealed record FloorChoice(int Piece, string Label, double Width, double Depth)
     {
@@ -193,6 +193,8 @@ public partial class AreaBuilderWindow : Window
         ChooseOrigin();
         _updating = true;
         takeBox.Text = "";
+        swingPieceBox.Text = hingeXBox.Text = hingeYBox.Text = "";
+        clickSwingPieceRadio.IsChecked = true;
         _updating = false;
         ShowTool();
     }
@@ -224,7 +226,7 @@ public partial class AreaBuilderWindow : Window
     /// <summary>Shows the tool picked at the left: its panel, and the level or levels it is about.</summary>
     private void ShowTool()
     {
-        var panels = new FrameworkElement[] { newPanel, addPanel, removePanel, holePanel, joinPanel, floorPanel };
+        var panels = new FrameworkElement[] { newPanel, addPanel, removePanel, holePanel, swingPanel, joinPanel, floorPanel };
         for (var i = 0; i < panels.Length; i++) panels[i].Visibility = i == (int)Current ? Visibility.Visible : Visibility.Collapsed;
         preview.DrawsBox = Current == Tool.Hole;
         mouseText.Text = Current == Tool.Hole ? "Drag to draw · right-drag to turn · middle-drag to move · scroll to zoom" : "Drag to turn · middle-drag to move · scroll to zoom";
@@ -381,6 +383,16 @@ public partial class AreaBuilderWindow : Window
             case Tool.Hole:
                 hint = "Drag a box over the floor";
                 break;
+            case Tool.Swing:
+                pieces = Numbers(swingPieceBox.Text, scene);
+                hint = pieces.Count == 0 ? "Click the piece that swings" : Number(hingeXBox) == null || Number(hingeYBox) == null ? "Click it near the edge its hinge is on" : "Press Make It Swing";
+                if (Number(hingeXBox) is { } hx && Number(hingeYBox) is { } hy)
+                {
+                    var foot = pieces.Count > 0 ? scene.Area.World.Elements[pieces.First()].Bounds[2] : StartHeight(scene);
+                    markers.Add(new AreaMarker("Hinge", Colors.Orange, new Point3D(hx, hy, foot)));
+                }
+
+                break;
             case Tool.Connect:
                 var side = Side == 0 ? _here : _there;
                 hint = side.Missing is { } missing ? char.ToUpperInvariant(missing[0]) + missing[1..] : "This side is ready";
@@ -400,7 +412,7 @@ public partial class AreaBuilderWindow : Window
         }
 
         // where the heroes come in, so there is something to go by
-        if (Current is Tool.New or Tool.Add or Tool.Remove or Tool.Hole && scene.Area.Objects.FirstOrDefault(o => o.Name == "Player1") is { } start)
+        if (Current is Tool.New or Tool.Add or Tool.Remove or Tool.Hole or Tool.Swing && scene.Area.Objects.FirstOrDefault(o => o.Name == "Player1") is { } start)
         {
             markers.Add(new AreaMarker("Heroes start", Color.FromRgb(0x40, 0xC8, 0x60), new Point3D(start.Floats[0], start.Floats[1], start.Floats[2])));
         }
@@ -456,6 +468,22 @@ public partial class AreaBuilderWindow : Window
                 break;
             case Tool.Remove when pick.Piece is { } gone:
                 Toggle(takeBox, gone);
+                break;
+            case Tool.Swing when clickSwingPieceRadio.IsChecked == true && pick.Piece is { } leaf:
+                _updating = true;
+                swingPieceBox.Text = leaf.ToString(CultureInfo.InvariantCulture);
+                hingeXBox.Text = hingeYBox.Text = "";
+                clickHingeRadio.IsChecked = true;   // that is what comes next
+                _updating = false;
+                Decorate();
+                break;
+            case Tool.Swing when clickHingeRadio.IsChecked == true && Numbers(swingPieceBox.Text, scene) is { Count: 1 } hung:
+                var hinge = BgdaArea.HingePlaces(scene.Area.World.Elements[hung[0]])
+                    .MinBy(p => ((p.X - pick.At.X) * (p.X - pick.At.X)) + ((p.Y - pick.At.Y) * (p.Y - pick.At.Y)));
+                _updating = true;
+                (hingeXBox.Text, hingeYBox.Text) = (Say(hinge.X), Say(hinge.Y));
+                _updating = false;
+                Decorate();
                 break;
             case Tool.Connect:
                 var side = Side == 0 ? _here : _there;
@@ -806,6 +834,47 @@ public partial class AreaBuilderWindow : Window
         ShowView();
     }
 
+    // ═══════════════════════════════ Swinging Door ═══════════════════════════════
+
+    private void Swing_Changed(object sender, TextChangedEventArgs e)
+    {
+        if (_updating || !IsInitialized) return;
+        if (Current == Tool.Swing) Decorate();
+        UpdateButtons();
+    }
+
+    private void SwingOpener_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized) return;
+        swingNamePanel.Visibility = swingOpenerBox.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateButtons();
+    }
+
+    /// <summary>Why the piece can't be made to swing yet, or null.</summary>
+    private string? SwingMissing()
+    {
+        if (preview.Scene is not { } scene) return "";
+        var pieces = Numbers(swingPieceBox.Text, scene);
+        if (pieces.Count != 1) return pieces.Count == 0 ? "Pick the piece first." : "One piece at a time: each has a hinge of its own.";
+        if (scene.Area.DoorProblem(pieces[0]) is { } problem) return problem;
+        if (Number(hingeXBox) == null || Number(hingeYBox) == null) return "Now its hinge.";
+        return swingOpenerBox.SelectedIndex == 1 && swingNameBox.Text.Trim().Length == 0 ? "The script needs a name to open it by." : null;
+    }
+
+    private async void Swing_Click(object sender, RoutedEventArgs e)
+    {
+        string level = Level, piece = swingPieceBox.Text, x = hingeXBox.Text, y = hingeYBox.Text;
+        var towards = swingWayBox.SelectedIndex == 1;
+        var name = swingOpenerBox.SelectedIndex == 1 ? swingNameBox.Text : null;
+        var sound = (string)((ComboBoxItem)swingSoundBox.SelectedItem).Tag;
+        if (!await Run($"make piece {piece} of {level} swing", () => _model.MakeDoor(level, piece, x, y, towards, name, sound), $"Piece {piece} of {level} swings now.")) return;
+        _updating = true;
+        swingPieceBox.Text = hingeXBox.Text = hingeYBox.Text = swingNameBox.Text = "";
+        clickSwingPieceRadio.IsChecked = true;
+        _updating = false;
+        ShowView();
+    }
+
     // ═══════════════════════════════ Connect Levels ═══════════════════════════════
 
     private void DoorTo_Changed(object sender, SelectionChangedEventArgs e)
@@ -900,6 +969,13 @@ public partial class AreaBuilderWindow : Window
         holeButton.IsEnabled = level.Length > 0 && HoleBox() != null && _holeTriangles > 0;
 
         var to = NameIn(doorToBox);
+        if (Current == Tool.Swing)
+        {
+            var missing = level.Length == 0 ? "" : SwingMissing();
+            swingText.Text = missing ?? "";
+            swingButton.IsEnabled = level.Length > 0 && missing == null;
+        }
+
         doorPanel.Visibility = level.Length > 0 && to.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         doorPanel.DataContext = Side == 0 ? _here : _there;
         doorTitle.Text = Side == 0 ? $"In {level}" : $"In {to}";
