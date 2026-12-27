@@ -88,15 +88,7 @@ public sealed class AppearanceEditor
         var before = Areas;
         Areas = _finder.Find(count);
         SetUp();
-        if (before == null) return Enumerable.Range(0, Areas.Areas.Count).ToList();
-        var shared = new int[Areas.Areas.Count, before.Areas.Count];
-        for (var i = 0; i < Areas.AreaOf.Length; i++)
-        {
-            if (Areas.AreaOf[i] >= 0) shared[Areas.AreaOf[i], before.AreaOf[i]]++;
-        }
-
-        return Enumerable.Range(0, Areas.Areas.Count).Select(a =>
-            Enumerable.Range(0, before.Areas.Count).OrderByDescending(b => shared[a, b]).First()).ToList();
+        return before == null ? Enumerable.Range(0, Areas.Areas.Count).ToList() : Areas.MostlyIn(before);
     }
 
     private void SetUp()
@@ -123,25 +115,7 @@ public sealed class AppearanceEditor
     /// The area at a point of the texture (0-1 across and down, as models give it), or of the low copy's texture; -1 when
     /// there is none.
     /// </summary>
-    public int AreaAt(double u, double v, bool low = false)
-    {
-        if ((low ? LowAreas : Areas) is not { } areas) return -1;
-        var (w, h) = (areas.Width, areas.Height);
-        var x = ((int)Math.Floor(u * w) % w + w) % w;
-        var y = ((int)Math.Floor(v * h) % h + h) % h;
-        for (var reach = 0; reach < 3; reach++)
-        {
-            for (var yy = Math.Max(0, y - reach); yy <= Math.Min(h - 1, y + reach); yy++)
-            {
-                for (var xx = Math.Max(0, x - reach); xx <= Math.Min(w - 1, x + reach); xx++)
-                {
-                    if (areas.AreaOf[yy * w + xx] is var a and >= 0) return a < areas.Areas.Count ? a : -1;
-                }
-            }
-        }
-
-        return -1;
-    }
+    public int AreaAt(double u, double v, bool low = false) => (low ? LowAreas : Areas)?.AreaAt(u, v) ?? -1;
 
     // ───────────────────────────── the low copy ─────────────────────────────
 

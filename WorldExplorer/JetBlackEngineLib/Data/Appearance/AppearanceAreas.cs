@@ -29,11 +29,58 @@ public enum BodyPlace { Body, Head, Torso, Arms, Legs, Feet }
 /// <param name="IsSkin">Whether it looks like the character's skin (its face's colour).</param>
 /// <param name="IsHair">Whether it looks like the character's hair.</param>
 public sealed record AppearanceArea(string Name, int Texels, double Share, (byte R, byte G, byte B) Colour, BodyPlace Place,
-    bool IsSkin, bool IsHair);
+    bool IsSkin, bool IsHair)
+{
+    internal Lab EvenedColour => AreaFinder.Evened(Lab.FromRgb(Colour.R, Colour.G, Colour.B));
+
+    /// <summary>How different the areas' colours look, whatever the light on them.</summary>
+    internal double ColourDistance(AppearanceArea other) => AreaFinder.Apart(EvenedColour, other.EvenedColour);
+
+    /// <summary>Whether the areas have about the same colour, as the parts of one cloth that other things divide do.</summary>
+    public bool LooksLike(AppearanceArea other) => IsSkin == other.IsSkin && IsHair == other.IsHair && ColourDistance(other) < 12;
+}
 
 /// <summary>The areas of one texture, with the area of every texel.</summary>
 /// <param name="AreaOf">Per texel: the area it is in, or -1 where nothing is drawn.</param>
-public sealed record AppearanceAreas(int Width, int Height, int[] AreaOf, IReadOnlyList<AppearanceArea> Areas);
+public sealed record AppearanceAreas(int Width, int Height, int[] AreaOf, IReadOnlyList<AppearanceArea> Areas)
+{
+    /// <summary>
+    /// The area at a point of the texture (0-1 across and down, as models give it), or a texel or two from it; -1 when
+    /// there is none.
+    /// </summary>
+    public int AreaAt(double u, double v)
+    {
+        var x = ((int)Math.Floor(u * Width) % Width + Width) % Width;
+        var y = ((int)Math.Floor(v * Height) % Height + Height) % Height;
+        for (var reach = 0; reach < 3; reach++)
+        {
+            for (var yy = Math.Max(0, y - reach); yy <= Math.Min(Height - 1, y + reach); yy++)
+            {
+                for (var xx = Math.Max(0, x - reach); xx <= Math.Min(Width - 1, x + reach); xx++)
+                {
+                    if (AreaOf[yy * Width + xx] is var a and >= 0) return a < Areas.Count ? a : -1;
+                }
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>
+    /// For each area, the one of <paramref name="before"/> (the same texture's) that most of it was in; -1 when it was in none.
+    /// </summary>
+    public IReadOnlyList<int> MostlyIn(AppearanceAreas before)
+    {
+        var shared = new int[Areas.Count, before.Areas.Count];
+        for (var i = 0; i < AreaOf.Length; i++)
+        {
+            if (AreaOf[i] >= 0 && before.AreaOf[i] >= 0) shared[AreaOf[i], before.AreaOf[i]]++;
+        }
+
+        return Enumerable.Range(0, Areas.Count).Select(a => Enumerable.Range(0, before.Areas.Count)
+            .Where(b => shared[a, b] > 0).OrderByDescending(b => shared[a, b]).DefaultIfEmpty(-1).First()).ToList();
+    }
+}
 
 /// <summary>Finds the areas of a texture on its model once, and gives them in as many or as few as asked.</summary>
 public sealed class AreaFinder
@@ -162,6 +209,13 @@ public sealed class AreaFinder
     {
         var k = 68 / (c.L + 24);
         return new Lab(c.L, c.A * k, c.B * k);
+    }
+
+    /// <summary>How different two evened colours are, light and shadow counting half.</summary>
+    internal static double Apart(Lab a, Lab b)
+    {
+        double l = 0.5 * (a.L - b.L), x = a.A - b.A, y = a.B - b.B;
+        return Math.Sqrt(l * l + x * x + y * y);
     }
 
     /// <summary>Per piece of the texture: its average colour (evened), and a number shared by the pieces of about that colour.</summary>
@@ -510,6 +564,39 @@ public sealed class AreaFinder
     }
 
     // ───────────────────────────── names ─────────────────────────────
+
+    /// <summary>
+    /// Areas found on another texture (<paramref name="found"/>), as this one shows them: the same numbers, with the names,
+    /// colours and shares they have here.
+    /// </summary>
+    internal static AppearanceAreas Describe(int[] areaOf, IReadOnlyList<AppearanceArea> found, SurfaceMap surface, Lab[] smooth)
+    {
+        var count = found.Count;
+        var texels = new int[count];
+        var sums = Enumerable.Range(0, count).Select(_ => new double[4]).ToArray();
+        var places = Enumerable.Range(0, count).Select(_ => new double[6]).ToArray();
+        for (var i = 0; i < areaOf.Length; i++)
+        {
+            if (areaOf[i] is not (var a and >= 0)) continue;
+            var weight = surface.Area[i] + 1e-6;
+            texels[a]++;
+            sums[a][0] += weight * smooth[i].L;
+            sums[a][1] += weight * smooth[i].A;
+            sums[a][2] += weight * smooth[i].B;
+            sums[a][3] += weight;
+            places[a][(int)surface.PlaceOf[i]] += weight;
+        }
+
+        var mean = Enumerable.Range(0, count).Select(a => texels[a] == 0
+            ? Lab.FromRgb(found[a].Colour.R, found[a].Colour.G, found[a].Colour.B)
+            : new Lab(sums[a][0] / sums[a][3], sums[a][1] / sums[a][3], sums[a][2] / sums[a][3])).ToList();
+        int First(Func<AppearanceArea, bool> of) => Enumerable.Range(0, count).Where(a => of(found[a])).DefaultIfEmpty(-1).First();
+        var names = AreaNames.Name(mean, places, First(a => a.IsSkin), First(a => a.IsHair));
+        var total = Math.Max(1e-9, sums.Sum(s => s[3]));
+        return new AppearanceAreas(surface.Width, surface.Height, areaOf, Enumerable.Range(0, count).Select(a =>
+            new AppearanceArea(names[a], texels[a], sums[a][3] / total, mean[a].ToRgb(), (BodyPlace)Array.IndexOf(places[a], places[a].Max()),
+                found[a].IsSkin, found[a].IsHair)).ToList());
+    }
 
     private AppearanceAreas Describe(int[] areaOf, int count)
     {

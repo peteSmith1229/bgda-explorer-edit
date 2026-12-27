@@ -120,6 +120,12 @@ public sealed record AreaEdit(AreaGradient Original, AreaGradient Base, double H
     /// <summary>The same with another gradient picked; hue, vividness and lightness start again from it.</summary>
     public AreaEdit With(AreaGradient gradient) => this with { Base = gradient, Hue = 0, Vividness = 1, Lightness = 0 };
 
+    /// <summary>
+    /// The same edit for another area, or the same one in another texture: a gradient that was picked stays as it is, and
+    /// hue, vividness and lightness alone move that one's own colours (<paramref name="original"/>).
+    /// </summary>
+    public AreaEdit On(AreaGradient original) => this with { Original = original, Base = Base == Original ? original : Base };
+
     public AreaChange ToChange() => new(Gradient, PatternKept, Hue, Vividness);
 }
 
@@ -150,11 +156,20 @@ public static class AreaPresets
         P("Black cloth", 0x060607, 0x18181B, 0x3E3E44), P("Brown cloth", 0x1C1008, 0x583A20, 0x966A40),
         P("Tan leather", 0x2C1B0E, 0x80562E, 0xC29260), P("Crimson", 0x20040A, 0x7A1420, 0xC8404A),
         P("Burgundy", 0x16040C, 0x4A1024, 0x8C3450), P("Orange", 0x381404, 0xA8501A, 0xE89A50),
-        P("Gold", 0x3A2606, 0xA67C1E, 0xF0D070), P("Olive", 0x14160A, 0x4C5226, 0x8C9250),
+        P("Olive", 0x14160A, 0x4C5226, 0x8C9250),
         P("Forest green", 0x06140A, 0x1E4A28, 0x528A5A), P("Teal", 0x041A1C, 0x145A5E, 0x58A6A6),
         P("Sky blue", 0x12283A, 0x4A84AE, 0xA0CCE6), P("Royal blue", 0x060C2C, 0x1C3A8C, 0x5C80D0),
         P("Navy", 0x04060F, 0x141E40, 0x3C4C80), P("Purple", 0x12061E, 0x482068, 0x8C60B0),
         P("Rose", 0x34121E, 0x9C5068, 0xE0A0B0)
+    };
+
+    public static IReadOnlyList<Preset> Metal { get; } = new[]
+    {
+        P("Steel", 0x16181C, 0x62686F, 0xC2C8CE), P("Polished silver", 0x2C2F35, 0x98A0A8, 0xF4F6F8),
+        P("Black iron", 0x050506, 0x1E1F23, 0x64676E), P("Blued steel", 0x0A101C, 0x344866, 0x8EA6C6),
+        P("Gold", 0x3A2606, 0xA67C1E, 0xF0D070), P("Bronze", 0x221408, 0x76502A, 0xD0A468),
+        P("Copper", 0x2A0F08, 0x94482A, 0xE8A07C), P("Rusty iron", 0x180C08, 0x5A3424, 0xA0705A),
+        P("Red steel", 0x1C0608, 0x702028, 0xD07C7C), P("Verdigris", 0x0C1C18, 0x3E7466, 0x9CCCBA)
     };
 
     public static IReadOnlyList<Preset> Skin { get; } = new[]
