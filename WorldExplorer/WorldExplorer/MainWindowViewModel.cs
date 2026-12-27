@@ -1454,7 +1454,7 @@ public class MainWindowViewModel : ObservableObject
         var model = new ArmorModel(vif);
         return $"{HeldModel.Describe(vif)}\nModel: {model.VertexCount:N0} vertices in {model.Chunks.Count} chunks, VU program {model.Program}, " +
                $"{vif.Length:N0} bytes (EQUIPMNT.LMP stays in memory in every level).\n" +
-               "Right-click it for Export Model as glTF, Import Model from glTF, Reshape and Recolour, and Copy as a New Model.";
+               "Right-click it for Export Model as glTF, Import Model from glTF, Recolour, Reshape and Copy as a New Model.";
     }
 
     private static LmpFile.EntryInfo? FindSiblingTex(LmpFile lmp, string vifLabel)

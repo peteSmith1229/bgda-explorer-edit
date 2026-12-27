@@ -239,7 +239,7 @@ public class HeldEquipmentTests
     }
 
     [Test]
-    public void EveryTexture_IsRead_AndRecolouringByNothingChangesNothing()
+    public void EveryTexture_IsRead_AndWrittenAgainTheSame()
     {
         var lmp = Equipment();
         var textures = lmp.Directory.Keys.Where(k => k.EndsWith(".tex", StringComparison.Ordinal)).ToList();
@@ -252,16 +252,10 @@ public class HeldEquipmentTests
             Assert.That(t.Width, Is.EqualTo(BitConverter.ToUInt16(tex, 0)), name);
             Assert.That(t.Height, Is.EqualTo(BitConverter.ToUInt16(tex, 2)), name);
             Assert.That(t.ToRgba(), Has.Length.EqualTo(t.Width * t.Height * 4), name);
-            Assert.That(t.Recoloured(0, 1, 1), Is.EqualTo(tex), name);
-            var turned = new HeldTexture(t.Recoloured(120, 1, 1));
-            var p0 = t.Palette;
-            var p1 = turned.Palette;
-            for (var i = 0; i < 16; i++) Assert.That(p1[4 * i + 3], Is.EqualTo(p0[4 * i + 3]), $"{name}: alpha kept");
+            Assert.That(t.With(t.Palette, t.GetIndices()), Is.EqualTo(tex), name);
+            var backwards = Enumerable.Reverse(t.GetIndices()).ToArray();
+            Assert.That(new HeldTexture(t.With(t.Palette, backwards)).GetIndices(), Is.EqualTo(backwards), name);
         }
-
-        // darker is a change
-        var sword = new HeldTexture(Entry(lmp, "long_sword1.tex"));
-        Assert.That(sword.Recoloured(0, 1, 0.5), Is.Not.EqualTo(sword.Data));
     }
 
     [Test]

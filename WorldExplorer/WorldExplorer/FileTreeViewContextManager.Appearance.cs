@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // The explorer's Edit Appearance action for characters (Dark Alliance): new colours for hair, skin and clothes.
 // Offered on a model that has a texture, and on a texture that has a model (AppearanceFiles); held equipment has its own
-// Reshape and Recolour. The edit is pending until the archive or GOB is saved.
+// Recolour in the same window. The edit is pending until the archive or GOB is saved.
 // ═══════════════════════════════════════════════════════════════════════════════
 using JetBlackEngineLib;
 using JetBlackEngineLib.Data.Appearance;

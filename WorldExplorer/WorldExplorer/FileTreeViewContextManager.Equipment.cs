@@ -2,9 +2,10 @@
 // The explorer's actions for held equipment (EQUIPMNT.LMP, Dark Alliance): weapons, shields, bows and the shop,
 // ground and inventory models. Export a model as glTF on its own or in a hero's hand (with its effect points, where
 // Flaming flames and Shock arcs appear), import it back (any new shape, through ArmorModelWriter, the effect points
-// kept before the mesh), reshape and recolour it, and copy it as a new model. Every edit is pending until the archive
+// kept before the mesh), recolour it by its parts, reshape it, and copy it as a new model. Every edit is pending until the archive
 // is saved; a new model is then added to the executable's model table in Executable Tuning › Items › Models.
 // ═══════════════════════════════════════════════════════════════════════════════
+using JetBlackEngineLib.Data.Appearance;
 using JetBlackEngineLib.Data.Armour;
 using JetBlackEngineLib.Data.DataContainers;
 using JetBlackEngineLib.Data.Equipment;
@@ -58,9 +59,18 @@ internal partial class FileTreeViewContextManager
         }
 
         Add("Import Model from glTF…", "Icon.Import", () => ImportHeldGltf(entry));
-        Add("Reshape and Recolour…", "Icon.Palette", () => EditHeld(entry));
+        if (HeldLook(entry.LmpFileProperty, entry.Label) != null) Add("Recolour…", "Icon.Palette", () => RecolourHeld(entry));
+        Add("Reshape…", "Icon.View.Model", () => ReshapeHeld(entry));
         Add("Copy as a New Model…", "Icon.Duplicate", () => CopyHeldAsNew(entry));
         AddSeparator();
+    }
+
+    /// <summary>Recolour, on a texture of EQUIPMNT.LMP that a model there is drawn with.</summary>
+    private void BuildHeldTextureItem(LmpEntryTreeViewModel entry)
+    {
+        var lmp = entry.LmpFileProperty;
+        if (lmp is ClpFile || !IsEquipment(lmp) || entry.IsDeleted) return;
+        if (HeldLook(lmp, entry.Label) != null) Add("Recolour…", "Icon.Palette", () => RecolourHeld(entry));
     }
 
     /// <summary>A menu item with items of its own.</summary>
@@ -93,6 +103,21 @@ internal partial class FileTreeViewContextManager
 
     /// <summary>The texture the model is drawn with (its own name with .tex, or a set's shared one), or null.</summary>
     private static string? HeldTextureName(LmpFile lmp, string vifName) => HeldTexture.NameFor(vifName, lmp.HasEntry);
+
+    /// <summary>
+    /// A model with its texture, or a texture with the model it goes on: the one of its name, or for one more texture of a
+    /// model (potionmana.tex, long_sword1_2.tex) the likeliest by size and name. Null when there is none.
+    /// </summary>
+    private static AppearanceSet? HeldLook(LmpFile lmp, string name)
+    {
+        if (name.EndsWith(".vif", StringComparison.OrdinalIgnoreCase))
+        {
+            return HeldTextureName(lmp, name) is { } texture ? new AppearanceSet(name, texture, null, null) : null;
+        }
+
+        return AppearanceFiles.For(name, lmp.EffectiveEntryNames(), n => TextureSize(lmp, n)) is { } look
+            ? look with { LowModel = null, LowTexture = null } : null;
+    }
 
     /// <summary>The heroes whose own models (HUMAN.LMP, ELF.LMP, DWARF.LMP) are found, and why the others aren't.</summary>
     private List<HeldGltf.Hero> FindHeroes(out List<string> problems)
@@ -250,38 +275,58 @@ internal partial class FileTreeViewContextManager
         Reselect(entry);
     }
 
-    // ───────────────────────────── reshape, recolour, copy ─────────────────────────────
+    // ───────────────────────────── recolour, reshape, copy ─────────────────────────────
 
-    public void EditHeld(LmpEntryTreeViewModel entry)
+    public void RecolourHeld(LmpEntryTreeViewModel entry)
     {
         var lmp = entry.LmpFileProperty;
-        var vif = GetEntryBytes(lmp, entry.Label);
-        var texName = HeldTextureName(lmp, entry.Label);
-        var tex = texName != null ? GetEntryBytes(lmp, texName) : null;
-        if (tex != null && HeldTexture.Problem(tex) != null) tex = null;
-        var sharingTexture = texName == null ? new List<string>() : lmp.EffectiveEntryNames()
-            .Where(n => n != entry.Label && n.EndsWith(".vif", StringComparison.OrdinalIgnoreCase) && HeldTextureName(lmp, n) == texName)
-            .Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
-
-        var window = new EquipmentEditWindow(entry.Label, vif, texName, tex, sharingTexture, ViewModel.World?.DataPath) { Owner = _window };
-        if (window.ShowDialog() != true) return;
-
-        var done = new List<string>();
-        if (window.ResultVif is { } newVif)
+        if (HeldLook(lmp, entry.Label) is not { } look) return;
+        var vif = GetEntryBytes(lmp, look.Model);
+        if (AppearanceEditor.Problem(vif, GetEntryBytes(lmp, look.Texture)) is { } problem)
         {
-            lmp.ReplaceEntry(entry.Label, newVif);
-            done.Add("reshaped");
+            ViewModel.Notifications.Info($"{look.Texture} can't be recoloured here", problem);
+            return;
         }
 
-        if (window.ResultTex is { } newTex && texName != null)
+        var textures = lmp.EffectiveEntryNames().Where(n => n.EndsWith(".tex", StringComparison.OrdinalIgnoreCase))
+            .Select(n => HeldLook(lmp, n)).OfType<AppearanceSet>().Where(l => l.Model == look.Model).ToList();
+        if (textures.All(t => t.Texture != look.Texture)) textures.Insert(0, look); // a set's shared texture
+        var window = new AppearanceEditWindow(look, textures, n => GetEntryBytes(lmp, n), lmp.HasEntry, HeldPlace.For(vif, ViewModel.World?.DataPath))
         {
-            lmp.ReplaceEntry(texName, newTex);
-            done.Add($"recoloured ({texName}" + (sharingTexture.Count > 0 ? $", also used by {string.Join(", ", sharingTexture)}" : "") + ")");
+            Owner = _window
+        };
+        if (window.ShowDialog() != true || window.Result is not { } result) return;
+
+        if (!result.IsNew)
+        {
+            var sharing = lmp.EffectiveEntryNames()
+                .Where(n => n != look.Model && n.EndsWith(".vif", StringComparison.OrdinalIgnoreCase) && HeldTextureName(lmp, n) == result.Texture)
+                .Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
+            lmp.ReplaceEntry(result.Texture, result.Bytes);
+            EditApplied();
+            ViewModel.Notifications.Success($"New colours for {Path.GetFileNameWithoutExtension(look.Model)}",
+                $"{result.Texture} changed. " + (sharing.Count > 0 ? $"{string.Join(", ", sharing)} use it too. " : "") + PendingArchive);
+            Reselect(entry);
+            return;
         }
 
-        if (done.Count == 0) return;
+        lmp.AddEntry(result.Texture, result.Bytes);
         EditApplied();
-        ViewModel.Notifications.Success($"{entry.Label} {string.Join(" and ", done)}", PendingArchive);
+        if (FindArchiveNode(lmp)?.ShowAddedEntry(result.Texture) is { } added) _window.RevealAndSelect(added);
+        ViewModel.Notifications.Success($"New texture: {result.Texture}",
+            $"To give it to an item, add {look.Model} with {result.Texture} to the model table (Executable Tuning › Items › Models › Add model) " +
+            $"and point the item's model (and pickup model) at that row, with Looks 1. {PendingArchive}");
+    }
+
+    public void ReshapeHeld(LmpEntryTreeViewModel entry)
+    {
+        var lmp = entry.LmpFileProperty;
+        var tex = HeldTextureName(lmp, entry.Label) is { } texName ? GetEntryBytes(lmp, texName) : null;
+        var window = new EquipmentReshapeWindow(entry.Label, GetEntryBytes(lmp, entry.Label), tex, ViewModel.World?.DataPath) { Owner = _window };
+        if (window.ShowDialog() != true || window.ResultVif is not { } vif) return;
+        lmp.ReplaceEntry(entry.Label, vif);
+        EditApplied();
+        ViewModel.Notifications.Success($"{entry.Label} reshaped", PendingArchive);
         Reselect(entry);
     }
 
@@ -316,7 +361,7 @@ internal partial class FileTreeViewContextManager
 
         ViewModel.Notifications.Success($"{vifName} is a copy of {entry.Label}",
             (sourceTex != null ? $"With its own texture, {texName} (a copy of {sourceTex}). " : "It has no texture of its own: none was found by name. ") +
-            "Change it with Import Model from glTF or Reshape and Recolour. To show it in the game, add it to the model table " +
+            "Change it with Import Model from glTF, Reshape and Recolour. To show it in the game, add it to the model table " +
             $"(Executable Tuning › Items › Models › Add model: {vifName}, {texName}) and point an item's model (and pickup " +
             $"model) at that row, with Looks 1. {PendingArchive}");
     }

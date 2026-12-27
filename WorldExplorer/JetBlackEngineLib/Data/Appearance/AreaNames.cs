@@ -56,7 +56,7 @@ internal static class AreaNames
             < 32 => c.L > 52 ? "pink" : strength > 34 ? "red" : "maroon",
             < 50 => strength > 52 ? "red" : c.L > 66 ? "peach" : strength < 14 ? "grey-brown" : "brown",
             < 78 => strength > 58 && c.L > 45 ? "orange" : c.L > 66 ? "tan" : strength < 14 ? "grey-brown" : "brown",
-            < 105 => strength > 48 ? c.L > 70 ? "yellow" : "gold" : c.L > 66 ? "cream" : "olive",
+            < 105 => strength > 36 ? c.L > 70 ? "yellow" : "gold" : c.L > 66 ? "cream" : "olive",
             < 172 => strength < 12 ? "grey-green" : "green",
             < 225 => "teal",
             < 298 => strength < 12 ? "grey-blue" : "blue",

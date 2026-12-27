@@ -2,9 +2,9 @@
 // Gives areas of a texture new colours.
 //
 // Every texel of a changed area moves from its place on the area's old gradient to the same place on the new one, so folds,
-// creases and strands stay where they were. The picture then has to fit the texture's 256 colours again: areas share colours
-// (a brown belt and brown hair), so changing one of them needs colours of its own. While 256 are enough, the areas that
-// aren't changed keep their colours exactly; otherwise the nearest colours are merged, those of the unchanged areas last.
+// creases and strands stay where they were. The picture then has to fit the texture's 256 colours (held equipment's: 16) again:
+// areas share colours (a brown belt and brown hair), so changing one of them needs colours of its own. While there is room,
+// the areas that aren't changed keep their colours exactly; otherwise the nearest colours are merged, those of the unchanged areas last.
 // Transparency (which is also the game's shine) stays texel by texel; the size of the file never changes.
 // ═══════════════════════════════════════════════════════════════════════════════
 using JetBlackEngineLib.Data.Armour;
@@ -21,6 +21,7 @@ internal sealed class AreaRecolour
     private const int Free = -2, Loose = -1;
 
     private readonly byte[] _source;
+    private readonly AreaPicture _picture;
     private readonly int _width, _height;
     private readonly byte[] _indices;
     private readonly byte[] _palette;
@@ -28,7 +29,7 @@ internal sealed class AreaRecolour
     private readonly int[] _areaOf; // like AppearanceAreas.AreaOf, with the texels just outside a piece in its area (they show at its edges)
     private readonly Scale[] _scales;
 
-    private readonly bool[] _exact = new bool[256]; // the colours that must stay as they are
+    private readonly bool[] _exact; // the colours that must stay as they are
 
     /// <summary>
     /// An area's own gradient: the lightness of its ends and its colours there. Its middle is where its average lightness
@@ -50,14 +51,15 @@ internal sealed class AreaRecolour
     public AreaRecolour(byte[] texture, int[] areaOf, int count, AreaRecolour? fallback = null, bool exact = false)
     {
         _source = texture;
-        var tex = new ArmorTexture(texture);
-        (_width, _height) = (tex.Width, tex.Height);
+        _picture = AreaPicture.Of(texture);
+        (_width, _height) = (_picture.Width, _picture.Height);
         if (areaOf.Length != _width * _height) throw new ArgumentException($"{areaOf.Length} areas for a {_width}x{_height} texture.");
-        _indices = tex.GetIndices();
-        _palette = tex.GetPalette();
-        _colours = Enumerable.Range(0, 256).Select(e => Lab.FromRgb(_palette[4 * e], _palette[4 * e + 1], _palette[4 * e + 2])).ToArray();
+        _indices = _picture.Indices;
+        _palette = _picture.Palette;
+        _colours = Enumerable.Range(0, _picture.Colours).Select(e => Lab.FromRgb(_palette[4 * e], _palette[4 * e + 1], _palette[4 * e + 2])).ToArray();
+        _exact = new bool[_picture.Colours];
 
-        var used = new long[count, 256];
+        var used = new long[count, _picture.Colours];
         for (var i = 0; i < areaOf.Length; i++)
         {
             if (areaOf[i] >= 0 && areaOf[i] < count) used[areaOf[i], _indices[i]]++;
@@ -66,10 +68,10 @@ internal sealed class AreaRecolour
 
         _scales = Enumerable.Range(0, count).Select(a =>
         {
-            var row = Enumerable.Range(0, 256).Select(e => used[a, e]).ToArray();
+            var row = Enumerable.Range(0, _picture.Colours).Select(e => used[a, e]).ToArray();
             return fallback != null && row.Sum() < 40 ? fallback._scales[a] : ScaleOf(row);
         }).ToArray();
-        _areaOf = Widen(areaOf, tex.Coverage());
+        _areaOf = Widen(areaOf, _picture.Stored);
     }
 
     /// <summary>The colours of an area as they are now, dark to light.</summary>
@@ -83,7 +85,7 @@ internal sealed class AreaRecolour
     {
         var total = used.Sum();
         if (total == 0) return new Scale(0, 100, new Lab(0, 0, 0), new Lab(50, 0, 0), new Lab(100, 0, 0));
-        var byLight = Enumerable.Range(0, 256).Where(e => used[e] > 0).OrderBy(e => _colours[e].L).ToList();
+        var byLight = Enumerable.Range(0, used.Length).Where(e => used[e] > 0).OrderBy(e => _colours[e].L).ToList();
         double Quantile(double share)
         {
             var left = share * total;
@@ -166,7 +168,8 @@ internal sealed class AreaRecolour
         var rowOf = Enumerable.Repeat(0, _scales.Length).ToArray();
         for (var k = 0; k < changedAreas.Count; k++) rowOf[changedAreas[k]] = k + 1;
         int Row(int area) => area >= 0 && area < rowOf.Length ? rowOf[area] : 0; // 0: stays as it is
-        var used = new long[changedAreas.Count + 1, 256];
+        var room = _picture.Colours;
+        var used = new long[changedAreas.Count + 1, room];
         for (var i = 0; i < _indices.Length; i++)
         {
             if (_areaOf[i] >= 0) used[Row(_areaOf[i]), _indices[i]]++;
@@ -174,11 +177,11 @@ internal sealed class AreaRecolour
 
         var ids = new Dictionary<uint, int>();
         var items = new List<ColourMerger.Item>();
-        var itemOf = new int[changedAreas.Count + 1, 256];
+        var itemOf = new int[changedAreas.Count + 1, room];
         long recoloured = 0;
         for (var row = 0; row <= changedAreas.Count; row++)
         {
-            for (var e = 0; e < 256; e++)
+            for (var e = 0; e < room; e++)
             {
                 if (used[row, e] == 0) continue;
                 var alpha = _palette[4 * e + 3];
@@ -202,12 +205,12 @@ internal sealed class AreaRecolour
         }
 
         var wanted = items.Count;
-        var merger = new ColourMerger(items);
-        merger.Reduce(256);
+        var merger = new ColourMerger(items, _picture.AlphaWeight, _picture.KeptWeight);
+        merger.Reduce(room);
         var (palette, slotOf) = merger.Palette(_palette);
 
         // what nothing draws: its own number if that colour is still there, else the nearest
-        var nearest = new int[256];
+        var nearest = new int[room];
         Array.Fill(nearest, -1);
         var indices = (byte[])_indices.Clone();
         for (var i = 0; i < indices.Length; i++)
@@ -217,15 +220,12 @@ internal sealed class AreaRecolour
             if (_areaOf[i] != Free) indices[i] = (byte)slotOf[itemOf[Row(_areaOf[i]), e]];
             else
             {
-                if (nearest[e] < 0) nearest[e] = ColourMerger.Nearest(palette, _palette.AsSpan(4 * e, 4), e);
+                if (nearest[e] < 0) nearest[e] = merger.Nearest(palette, _palette.AsSpan(4 * e, 4), e);
                 indices[i] = (byte)nearest[e];
             }
         }
 
-        var tex = new ArmorTexture(_source);
-        tex.SetPalette(palette);
-        tex.SetIndices(indices);
-        return (tex.Data, new RecolourReport(recoloured, Math.Max(0, wanted - 256), merger.LargestShift(kept: true)));
+        return (_picture.With(palette, indices), new RecolourReport(recoloured, Math.Max(0, wanted - room), merger.LargestShift(kept: true)));
     }
 
     private static (byte R, byte G, byte B) Moved(Scale scale, AreaChange change, Lab colour)
@@ -272,21 +272,22 @@ internal sealed class ColourMerger
         internal double Cost;
     }
 
-    // a colour of an unchanged area resists merging as if it covered this many times its texels
-    private const double KeptMass = 16;
-
     private readonly List<Item> _items;
+    private readonly double _alphaWeight;
 
-    public ColourMerger(List<Item> items)
+    /// <param name="alphaWeight">How much a step of transparency counts beside a step of colour (<see cref="AreaPicture.AlphaWeight"/>).</param>
+    /// <param name="keptWeight">How much more the colours of the unchanged areas resist merging (<see cref="AreaPicture.KeptWeight"/>).</param>
+    public ColourMerger(List<Item> items, double alphaWeight, double keptWeight)
     {
         _items = items;
-        foreach (var i in items) i.Mass = Math.Sqrt(i.Weight) * (i.Kept ? KeptMass : 1);
+        _alphaWeight = alphaWeight;
+        foreach (var i in items) i.Mass = Math.Sqrt(i.Weight) * (i.Kept ? keptWeight : 1);
     }
 
     /// <summary>A step or two of the 128 levels of transparency can't be seen; more is only merged when nothing else is left.</summary>
-    private static long Alpha(long step) => 100 + 100 * step * step + (Math.Abs(step) > 4 ? 1_000_000 : 0);
+    private double Alpha(long step) => _alphaWeight * (100 + 100 * step * step) + (_alphaWeight >= 1 && Math.Abs(step) > 4 ? 1_000_000 : 0);
 
-    private static double Cost(Item a, Item b)
+    private double Cost(Item a, Item b)
     {
         if (a.Exact && b.Exact) return double.MaxValue;
         double r = a.R - b.R, g = a.G - b.G, bl = a.B - b.B;
@@ -361,7 +362,7 @@ internal sealed class ColourMerger
         var palette = (byte[])old.Clone();
         var slot = new int[_items.Count];
         Array.Fill(slot, -1);
-        var taken = new bool[256];
+        var taken = new bool[old.Length / 4];
         foreach (var i in Enumerable.Range(0, _items.Count).Where(i => _items[i].Into < 0 && _items[i].Entry >= 0))
         {
             slot[i] = _items[i].Entry;
@@ -402,10 +403,10 @@ internal sealed class ColourMerger
     }
 
     /// <summary>The palette's nearest colour to <paramref name="colour"/>, <paramref name="own"/> if that is it.</summary>
-    public static int Nearest(byte[] palette, ReadOnlySpan<byte> colour, int own)
+    public int Nearest(byte[] palette, ReadOnlySpan<byte> colour, int own)
     {
-        var (best, cost) = (own, long.MaxValue);
-        for (var e = 0; e < 256; e++)
+        var (best, cost) = (own, double.MaxValue);
+        for (var e = 0; e < palette.Length / 4; e++)
         {
             long r = palette[4 * e] - colour[0], g = palette[4 * e + 1] - colour[1], b = palette[4 * e + 2] - colour[2], a = palette[4 * e + 3] - colour[3];
             var d = 2 * r * r + 4 * g * g + 3 * b * b + (a == 0 ? 0 : Alpha(a));

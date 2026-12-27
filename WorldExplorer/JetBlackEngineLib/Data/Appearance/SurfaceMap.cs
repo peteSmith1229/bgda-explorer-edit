@@ -205,6 +205,7 @@ public sealed class SurfaceMap
         if (height <= 0 || height < 1.2 * deep) return null;
         var bone = MainBones(model);
         var parts = BoneParts(bone, triangles, p, isShown);
+        if (parts.Count < 2) return null; // a thing, all in one piece
         var top = Min.Z + 0.90 * height;
         var head = parts.OrderByDescending(b => b.Value.Where(v => v.Z > top).Sum(v => v.Area)).First();
         double Low(List<(double X, double Z, double Area)> part, double share)
