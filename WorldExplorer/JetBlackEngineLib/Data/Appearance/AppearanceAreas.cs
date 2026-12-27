@@ -89,11 +89,15 @@ public sealed class AreaFinder
 
     // How much each thing counts, next to a step of a texel's own hue. The colour of the whole piece of the texture counts too,
     // so that asking for more areas takes a hat from the hair before it takes the hair's shadows.
-    private const double LightnessWeight = 0.30, PieceWeight = 0.45;
+    private const double PieceWeight = 0.45;
+
+    /// <summary>What lightness counts; less in a texture of 16 colours, where a blade's shades are far apart.</summary>
+    private readonly double _lightnessWeight;
     private const double HeadWeight = 3;
     private const int Dimensions = 10;
 
     private readonly SurfaceMap _surface;
+    private readonly bool _isPlain;
     private readonly Lab[] _smooth;
     private readonly int[] _binOf;
     private readonly int _bins;
@@ -111,10 +115,12 @@ public sealed class AreaFinder
     /// <summary>Per drawn texel: its colour averaged over its near neighbours.</summary>
     internal Lab[] Smoothed => _smooth;
 
-    public AreaFinder(SurfaceMap surface, ArmorTexture texture)
+    internal AreaFinder(SurfaceMap surface, AreaPicture texture)
     {
         if (texture.Width != surface.Width || texture.Height != surface.Height) throw new ArgumentException("The surface is another texture's.");
         _surface = surface;
+        _isPlain = texture.IsPlain;
+        _lightnessWeight = _isPlain ? 0.08 : 0.30;
         var (w, h) = (surface.Width, surface.Height);
         _smooth = Smooth(surface, texture);
         var pieces = PieceColours();
@@ -166,10 +172,10 @@ public sealed class AreaFinder
             if (scalp) _scalp[bin] += weight;
             if (place == BodyPlace.Head) _onHead[bin] += weight;
             var s = sums[bin];
-            s[0] += weight * LightnessWeight * c.L;
+            s[0] += weight * _lightnessWeight * c.L;
             s[1] += weight * c.A;
             s[2] += weight * c.B;
-            s[3] += weight * PieceWeight * LightnessWeight * piece.Colour.L;
+            s[3] += weight * PieceWeight * _lightnessWeight * piece.Colour.L;
             s[4] += weight * PieceWeight * piece.Colour.A;
             s[5] += weight * PieceWeight * piece.Colour.B;
             for (var k = 0; k < 4; k++) s[6 + k] += weight * Apart(place, k);
@@ -179,7 +185,7 @@ public sealed class AreaFinder
         _bins = sums.Count;
         _total = sums.Sum(s => s[Dimensions]);
         _binWeight = sums.Select(s => s[Dimensions]).ToArray();
-        _binColour = sums.Select(s => new Lab(s[0] / LightnessWeight / s[Dimensions], s[1] / s[Dimensions], s[2] / s[Dimensions])).ToArray();
+        _binColour = sums.Select(s => new Lab(s[0] / _lightnessWeight / s[Dimensions], s[1] / s[Dimensions], s[2] / s[Dimensions])).ToArray();
         _merges = Ward(sums);
         Suggested = Math.Clamp(1 + _merges.Count(m => m.Cost > SplitWorth * Math.Pow(_total, SizeCounts)), Math.Min(2, Math.Max(1, _bins)), 12);
     }
@@ -248,13 +254,13 @@ public sealed class AreaFinder
     }
 
     /// <summary>Each drawn texel's colour averaged over its neighbourhood, never across a gap in the texture.</summary>
-    internal static Lab[] Smooth(SurfaceMap surface, ArmorTexture texture)
+    internal static Lab[] Smooth(SurfaceMap surface, AreaPicture texture)
     {
         var (w, h) = (surface.Width, surface.Height);
-        var palette = texture.GetPalette();
-        var colours = Enumerable.Range(0, 256).Select(e => Lab.FromRgb(palette[4 * e], palette[4 * e + 1], palette[4 * e + 2])).ToArray();
-        var indices = texture.GetIndices();
-        var radius = w * h > 120_000 ? 3 : w * h > 30_000 ? 2 : 1;
+        var palette = texture.Palette;
+        var colours = Enumerable.Range(0, texture.Colours).Select(e => Lab.FromRgb(palette[4 * e], palette[4 * e + 1], palette[4 * e + 2])).ToArray();
+        var indices = texture.Indices;
+        var radius = texture.IsPlain ? 0 : w * h > 120_000 ? 3 : w * h > 30_000 ? 2 : 1;
         var smooth = new Lab[w * h];
         for (var y = 0; y < h; y++)
         {
@@ -443,7 +449,7 @@ public sealed class AreaFinder
             areaOf[i] = a;
         }
 
-        Tidy(areaOf, number.Count, _surface);
+        if (!_isPlain) Tidy(areaOf, number.Count, _surface);
         return Describe(areaOf, number.Count);
     }
 

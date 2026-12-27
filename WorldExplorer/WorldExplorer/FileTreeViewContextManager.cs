@@ -153,6 +153,7 @@ internal partial class FileTreeViewContextManager
                 {
                     Add("Import PNG…", "Icon.Import", () => ImportTexture(entry));
                     BuildAppearanceItem(entry); // a character's hair, skin and clothes
+                    BuildHeldTextureItem(entry); // EQUIPMNT.LMP's
                     BuildFarCopyItem(entry);
                     if (IsLogoTexture(entry))
                     {

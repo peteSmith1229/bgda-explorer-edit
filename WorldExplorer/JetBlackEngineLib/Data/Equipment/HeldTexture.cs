@@ -1,8 +1,8 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // EQUIPMNT.LMP's textures: all 110 are PSMT4 sent as PSMT4 (flags 0x2010): a 16-colour palette (one IMAGE of 8 × 2
 // PSMCT32, colours at half brightness, alpha = the share of the background added, not opacity: ALPHA_1 = 9) and the
-// pixels as one IMAGE of width × height nibbles, row after row, low nibble first (odd widths too). Recolouring is a
-// palette edit; the pixels and the layout stay as they are.
+// pixels as one IMAGE of width × height nibbles, row after row, low nibble first (odd widths too). Recolouring (Data/Appearance)
+// writes both again in place; the layout stays as it is.
 // ═══════════════════════════════════════════════════════════════════════════════
 using System;
 using System.Collections.Generic;
@@ -102,6 +102,14 @@ public sealed class HeldTexture
         return (i & 1) == 0 ? b & 15 : b >> 4;
     }
 
+    /// <summary>Every pixel's palette index, row by row.</summary>
+    public byte[] GetIndices()
+    {
+        var indices = new byte[Width * Height];
+        for (var i = 0; i < indices.Length; i++) indices[i] = (byte)IndexAt(i % Width, i / Width);
+        return indices;
+    }
+
     /// <summary>The picture as RGBA, colours at full brightness and opaque (how it shows on the model).</summary>
     public byte[] ToRgba() => ToRgba(Palette);
 
@@ -131,71 +139,18 @@ public sealed class HeldTexture
         return copy;
     }
 
-    /// <summary>
-    /// The palette recoloured: hue turned by <paramref name="hueDegrees"/>, saturation and brightness multiplied (1 is
-    /// as it is); each colour's alpha (the background's share) kept. The same settings give the palette back unchanged.
-    /// </summary>
-    public byte[] RecolouredPalette(double hueDegrees, double saturation, double brightness)
+    /// <summary>The texture with another palette (16 × RGBA as stored) and other pixels (<see cref="GetIndices"/>).</summary>
+    public byte[] With(byte[] palette, byte[] indices)
     {
-        var p = Palette;
-        for (var i = 0; i < 16; i++)
+        if (indices.Length != Width * Height) throw new ArgumentException($"A {Width}x{Height} texture needs {Width * Height} indices.");
+        var copy = WithPalette(palette);
+        for (var i = 0; i < indices.Length; i++)
         {
-            var o = 4 * i;
-            // in the stored values (the game's colours go up to about 0x9C: brighter than the picture at 0x80)
-            var (h, s, v) = ToHsv(p[o] / 255.0, p[o + 1] / 255.0, p[o + 2] / 255.0);
-            h = ((h + hueDegrees) % 360 + 360) % 360;
-            s = Math.Clamp(s * saturation, 0, 1);
-            v = Math.Clamp(v * brightness, 0, 1);
-            var (r, g, b) = FromHsv(h, s, v);
-            p[o] = Stored(r);
-            p[o + 1] = Stored(g);
-            p[o + 2] = Stored(b);
+            var o = PixelOffset + i / 2;
+            copy[o] = (i & 1) == 0 ? (byte)(copy[o] & 0xF0 | indices[i] & 15) : (byte)(copy[o] & 0x0F | indices[i] << 4);
         }
 
-        return p;
-    }
-
-    /// <summary>The texture recoloured (<see cref="RecolouredPalette"/>).</summary>
-    public byte[] Recoloured(double hueDegrees, double saturation, double brightness) =>
-        WithPalette(RecolouredPalette(hueDegrees, saturation, brightness));
-
-    /// <summary>The picture as RGBA with a recoloured palette, for previews.</summary>
-    public byte[] RecolouredRgba(double hueDegrees, double saturation, double brightness) =>
-        ToRgba(RecolouredPalette(hueDegrees, saturation, brightness));
-
-    private static byte Stored(double c) => (byte)Math.Clamp(Math.Round(c * 255), 0, 255);
-
-    private static (double H, double S, double V) ToHsv(double r, double g, double b)
-    {
-        var max = Math.Max(r, Math.Max(g, b));
-        var min = Math.Min(r, Math.Min(g, b));
-        var d = max - min;
-        double h = 0;
-        if (d > 1e-9)
-        {
-            if (max == r) h = 60 * ((g - b) / d % 6);
-            else if (max == g) h = 60 * ((b - r) / d + 2);
-            else h = 60 * ((r - g) / d + 4);
-        }
-
-        return ((h + 360) % 360, max <= 0 ? 0 : d / max, max);
-    }
-
-    private static (double R, double G, double B) FromHsv(double h, double s, double v)
-    {
-        var c = v * s;
-        var x = c * (1 - Math.Abs(h / 60 % 2 - 1));
-        var m = v - c;
-        var (r, g, b) = h switch
-        {
-            < 60 => (c, x, 0.0),
-            < 120 => (x, c, 0.0),
-            < 180 => (0.0, c, x),
-            < 240 => (0.0, x, c),
-            < 300 => (x, 0.0, c),
-            _ => (c, 0.0, x)
-        };
-        return (r + m, g + m, b + m);
+        return copy;
     }
 
     /// <summary>The EQUIPMNT texture a model is drawn with when it can be told from the names: the model's own name with

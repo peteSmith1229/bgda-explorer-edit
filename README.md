@@ -428,10 +428,15 @@ Alliance II files are read with the Dark Alliance formats for now.
   as the object "effect points", one diamond per point, which you can move, scale, duplicate or delete. Import Model
   from glTF reads any new shape back into the model's own space (a file with a hero is matched against each hero to
   know whose hand it was in), with the file's effect points, or the old ones fitted to the new shape's size. Reshape
-  and Recolour scales it from the grip, or only beyond the grip's end (a longer, broader blade on the same hilt),
-  with its effect points following, and turns its 16-colour texture's hues, vividness and brightness, with a live
-  3D preview on its own or in a hero's hand. Copy as a New Model adds a copy with its own texture; add it to the
-  model table in Executable Tuning › Items › Models and point an item at it.
+  scales it from the grip, or only beyond the grip's end (a longer, broader blade on the same hilt), with its effect
+  points following and a live 3D preview on its own or in a hero's hand. Copy as a New Model adds a copy with its own
+  texture; add it to the model table in Executable Tuning › Items › Models and point an item at it.
+  - **Recolour…** (right-click a model or its texture) works as it does for worn armour: pick a part (the blade, the
+    grip, a shield's emblem) in the list or by clicking it on the 3D preview, and give it any exact colour or a
+    ready-made metal, cloth or leather. Change the item's own texture, or add the colours as a new one
+    (`long_sword1_2.tex`): paired with the same model in the model table, that is another item's look for about 1.6 KB.
+    These textures hold only 16 colours for everything on them, so when a part changes the nearest shades share, and
+    the window says how far any of the others moved.
 - **Edit a character's appearance** (Dark Alliance): right-click a character's model or texture (`drunk.vif`,
   `bartender.tex`, a costume such as `bp_costume2.tex`) and pick Edit Appearance. WorldExplorer finds the colour areas of
   the texture itself (skin, hair or hat, each piece of clothing), and three numbered steps go from there. 1: pick a part in

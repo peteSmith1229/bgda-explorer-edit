@@ -27,6 +27,9 @@ public sealed class AppearanceEditor
     public int Width => _surface.Width;
     public int Height => _surface.Height;
 
+    /// <summary>How many colours the texture holds: 256, or 16 for held equipment.</summary>
+    public int Colours { get; }
+
     /// <summary>The areas now.</summary>
     public AppearanceAreas Areas { get; private set; } = null!;
 
@@ -41,7 +44,7 @@ public sealed class AppearanceEditor
 
     /// <summary>Why a character's model and texture can't be edited, or null.</summary>
     public static string? Problem(byte[] vif, byte[] tex) =>
-        ArmorTexture.Problem(tex) is { } t ? $"The texture isn't a 256-colour one WorldExplorer can write: {t}"
+        AreaPicture.Problem(tex) is { } t ? $"The texture isn't a 256-colour one WorldExplorer can write: {t}"
         : ModelProblem(vif) is { } m ? $"The model can't be read: {m}" : null;
 
     private static string? ModelProblem(byte[] vif)
@@ -66,13 +69,14 @@ public sealed class AppearanceEditor
     {
         if (Problem(vif, tex) is { } problem) throw new ArgumentException(problem);
         _texture = tex;
-        var texture = new ArmorTexture(tex);
+        var texture = AreaPicture.Of(tex);
+        Colours = texture.Colours;
         _surface = new SurfaceMap(new ArmorModel(vif), texture.Width, texture.Height);
         _finder = new AreaFinder(_surface, texture);
         if (lowVif != null && lowTex != null && Problem(lowVif, lowTex) == null)
         {
             _lowTexture = lowTex;
-            var low = new ArmorTexture(lowTex);
+            var low = AreaPicture.Of(lowTex);
             _lowSurface = new SurfaceMap(new ArmorModel(lowVif), low.Width, low.Height);
             _matchOf = Match(_lowSurface, AreaFinder.Smooth(_lowSurface, low), _surface, _finder.Smoothed);
         }

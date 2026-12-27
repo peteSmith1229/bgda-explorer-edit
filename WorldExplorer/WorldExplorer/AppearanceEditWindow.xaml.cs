@@ -1,5 +1,6 @@
 // ═══════════════════════════════════════════════════════════════════════════════
-// Edit Appearance: gives the hair, skin and clothes of a character new colours.
+// Edit Appearance: gives the hair, skin and clothes of a character new colours. It is also the Recolour of held equipment
+// (EQUIPMNT.LMP), which it can show in a hero's hand (HeldPlace).
 //
 // AppearanceEditor (JetBlackEngineLib) finds the colour areas and makes the textures; PartColourPanel lists the areas and
 // keeps what is done to each; this window shows them on the character and lets areas be picked by clicking it. Finding and
@@ -47,13 +48,14 @@ public partial class AppearanceEditWindow : Window
     private readonly IReadOnlyList<AppearanceSet> _costumes;
     private readonly Func<string, byte[]> _bytesOf;
     private readonly Func<string, bool> _exists;
+    private readonly IReadOnlyList<HeldPlace>? _places;
 
     private AppearanceSet _set;
     private AppearanceEditor? _editor;
     private byte[] _vif = Array.Empty<byte>(), _tex = Array.Empty<byte>();
     private byte[]? _lowVif, _lowTex;
     private VifMeshOptions? _options;
-    private GeometryModel3D? _model, _lowModel;
+    private GeometryModel3D? _model, _lowModel, _drawn;
     private bool _framed;
 
     // what the worker is asked for: how many areas (null: those there are), and to go round again
@@ -70,8 +72,11 @@ public partial class AppearanceEditWindow : Window
     /// <param name="costumes">The looks of its model (<paramref name="set"/> among them).</param>
     /// <param name="bytesOf">An entry's bytes as they are now.</param>
     /// <param name="exists">Whether the archive has an entry.</param>
-    public AppearanceEditWindow(AppearanceSet set, IReadOnlyList<AppearanceSet> costumes, Func<string, byte[]> bytesOf, Func<string, bool> exists)
+    /// <param name="places">For held equipment: where it can be shown, on its own first. Null for a character.</param>
+    internal AppearanceEditWindow(AppearanceSet set, IReadOnlyList<AppearanceSet> costumes, Func<string, byte[]> bytesOf, Func<string, bool> exists,
+        IReadOnlyList<HeldPlace>? places = null)
     {
+        _places = places;
         _set = set;
         _costumes = costumes;
         _bytesOf = bytesOf;
@@ -83,6 +88,20 @@ public partial class AppearanceEditWindow : Window
         costumeBox.ItemsSource = costumes.Select(c => c.Texture).ToList();
         costumeBox.SelectedItem = set.Texture;
         costumePanel.Visibility = costumes.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        if (places != null)
+        {
+            colours.Thing = "item";
+            colours.IsArmour = true;
+            clickText.Text = "Click the item to pick a part. Drag to turn it, scroll to zoom.";
+            costumeLabel.Text = "Texture";
+            replaceButton.Content = "Change this item's colours";
+            newButton.Content = "Add them as a new texture named";
+            lowBox.Visibility = Visibility.Collapsed;
+            placePanel.Visibility = Visibility.Visible;
+            placeBox.ItemsSource = places.Select(p => p.Label).ToList();
+            placeBox.SelectedIndex = 0;
+            placeBox.IsEnabled = places.Count > 1;
+        }
 
         MainWindow.SetupViewport(viewport);
         Closed += (_, _) => _closed = true;
@@ -113,7 +132,7 @@ public partial class AppearanceEditWindow : Window
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            if (!_closed && _set == set) busyText.Text = $"This character can't be edited: {ex.Message}";
+            if (!_closed && _set == set) busyText.Text = $"{(_places != null ? "These colours" : "This character")} can't be edited: {ex.Message}";
             return;
         }
 
@@ -122,7 +141,7 @@ public partial class AppearanceEditWindow : Window
         _editor = editor;
         busyText.Visibility = Visibility.Collapsed;
         settingsPanel.IsEnabled = true;
-        Title = $"Edit Appearance: {set.Texture}";
+        Title = _places != null ? $"Recolour: {set.Model}" : $"Edit Appearance: {set.Texture}";
         filesText.Text = $"New colours for {set.Texture}.";
         filesText.More = $"The texture {set.Texture} is drawn on the model {set.Model}." +
                          (editor.HasLow ? $" From further away the game draws {set.LowTexture} on {set.LowModel}, which gets the same colours." : "");
@@ -131,7 +150,7 @@ public partial class AppearanceEditWindow : Window
 
         colours.Count = editor.Areas.Areas.Count;
         _updating = true;
-        nameBox.Text = AppearanceFiles.NextCostume(set.Texture, _exists);
+        nameBox.Text = _places != null ? NextTexture(set.Texture) : AppearanceFiles.NextCostume(set.Texture, _exists);
         _updating = false;
 
         ShowAreas(null);
@@ -139,6 +158,18 @@ public partial class AppearanceEditWindow : Window
         BuildModels();
         UpdateSaveText();
         Refresh();
+    }
+
+    /// <summary>"axe1_2.tex" for axe1.tex, "axe1_3.tex" for that: axe2.tex would look like the texture of another axe.</summary>
+    private string NextTexture(string texture)
+    {
+        var stem = texture[..texture.LastIndexOf('.')];
+        var first = stem.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').TrimEnd('_');
+        if (first.Length > 0 && _exists(first + ".tex")) stem = first;
+        for (var n = 2;; n++)
+        {
+            if (!_exists($"{stem}_{n}.tex")) return $"{stem}_{n}.tex";
+        }
     }
 
     private void ShowParts()
@@ -240,6 +271,8 @@ public partial class AppearanceEditWindow : Window
                         : low ? editor.ApplyToLow(changes)!.Value : editor.Apply(changes);
                     var picture = TexDecoder.Decode(made.Texture) as BitmapSource;
                     if (picture != null && lit.Count > 0) picture = PartColourPanel.Lit(picture, (low ? editor.LowAreas! : editor.Areas).AreaOf, lit);
+                    // the alpha of held equipment is its shine, not how much shows through
+                    if (picture != null && _places != null) picture = new FormatConvertedBitmap(picture, PixelFormats.Bgr32, null, 0);
                     if (picture is { IsFrozen: false, CanFreeze: true }) picture.Freeze();
                     return (picture, made.Report);
                 });
@@ -268,7 +301,17 @@ public partial class AppearanceEditWindow : Window
     {
         var model = low ? _lowModel : _model;
         if (model != null) model.Material = Conversions.GetMaterial(picture);
-        if (!ReferenceEquals(previewObject.Content, model)) previewObject.Content = model;
+        if (!ReferenceEquals(_drawn, model))
+        {
+            _drawn = model;
+            var place = _places?[Math.Max(0, placeBox.SelectedIndex)];
+            if (model != null && place != null) model.Transform = place.Transform;
+            var scene = new Model3DGroup();
+            if (model != null) scene.Children.Add(model);
+            foreach (var part in place?.Hero() ?? Enumerable.Empty<Model3D>()) scene.Children.Add(part);
+            previewObject.Content = scene;
+        }
+
         textureImage.Source = picture;
         textureImage.Visibility = textureBox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         viewport.Visibility = textureBox.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
@@ -282,16 +325,18 @@ public partial class AppearanceEditWindow : Window
             : changed == 0 ? "Nothing is changed yet."
             : $"{Infrastructure.Plural.Of(changed, "part")} changed.";
         previewText.More = original || changed == 0 ? null
-            : "The character is drawn with exactly what Apply will write. " +
+            : $"The {colours.Thing} is drawn with exactly what Apply will write. " +
               (report.Merged == 0
                   ? "Every colour is exactly as made."
-                  : "A texture holds 256 colours, so the nearest ones share" +
+                  : $"This texture holds {_editor?.Colours} colours, so the nearest ones share" +
                     (report.KeptShift == 0 ? "; those you didn't change stay exactly as they were." : $"; those you didn't change moved by {report.KeptShift} of 255 at most."));
     }
 
     private void FramePreview()
     {
-        if (previewObject.Content is { } model && !model.Bounds.IsEmpty) MainWindow.FrameBounds(viewport, model.Bounds);
+        if (_drawn is not { } model || model.Bounds.IsEmpty) return;
+        if (_places != null) _places[Math.Max(0, placeBox.SelectedIndex)].Frame(viewport, model.Bounds);
+        else MainWindow.FrameBounds(viewport, model.Bounds);
     }
 
     private void Frame_Click(object sender, RoutedEventArgs e) => FramePreview();
@@ -299,6 +344,14 @@ public partial class AppearanceEditWindow : Window
     private void View_Changed(object sender, RoutedEventArgs e)
     {
         if (_ready) Refresh();
+    }
+
+    private void Place_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_ready) return;
+        _drawn = null;
+        _framed = false;
+        Refresh();
     }
 
     private void Part_Click(object sender, RoutedEventArgs e)
@@ -313,14 +366,15 @@ public partial class AppearanceEditWindow : Window
 
     private void Viewport_MouseUp(object sender, MouseButtonEventArgs e)
     {
-        // a drag turns the character; only a click picks
+        // a drag turns it; only a click picks
         if (_pressedAt is not { } from || (e.GetPosition(viewport) - from).Length > 4) return;
         _pressedAt = null;
-        var low = ReferenceEquals(previewObject.Content, _lowModel);
+        if (_drawn == null) return;
+        var low = ReferenceEquals(_drawn, _lowModel);
         var area = -1;
         VisualTreeHelper.HitTest(viewport.Viewport, null, result =>
         {
-            if (result is not RayMeshGeometry3DHitTestResult hit || !ReferenceEquals(hit.ModelHit, previewObject.Content)) return HitTestResultBehavior.Continue;
+            if (result is not RayMeshGeometry3DHitTestResult hit || !ReferenceEquals(hit.ModelHit, _drawn)) return HitTestResultBehavior.Continue;
             var uv = hit.MeshHit.TextureCoordinates;
             Point a = uv[hit.VertexIndex1], b = uv[hit.VertexIndex2], c = uv[hit.VertexIndex3];
             area = _editor?.AreaAt(a.X * hit.VertexWeight1 + b.X * hit.VertexWeight2 + c.X * hit.VertexWeight3,
@@ -365,7 +419,7 @@ public partial class AppearanceEditWindow : Window
         if (!_ready || _updating || costumeBox.SelectedItem is not string name || name == _set.Texture) return;
         if (colours.Edits().Count > 0 && MessageBox.Show(this,
                 $"The changes to {_set.Texture} haven't been applied. Leave them and go to {name}?",
-                "Edit Appearance", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                _places != null ? "Recolour" : "Edit Appearance", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             _updating = true;
             costumeBox.SelectedItem = _set.Texture;
@@ -396,7 +450,7 @@ public partial class AppearanceEditWindow : Window
         var name = nameBox.Text.Trim().ToLowerInvariant();
         if (name.Length > 0 && !name.EndsWith(".tex", StringComparison.Ordinal)) name += ".tex";
         var low = _set.HasLow ? AppearanceFiles.LowName(name) : null;
-        problem = name.Length == 0 ? "Give the new costume a name."
+        problem = name.Length == 0 ? $"Give the new {(_places != null ? "texture" : "costume")} a name."
             : LmpFile.CheckEntryName(name) ?? (low != null ? LmpFile.CheckEntryName(low) : null)
             ?? (_exists(name) ? $"The archive already has {name}." : low != null && _exists(low) ? $"The archive already has {low}." : null);
         return problem == null ? name : null;
@@ -406,7 +460,7 @@ public partial class AppearanceEditWindow : Window
     {
         if (newButton.IsChecked != true)
         {
-            saveText.Text = "Every character that wears it changes.";
+            saveText.Text = _places != null ? "Every item that shows it changes." : "Every character that wears it changes.";
             saveText.More = $"{(_set.HasLow ? $"{_set.Texture} and {_set.LowTexture} are" : $"{_set.Texture} is")} written in place, the same size as before. " +
                             "Everything in the game that uses the texture changes with it.";
         }
@@ -414,7 +468,10 @@ public partial class AppearanceEditWindow : Window
         {
             var bytes = _tex.Length + (_lowTex?.Length ?? 0);
             saveText.Text = $"Adds {name} and leaves {_set.Texture} as it is.";
-            saveText.More = $"Adds {name}{(_set.HasLow ? $" and {AppearanceFiles.LowName(name)}" : "")} to the archive ({bytes:N0} bytes). " +
+            saveText.More = _places != null
+                ? $"Adds {name} to the archive ({bytes:N0} bytes, which the game keeps in memory in every level). To give it to an item, use " +
+                  $"Executable Tuning › Items › Models › Add model with {_set.Model} and {name}, and point the item's model (and pickup model) at that row, with Looks 1."
+                : $"Adds {name}{(_set.HasLow ? $" and {AppearanceFiles.LowName(name)}" : "")} to the archive ({bytes:N0} bytes). " +
                             "To see it in the game, use Add Object in the Level view with a model from the archive, and pick it as the texture.";
         }
         else

@@ -29,16 +29,22 @@
         <!-- Live preview: the character with the texture as it will be written -->
         <DockPanel Margin="0,0,22,0">
             <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                <StackPanel x:Name="placePanel" Orientation="Horizontal" Margin="0,0,16,0" Visibility="Collapsed">
+                    <TextBlock Text="Show" Style="{StaticResource Label}" />
+                    <ComboBox x:Name="placeBox" Width="170" VerticalAlignment="Center" SelectionChanged="Place_Changed"
+                              AutomationProperties.Name="Where to show it" ToolTip="On its own, or in a hero's hand when it is held and HUMAN.LMP, ELF.LMP or DWARF.LMP is in the data folder"
+                              ToolTipService.ShowOnDisabled="True" />
+                </StackPanel>
                 <CheckBox x:Name="originalBox" Content="Original colours" Margin="0,0,16,0" VerticalAlignment="Center"
-                          ToolTip="Show the character as it is now, to compare" Checked="View_Changed" Unchecked="View_Changed" />
+                          ToolTip="Show the colours as they are now, to compare" Checked="View_Changed" Unchecked="View_Changed" />
                 <CheckBox x:Name="lowBox" Content="Far-away version" Margin="0,0,16,0" VerticalAlignment="Center"
                           ToolTip="Show the simpler copy the game draws from further away: it gets the same colours"
                           Checked="View_Changed" Unchecked="View_Changed" />
                 <CheckBox x:Name="textureBox" Content="Flat texture" VerticalAlignment="Center"
                           ToolTip="Show the picture itself; click it to pick a part" Checked="View_Changed" Unchecked="View_Changed" />
             </WrapPanel>
-            <controls:HelpText DockPanel.Dock="Bottom" Margin="0,4,0,0" Text="Click the character to pick a part. Drag to turn it, scroll to zoom."
-                               More="The part you pick lights up for a moment. Ctrl-click picks several parts at once. Drag with the middle button to move the character. With Flat texture ticked, click the picture instead." />
+            <controls:HelpText x:Name="clickText" DockPanel.Dock="Bottom" Margin="0,4,0,0" Text="Click the character to pick a part. Drag to turn it, scroll to zoom."
+                               More="The part you pick lights up for a moment. Ctrl-click picks several parts at once. Drag with the middle button to move the view. With Flat texture ticked, click the picture instead." />
             <controls:HelpText x:Name="previewText" DockPanel.Dock="Bottom" Margin="0,8,0,0" />
             <Expander x:Name="partsExpander" DockPanel.Dock="Bottom" Header="Optional pieces" Margin="0,8,0,0" Visibility="Collapsed">
                 <ScrollViewer MaxHeight="110" VerticalScrollBarVisibility="Auto">
@@ -72,7 +78,7 @@
                                Style="{StaticResource Text.Secondary}" Text="Looking at the colours…" />
                     <Border Style="{StaticResource OverlayPanel}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="8">
                         <Button Style="{StaticResource Button.Subtle}" Click="Frame_Click"
-                                controls:ControlAssist.Icon="{StaticResource Icon.Frame}" ToolTip="Frame the character" />
+                                controls:ControlAssist.Icon="{StaticResource Icon.Frame}" ToolTip="Frame it in the view" />
                     </Border>
                 </Grid>
             </Border>
@@ -83,7 +89,7 @@
             <StackPanel x:Name="settingsPanel" IsEnabled="False">
                 <controls:HelpText x:Name="filesText" Margin="0,0,0,4" />
                 <DockPanel x:Name="costumePanel" Margin="0,4,0,4">
-                    <TextBlock Text="Costume" Style="{StaticResource Label}" />
+                    <TextBlock x:Name="costumeLabel" Text="Costume" Style="{StaticResource Label}" />
                     <ComboBox x:Name="costumeBox" SelectionChanged="Costume_Changed"
                               ToolTip="The textures this archive has for the model" />
                 </DockPanel>

@@ -41,7 +41,7 @@ public sealed class ArmorDesign
             if (AppearanceEditor.Problem(piece.Vif, piece.Tex) is { } problem) throw new ArgumentException(problem);
             Character = piece.Character;
             Texture = piece.Tex;
-            var texture = new ArmorTexture(piece.Tex);
+            var texture = AreaPicture.Of(piece.Tex);
             Own = piece.OwnTexels != null && piece.OwnTexels.Any(o => o) ? piece.OwnTexels : null;
             Surface = new SurfaceMap(new ArmorModel(piece.Vif), texture.Width, texture.Height, worn: true, Own);
             Colours = AreaFinder.Smooth(Surface, texture);
@@ -74,7 +74,7 @@ public sealed class ArmorDesign
     {
         _wearers = wearers;
         Characters = wearers.Select(w => w.Character).ToList();
-        _finder = new AreaFinder(wearers[0].Surface, new ArmorTexture(wearers[0].Texture));
+        _finder = new AreaFinder(wearers[0].Surface, AreaPicture.Of(wearers[0].Texture));
         FindParts(SuggestedParts);
     }
 
