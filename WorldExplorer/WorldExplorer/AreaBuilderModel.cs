@@ -580,6 +580,64 @@ public sealed class AreaBuilderModel
         return text.ToString();
     }
 
+    // ── a piece that swings ──
+
+    /// <summary>
+    /// Hangs a piece of the level being built on a hinge, with the DoorSwing object that turns it. With a
+    /// <paramref name="scriptName"/> only a script opens it. <paramref name="sound"/>: empty for the game's wooden door, "jail" for a barred one, "none".
+    /// </summary>
+    public string MakeDoor(string level, string piece, string x, string y, bool towards, string? scriptName, string sound)
+    {
+        var area = Open(level, "the level being built");
+        var numbers = Pieces(piece);
+        CheckPieces(area, numbers);
+        if (numbers.Count != 1) throw new AreaBuilderException("Pick one piece: each door has a hinge of its own.");
+        double hingeX = Number(x, "The hinge's x"), hingeY = Number(y, "The hinge's y");
+        var properties = new List<string>();
+        if (scriptName != null)
+        {
+            var name = scriptName.Trim();
+            if (name.Length is 0 or > 31 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+            {
+                throw new AreaBuilderException("Give the door a name for the script: letters, digits and _, 31 at most.");
+            }
+
+            if (area.Objects.Any(o => string.Equals(o.GetProperty("callName"), name, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new AreaBuilderException($"{area.Name} already has something called \"{name}\". Choose another name.");
+            }
+
+            properties.Add("callName=" + name);
+        }
+
+        if (sound.Length > 0) properties.Add("sound=" + sound);
+        var text = new StringBuilder();
+        try
+        {
+            var report = area.MakeDoor(numbers[0], hingeX, hingeY, towards, properties);
+            text.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"Piece {numbers[0]} of {area.Name} swings now, on a hinge at {report.Hinge.X:0.##}, {report.Hinge.Y:0.##}. It reaches {report.Reach:0} units and opens {(towards ? "towards" : "away from")} player 1."));
+            text.AppendLine($"  Shut, it stops heroes in {report.CellsClosed} collision cells; {report.CellsCleared} cells of the level's own collision under it are floor now.");
+            text.AppendLine($"  DoorSwing object added{(properties.Count > 0 ? " with " + string.Join(", ", properties) : "")}.");
+            text.AppendLine(scriptName != null
+                ? $"  Heroes can't open it. This opens it from the level's script: callScript(\"*{scriptName.Trim()}\", 0);"
+                : "  Heroes open it as any door of the game. For a lock, give the object key=@FLAG in the Level view.");
+            if (area.Objects.Where(o => o.Name == "DoorSwing" && !ReferenceEquals(o, report.Object) && o.Floats.Length > 1)
+                .Any(o => Math.Abs(o.Floats[0] - report.Hinge.X) < BgdaArea.DoorSwingReach && Math.Abs(o.Floats[1] - report.Hinge.Y) < BgdaArea.DoorSwingReach))
+            {
+                text.AppendLine("  Another DoorSwing stands within 80 units. Each takes the nearest door, so check in the game that each turns its own.");
+            }
+
+            Save(area, text);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new AreaBuilderException(ex.Message);
+        }
+
+        return text.ToString();
+    }
+
     // ── the way between two levels ──
 
     private (byte[] Gob, string Text) DoorEnd(string level, byte[] gob, string other, AreaBuilderDoorFields fields)

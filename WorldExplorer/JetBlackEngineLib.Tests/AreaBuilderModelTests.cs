@@ -161,6 +161,32 @@ public class AreaBuilderModelTests
     }
 
     [Test]
+    public void APieceIsHungOnAHingeAndTheScriptsLineIsGiven()
+    {
+        _model.Do("make inn4", () => _model.NewCopy("inn4", "tavern", false));
+        var b = Built("inn4").World.Elements[16].Bounds;
+        string X(double v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string x = X(b[0]), y = X((b[1] + b[4]) / 2.0);
+        var gob = File.ReadAllBytes(Path.Combine(_work, "INN4.GOB"));
+        Assert.That(() => _model.MakeDoor("inn4", "16, 17", x, y, false, null, ""), Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("one piece"));
+        Assert.That(() => _model.MakeDoor("inn4", "16", x, "", false, null, ""), Throws.InstanceOf<AreaBuilderException>());
+        Assert.That(() => _model.MakeDoor("inn4", "16", x, y, false, "the case", ""), Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("letters"));
+        Assert.That(() => _model.MakeDoor("inn4", "7", x, y, false, null, ""), Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("already"));
+        Assert.That(File.ReadAllBytes(Path.Combine(_work, "INN4.GOB")), Is.EqualTo(gob), "nothing is written when it can't be done");
+
+        var text = _model.Do("swing", () => _model.MakeDoor("inn4", "16", x, y, true, " Case ", "none"));
+        Assert.That(text, Does.Contain("callScript(\"*Case\", 0);").And.Contain("towards player 1"));
+        Assert.That(Built("inn4").World.Doors, Has.Count.EqualTo(2));
+        Assert.That(Built("inn4").Objects[^1].Properties, Is.EqualTo(new[] { "callName=Case", "sound=none" }));
+        Assert.That(() => _model.MakeDoor("inn4", "17", X(Built("inn4").World.Elements[17].Bounds[0]), X(Built("inn4").World.Elements[17].Bounds[1]), false, "case", ""),
+            Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("already has something"));
+        _model.Undo();
+        Assert.That(File.ReadAllBytes(Path.Combine(_work, "INN4.GOB")), Is.EqualTo(gob));
+        Assert.That(_model.MakeDoor("inn4", "16", x, y, false, null, ""), Does.Contain("Heroes open it").And.Contain("away from player 1"));
+        Assert.That(Built("inn4").Objects[^1].Properties, Is.Empty);
+    }
+
+    [Test]
     public void WhatAHoleTakesIsKnownBeforeItIsCut()
     {
         var (name, gob, tex) = _model.Load("tavern");

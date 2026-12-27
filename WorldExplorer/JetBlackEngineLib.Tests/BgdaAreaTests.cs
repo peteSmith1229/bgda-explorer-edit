@@ -452,6 +452,100 @@ public class BgdaAreaTests
         Assert.That(collision.Sweep(0, -y1 + 60, 0, 0, -100, 12, 1), Is.LessThan(1));
     }
 
+    // ── a piece that swings ──
+
+    /// <summary>
+    /// The turn each hung piece gets. Pieces hung these eight ways were opened in the game's own code (FUN_001467E8, FUN_001AF510, FUN_00146B98 of
+    /// SLES_506.72, run in emulation on 27 December 2026) with player 1 on either side: each was found by its DoorSwing, stayed on its hinge and in
+    /// its box, turned 122 degrees, and went away from him or towards him as asked.
+    /// </summary>
+    [TestCase(4, false, 90, -1, 0)]
+    [TestCase(4, true, 90, 1, 0)]
+    [TestCase(5, false, 270, 1, 0)]
+    [TestCase(5, true, 270, -1, 0)]
+    [TestCase(6, false, 0, 0, 1)]
+    [TestCase(6, true, 0, 0, -1)]
+    [TestCase(7, false, 180, 0, -1)]
+    [TestCase(7, true, 180, 0, 1)]
+    public void Swing_AHungPieceStaysInItsPlaceAndIsADoorOfTheLevel(int side, bool towards, int leaf, int cosine, int sine)
+    {
+        var (gob, tex) = Level("TAVERN");
+        foreach (var number in new[] { 16, 43 })
+        {
+            var area = BgdaArea.Open("tavern", gob, tex);
+            var e = area.World.Elements[number];
+            string Corners(BgdaWorldParts.Element x) => string.Join("\n", BgdaPieceMesh.Triangles(x.Mesh).Select(t => (Place: BgdaPieceMesh.Place(x, t), Uv: new[] { t.UvA, t.UvB, t.UvC }))
+                .Where(t => t.Place.Distinct().Count() == 3)
+                .Select(t => string.Join(" ", Enumerable.Range(0, 3).Select(k => $"{t.Place[k]}{t.Uv[k]}").OrderBy(c => c, StringComparer.Ordinal))).OrderBy(c => c, StringComparer.Ordinal));
+            var (before, records, objects, bounds) = (Corners(e), area.World.Records.Count, area.Objects.Count, (float[])e.Bounds.Clone());
+            var hinge = BgdaArea.HingePlaces(e)[side];
+            var report = area.MakeDoor(number, hinge.X, hinge.Y, towards, new[] { "callName=Case" });
+            Assert.That(Corners(e), Is.EqualTo(before), "shut, it is drawn as it was, corner by corner");
+            Assert.That(report.Leaf, Is.EqualTo(leaf));
+            Assert.That(((short)(e.Flags >> 16), e.Sin, e.Flags & 0xFFFF), Is.EqualTo(((short)(cosine * 32767), (short)(sine * 32767), 0x22u)));
+
+            // the box is round enough for every place it swings through, and no higher
+            Assert.That(e.Bounds[3] - e.Bounds[0], Is.EqualTo(2 * report.Reach).Within(0.01));
+            Assert.That((e.Bounds[2], e.Bounds[5]), Is.EqualTo((bounds[2], bounds[5])));
+
+            var back = BgdaArea.Open("tavern", area.Save(out _).Gob, area.Save(out _).Tex);
+            Assert.That(back.World.Doors, Has.Count.EqualTo(2));
+            var door = back.World.Doors[1];
+            Assert.That(ReferenceEquals(door.Pieces.Single(), back.World.Elements[number]), Is.True);
+            Assert.That((door.X, door.Y, door.Z, door.Cos, door.Sin), Is.EqualTo((e.Position[0], e.Position[1], e.Position[2], (short)(cosine * 32767), (short)(sine * 32767))));
+            Assert.That(Corners(back.World.Elements[number]), Is.EqualTo(before));
+            Assert.That(back.World.Records, Has.Count.EqualTo(records + 1));
+            Assert.That(ReferenceEquals(door.Record, back.World.Records[^1]), Is.True);
+            Assert.That((door.Record!.Flags, (double)door.Record.X, (double)door.Record.Y), Is.EqualTo(((ushort)0, Math.Round(report.Hinge.X), Math.Round(report.Hinge.Y))));
+            var swing = back.Objects[^1];
+            Assert.That((back.Objects.Count, swing.Name, swing.GetProperty("callName")), Is.EqualTo((objects + 1, "DoorSwing", "Case")));
+            Assert.That(swing.Floats, Is.EqualTo(new[] { (float)report.Hinge.X, (float)report.Hinge.Y, (float)report.Hinge.Z }));
+        }
+    }
+
+    [Test]
+    public void Swing_AShutDoorStopsAHeroAndAnOpenOneLetsHimThrough()
+    {
+        var (gob, tex) = Level("TAVERN");
+        var tavern = BgdaArea.Open("tavern", gob, tex);
+        var (newGob, newTex) = BgdaNewArea.Empty("hall", 6, 6, tavern, BgdaNewArea.FloorPieces(tavern)[0].Element, out _);
+        var area = BgdaArea.Open("hall", newGob, newTex);
+        var number = area.World.Elements.Count;
+        area.Place(tavern.Lift(new[] { 43 }), 0, 0, 0, 0, BgdaPieceCollision.Shape);
+        var b = area.World.Elements[number].Bounds;
+        Assert.That(area.World.Sweep(0, b[1] - 40, 0, 0, b[4] - b[1] + 80), Is.LessThan(1), "it stands in the way as any piece does");
+        var report = area.MakeDoor(number, b[0], (b[1] + b[4]) / 2.0);
+        Assert.That(report.CellsCleared, Is.GreaterThan(0));
+        var hall = BgdaWorldParts.Read(WorldOf(area.Save(out _).Gob, "hall"));
+        var record = hall.Doors.Single().Record!;
+        Assert.That(hall.Sweep(0, b[1] - 40, 0, 0, b[4] - b[1] + 80), Is.LessThan(1), "shut");
+        record.Flags |= 2;      // what the game does when it opens
+        Assert.That(hall.Sweep(0, b[1] - 40, 0, 0, b[4] - b[1] + 80), Is.EqualTo(1), "open");
+        Assert.That(hall.Floor(0, 0, 0), Is.EqualTo(0), "with floor where it stood");
+    }
+
+    [Test]
+    public void Swing_WhatCantBeHungIsRefused()
+    {
+        var (gob, tex) = Level("TAVERN");
+        var area = BgdaArea.Open("tavern", gob, tex);
+        var b = area.World.Elements[16].Bounds;
+        Assert.That(area.DoorProblem(7), Does.Contain("swings already"));
+        Assert.That(area.DoorProblem(999), Does.Contain("no piece"));
+        Assert.That(area.DoorProblem(16), Is.Null);
+        Assert.That(() => area.MakeDoor(7, -193, 20), Throws.InvalidOperationException);
+        Assert.That(() => area.MakeDoor(16, b[0] - 60, b[1]), Throws.InvalidOperationException.With.Message.Contains("from piece 16"));
+        Assert.That(() => area.MakeDoor(16, (b[0] + b[3]) / 2.0, (b[1] + b[4]) / 2.0), Throws.InvalidOperationException.With.Message.Contains("middle"));
+        var plate = BgdaNewArea.FloorPieces(area)[0].Element;
+        var f = area.World.Elements[plate].Bounds;
+        Assert.That(() => area.MakeDoor(plate, f[0], f[1]), Throws.InvalidOperationException.With.Message.Contains("units tall"));
+        Assert.That(area.World.Doors, Has.Count.EqualTo(1));
+        Assert.That(area.Objects.Count(o => o.Name == "DoorSwing"), Is.EqualTo(1));
+        var cellar = Level("CELLAR1");
+        var wet = BgdaArea.Open("cellar1", cellar.Gob, cellar.Tex);
+        Assert.That(wet.DoorProblem(wet.World.Elements.FindIndex(e => e.Water != null)), Does.Contain("water"));
+    }
+
     // ── the way between two levels ──
 
     [Test]

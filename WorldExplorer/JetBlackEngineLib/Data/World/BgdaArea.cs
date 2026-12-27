@@ -53,7 +53,7 @@ public enum BgdaPieceCollision
 /// level again from its parts (<see cref="BgdaWorldParts"/>), which is what taking pieces from other levels needs:
 /// their meshes and textures have to go in. A texture cell nothing was added to keeps its chunk's bytes.
 /// </remarks>
-public sealed class BgdaArea
+public sealed partial class BgdaArea
 {
     /// <summary>A texture of the level: where its bits are, and the picture to give it when the level is saved.</summary>
     public sealed class AreaTexture
@@ -524,6 +524,15 @@ public sealed class BgdaArea
     /// </summary>
     public int AddCollision(IReadOnlyList<BgdaWorldParts.Element> group, BgdaPieceCollision kind)
     {
+        if (RecordOf(group, kind, out var solid) is not { } record) return 0;
+        World.Records.Add(record);
+        _pathChanged.Add((group.Min(e => e.Bounds[0]), group.Min(e => e.Bounds[1]), group.Max(e => e.Bounds[3]), group.Max(e => e.Bounds[4])));
+        return solid;
+    }
+
+    // the collision record of a group, not yet in the level; null when the group stops nobody
+    private static BgdaWorldParts.Record? RecordOf(IReadOnlyList<BgdaWorldParts.Element> group, BgdaPieceCollision kind, out int solid)
+    {
         double minX = group.Min(e => e.Bounds[0]), minY = group.Min(e => e.Bounds[1]), maxX = group.Max(e => e.Bounds[3]), maxY = group.Max(e => e.Bounds[4]);
         double foot = group.Min(e => e.Bounds[2]), top = group.Max(e => e.Bounds[5]);
         int x0 = (int)Math.Floor(minX / 4.0) - 1, y0 = (int)Math.Floor(minY / 4.0) - 1;
@@ -562,7 +571,7 @@ public sealed class BgdaArea
         }
 
         var cells = new short[width * height];
-        var solid = 0;
+        solid = 0;
         for (var k = 0; k < cells.Length; k++)
         {
             if (heights[k] - foot >= LowestObstacle)
@@ -576,14 +585,12 @@ public sealed class BgdaArea
             }
         }
 
-        if (solid == 0) return 0;
-        World.Records.Add(new BgdaWorldParts.Record
+        if (solid == 0) return null;
+        return new BgdaWorldParts.Record
         {
             MinX = (short)(x0 * 4), MinY = (short)(y0 * 4), MaxX = (short)((x0 + width - 1) * 4), MaxY = (short)((y0 + height - 1) * 4),
             Patch = new BgdaWorldParts.Patch { X0 = x0, Y0 = y0, Width = width, Height = height, Cells = cells },
-        });
-        _pathChanged.Add((minX, minY, maxX, maxY));
-        return solid;
+        };
     }
 
     // true when (x, y) is within a distance of the triangle seen from above
