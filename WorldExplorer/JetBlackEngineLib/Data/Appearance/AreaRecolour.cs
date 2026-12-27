@@ -28,16 +28,26 @@ internal sealed class AreaRecolour
     private readonly int[] _areaOf; // like AppearanceAreas.AreaOf, with the texels just outside a piece in its area (they show at its edges)
     private readonly Scale[] _scales;
 
-    /// <summary>An area's own gradient: the lightness of its ends, and its colours there.</summary>
+    private readonly bool[] _exact = new bool[256]; // the colours that must stay as they are
+
+    /// <summary>
+    /// An area's own gradient: the lightness of its ends and its colours there. Its middle is where its average lightness
+    /// is, not halfway, so that a new middle colour is the one the area looks to have.
+    /// </summary>
     private sealed record Scale(double Low, double High, Lab Dark, Lab Middle, Lab Light)
     {
-        public double Place(double lightness) => (lightness - Low) / (High - Low);
+        public double Place(double lightness) => lightness < Middle.L
+            ? 0.5 * (lightness - Low) / (Middle.L - Low)
+            : 0.5 + 0.5 * (lightness - Middle.L) / (High - Middle.L);
     }
 
     /// <param name="texture">The texture's bytes.</param>
     /// <param name="areaOf">Per texel its area (0 up), -1 where nothing is drawn; an area of <paramref name="count"/> or more is never changed.</param>
     /// <param name="fallback">Another texture with the same areas (the detailed one), whose gradients stand in for areas this one hardly has.</param>
-    public AreaRecolour(byte[] texture, int[] areaOf, int count, AreaRecolour? fallback = null)
+    /// <param name="exact">
+    /// Whether the colours of the areas that are never changed stay exactly as they are even when there are too many colours.
+    /// </param>
+    public AreaRecolour(byte[] texture, int[] areaOf, int count, AreaRecolour? fallback = null, bool exact = false)
     {
         _source = texture;
         var tex = new ArmorTexture(texture);
@@ -51,6 +61,7 @@ internal sealed class AreaRecolour
         for (var i = 0; i < areaOf.Length; i++)
         {
             if (areaOf[i] >= 0 && areaOf[i] < count) used[areaOf[i], _indices[i]]++;
+            else if (exact && areaOf[i] >= count) _exact[_indices[i]] = true;
         }
 
         _scales = Enumerable.Range(0, count).Select(a =>
@@ -111,7 +122,10 @@ internal sealed class AreaRecolour
             return new Lab(lightness, a / sum, b / sum);
         }
 
-        return new Scale(low, high, Around(low), Around((low + high) / 2), Around(high));
+        // the average, with the few brightest and darkest texels no further than the ends
+        var average = byLight.Sum(e => used[e] * Math.Clamp(_colours[e].L, low, high)) / total;
+        average = Math.Clamp(average, low + 0.2 * (high - low), high - 0.2 * (high - low));
+        return new Scale(low, high, Around(low), Around(average), Around(high));
     }
 
     /// <summary>Gives the undrawn texels next to a piece its area: the console blends a texel with its neighbours.</summary>
@@ -181,6 +195,7 @@ internal sealed class AreaRecolour
 
                 items[id].Weight += used[row, e];
                 items[id].Kept |= row == 0;
+                items[id].Exact |= row == 0 && _exact[e];
                 if (row == 0 && items[id].Entry < 0) items[id].Entry = e;
                 itemOf[row, e] = id;
             }
@@ -245,6 +260,9 @@ internal sealed class ColourMerger
         /// <summary>Whether an area that isn't changed uses it.</summary>
         public bool Kept;
 
+        /// <summary>Whether it must stay as it is: others may be merged into it, but don't move it.</summary>
+        public bool Exact;
+
         /// <summary>The number it has in the texture's palette now, or -1 for a new colour.</summary>
         public int Entry = -1;
 
@@ -270,10 +288,12 @@ internal sealed class ColourMerger
 
     private static double Cost(Item a, Item b)
     {
+        if (a.Exact && b.Exact) return double.MaxValue;
         double r = a.R - b.R, g = a.G - b.G, bl = a.B - b.B;
         var d = 2 * r * r + 4 * g * g + 3 * bl * bl;
         if (a.A != b.A) d += Alpha(a.A - b.A);
-        return (d + 0.01) * a.Mass * b.Mass / (a.Mass + b.Mass);
+        var mass = a.Exact ? b.Mass : b.Exact ? a.Mass : a.Mass * b.Mass / (a.Mass + b.Mass);
+        return (d + 0.01) * mass;
     }
 
     public void Reduce(int most)
@@ -291,11 +311,15 @@ internal sealed class ColourMerger
 
             var (a, b) = (_items[best], _items[_items[best].Near]);
             var other = _items[best].Near;
-            if (b.Mass > a.Mass) (a, b, best, other) = (b, a, other, best);
+            if (b.Exact || !a.Exact && b.Mass > a.Mass) (a, b, best, other) = (b, a, other, best);
             var mass = a.Mass + b.Mass;
-            a.R = (a.R * a.Mass + b.R * b.Mass) / mass;
-            a.G = (a.G * a.Mass + b.G * b.Mass) / mass;
-            a.B = (a.B * a.Mass + b.B * b.Mass) / mass;
+            if (!a.Exact)
+            {
+                a.R = (a.R * a.Mass + b.R * b.Mass) / mass;
+                a.G = (a.G * a.Mass + b.G * b.Mass) / mass;
+                a.B = (a.B * a.Mass + b.B * b.Mass) / mass;
+            }
+
             a.Mass = mass;
             b.Into = best;
             FindNear(best);

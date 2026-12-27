@@ -396,7 +396,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   parts as "body: …" objects, all on the game's 64 bones), and import any new model from glTF (made in Blender: new
   objects, weighted to the bones, UVs on the piece's texture; the game's VIF model is written anew and checked
   against the piece's buffer, and the character in the file is checked against the game's, so armour on a rig that
-  was moved, turned or scaled is put back onto her), recolour it (turn a range of hues, with a preview), reshape it (scale, bulk
+  was moved, turned or scaled is put back onto her), recolour it part by part (below), reshape it (scale, bulk
   out, with a live 3D preview you can turn), choose which of the character's own body parts it hides (face, arms,
   legs…) or make it glow when enchanted. The model view and Reshape's preview draw the piece on its wearer: the
   character's own body and hair (HUMAN.LMP, ELF.LMP or DWARF.LMP next to ARMOR.YAK or in the data folder of the
@@ -410,6 +410,14 @@ Alliance II files are read with the Dark Alliance formats for now.
   executable (the one last opened or saved in Executable Tuning, or `SLES_506.72` next to the game's data; the
   dialog shows which and can pick another), so it is saved there and then, with the refusal's texts in `GTEXT.LMP`;
   Details says who may wear the entry, and when a look's hero can't wear it, that the look isn't seen in the game.
+  - **Recolour…** (right-click an entry or a child): pick a part of the piece, in the list or by clicking it on the 3D
+    preview (it lights up; Ctrl-click for several, or **Pick Similar Parts Too** for all of about the same colour), and
+    give it any exact colour (picker, RGB or hex), or a ready-made metal, cloth or leather. The part's average becomes
+    that colour; its shading, folds and shine stay. Characters whose pieces show the same picture (all of them in plate,
+    chain and the like) change together; one with a design of its own (the elf's leather) has its own parts, and **Give
+    … Matching Colours** starts it off from what you chose for the other. Tick who gets the new colours at the bottom.
+    Where a piece shows the character's own skin, face and hair, they stay exactly as they are (this needs HUMAN.LMP,
+    ELF.LMP or DWARF.LMP next to ARMOR.YAK or in the data folder).
 - **Edit held equipment** (Dark Alliance): open `EQUIPMNT.LMP`, the weapons, shields, bows and the shop, ground and
   inventory models (the game keeps it in memory in every level). Selecting a model, Details says where a hero holds
   it (its mount: right hand, two-handed grip, shield arm, bow hand, staff grip; each hero's own body model places it)
@@ -427,7 +435,8 @@ Alliance II files are read with the Dark Alliance formats for now.
 - **Edit a character's appearance** (Dark Alliance): right-click a character's model or texture (`drunk.vif`,
   `bartender.tex`, a costume such as `bp_costume2.tex`) and pick Edit Appearance. WorldExplorer finds the colour areas of
   the texture itself (skin, hair or hat, each piece of clothing), and three numbered steps go from there. 1: pick a part in
-  the list, or click it on the character or the texture (Ctrl-click for several); a slider asks for more or fewer parts.
+  the list, or click it on the character or the texture (Ctrl-click for several, or Pick Similar Parts Too for all of
+  about the same colour); a slider asks for more or fewer parts.
   2: choose its colour. The part is named, with its colours before and now, and the ready-made colours that suit it are
   offered (hair colours for hair, skin tones for skin, cloth, leather and metal for the rest; the others are under Other
   colours). Any Colour makes shadows and highlights to match one colour, and Fine-tune has the shadows, middle and

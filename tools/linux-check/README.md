@@ -193,6 +193,9 @@ What is different from Windows:
 - **3D is drawn by WPF's software renderer** (there is no GPU). The level view works, but surfaces can show dark
   streaks that a GPU doesn't draw: TAVERN's `pub.world` walls and floors have them here and not on Windows (compared
   19 December 2026). Don't chase those as bugs in the app; judge 3D detail on Windows.
+- **The colour picker closes the app when the mouse is over its colour square**: Wine can't make the cross-shaped
+  pointer on this screen (*X Error ... BadMatch ... RenderCreatePicture* in app.log). Move the mouse away as the picker
+  opens (`xdotool mousedown 1; xdotool mouseup 1 mousemove 1450 950`) and type the hex value. Windows isn't affected.
 - Fonts are Liberation's (metric-compatible stand-ins for Arial and so on), not Segoe UI, so text widths are close
   but not exact.
 - Not tried yet: sound, video playback, drag and drop from outside the app.

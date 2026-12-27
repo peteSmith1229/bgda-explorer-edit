@@ -53,7 +53,11 @@ public sealed class SurfaceMap
     /// </summary>
     public BodyPlace[] PlaceOf { get; }
 
-    public SurfaceMap(ArmorModel model, int width, int height)
+    /// <param name="worn">
+    /// The model is something worn: one that goes from the neck to the legs has its places told apart too, without a head.
+    /// </param>
+    /// <param name="leaveOut">Per texel: taken as drawn by nothing (the wearer's own skin in a piece of armour), or null.</param>
+    public SurfaceMap(ArmorModel model, int width, int height, bool worn = false, bool[]? leaveOut = null)
     {
         Width = width;
         Height = height;
@@ -145,10 +149,17 @@ public sealed class SurfaceMap
         if (body.Count == 0) lo = hi = new double[3];
         Min = (lo[0], lo[1], lo[2]);
         Max = (hi[0], hi[1], hi[2]);
-        var bones = FindBones(model, triangles, p, i => (shown >> MeshOfTriangle[i] & 1) != 0);
+        var bones = FindBones(model, triangles, p, i => (shown >> MeshOfTriangle[i] & 1) != 0, worn ? 0.08 : 0);
         Stands = bones != null;
         PlaceOf = new BodyPlace[width * height];
+        if (worn) bones ??= FindWornBones(model, triangles, p);
         if (bones != null) FillPlaces(bones, triangles);
+        if (leaveOut == null) return;
+        if (leaveOut.Length != Triangle.Length) throw new ArgumentException($"{leaveOut.Length} flags for a {width}x{height} texture.");
+        for (var i = 0; i < Triangle.Length; i++)
+        {
+            if (leaveOut[i]) (Triangle[i], PieceOf[i], Area[i], PlaceOf[i]) = (-1, -1, 0, BodyPlace.Body);
+        }
     }
 
     /// <summary>Per triangle: a number shared by the triangles it is joined to by corners at the same point of the texture.</summary>
@@ -183,28 +194,17 @@ public sealed class SurfaceMap
     }
 
     /// <summary>Per vertex, the place of the bone that moves it most; null when the model doesn't stand like a person.</summary>
+    /// <param name="leastHead">
+    /// The least share of the surface a head has. The elf's clothes have her head on (12%); a robe's collar, on the same
+    /// bones, isn't one (up to 5%).
+    /// </param>
     private BodyPlace[]? FindBones(ArmorModel model, List<(int A, int B, int C, int Chunk, int SA, int SB, int SC)> triangles,
-        double[] p, Func<int, bool> isShown)
+        double[] p, Func<int, bool> isShown, double leastHead)
     {
         double height = Max.Z - Min.Z, deep = Max.Y - Min.Y;
         if (height <= 0 || height < 1.2 * deep) return null;
-        var bone = model.GetWeights().Select(w => w.Length == 0 ? 0 : w.OrderByDescending(x => x.Weight).First().Bone).ToArray();
-
-        // each bone's surface: its middle, its lowest tenth, and how much of the top of the body it moves
-        var parts = new Dictionary<int, List<(double X, double Z, double Area)>>();
-        for (var i = 0; i < triangles.Count; i++)
-        {
-            if (!isShown(i)) continue;
-            var t = triangles[i];
-            var c = Cross(p, t.A, t.B, t.C);
-            var area = Math.Sqrt(c.X * c.X + c.Y * c.Y + c.Z * c.Z) / 6;
-            foreach (var v in new[] { t.A, t.B, t.C })
-            {
-                if (!parts.TryGetValue(bone[v], out var list)) parts[bone[v]] = list = new List<(double, double, double)>();
-                list.Add((p[3 * v], p[3 * v + 2], area));
-            }
-        }
-
+        var bone = MainBones(model);
+        var parts = BoneParts(bone, triangles, p, isShown);
         var top = Min.Z + 0.90 * height;
         var head = parts.OrderByDescending(b => b.Value.Where(v => v.Z > top).Sum(v => v.Area)).First();
         double Low(List<(double X, double Z, double Area)> part, double share)
@@ -219,8 +219,6 @@ public sealed class SurfaceMap
             return Min.Z;
         }
 
-        double Middle(List<(double X, double Z, double Area)> part, Func<(double X, double Z, double Area), double> of) =>
-            part.Sum(v => of(v) * v.Area) / Math.Max(1e-9, part.Sum(v => v.Area));
         var neck = Low(head.Value, 0.12);
         if (neck < Min.Z + 0.6 * height || Math.Abs(Middle(head.Value, v => v.X)) > 0.1 * height) return null;
 
@@ -234,6 +232,54 @@ public sealed class SurfaceMap
                 : at < 0.09 ? BodyPlace.Feet
                 : at < 0.52 ? BodyPlace.Legs
                 : BodyPlace.Torso;
+        });
+        var heads = parts.Where(b => placeOfBone[b.Key] == BodyPlace.Head).Sum(b => b.Value.Sum(v => v.Area));
+        if (heads < leastHead * parts.Sum(b => b.Value.Sum(v => v.Area))) return null;
+        return bone.Select(b => placeOfBone.GetValueOrDefault(b, BodyPlace.Torso)).ToArray();
+    }
+
+    /// <summary>Per vertex: the bone that moves it most.</summary>
+    private static int[] MainBones(ArmorModel model) =>
+        model.GetWeights().Select(w => w.Length == 0 ? 0 : w.OrderByDescending(x => x.Weight).First().Bone).ToArray();
+
+    /// <summary>Each bone's surface: the points of the triangles it moves, with the area each stands for.</summary>
+    private static Dictionary<int, List<(double X, double Z, double Area)>> BoneParts(int[] bone,
+        List<(int A, int B, int C, int Chunk, int SA, int SB, int SC)> triangles, double[] p, Func<int, bool> isShown)
+    {
+        var parts = new Dictionary<int, List<(double X, double Z, double Area)>>();
+        for (var i = 0; i < triangles.Count; i++)
+        {
+            if (!isShown(i)) continue;
+            var t = triangles[i];
+            var c = Cross(p, t.A, t.B, t.C);
+            var area = Math.Sqrt(c.X * c.X + c.Y * c.Y + c.Z * c.Z) / 6;
+            foreach (var v in new[] { t.A, t.B, t.C })
+            {
+                if (!parts.TryGetValue(bone[v], out var list)) parts[bone[v]] = list = new List<(double, double, double)>();
+                list.Add((p[3 * v], p[3 * v + 2], area));
+            }
+        }
+
+        return parts;
+    }
+
+    private static double Middle(List<(double X, double Z, double Area)> part, Func<(double X, double Z, double Area), double> of) =>
+        part.Sum(v => of(v) * v.Area) / Math.Max(1e-9, part.Sum(v => v.Area));
+
+    /// <summary>
+    /// The same for a body armour, which stops at the neck: its height there is about 7/8 of its wearer's. Null for boots,
+    /// gloves and helmets, which are one place anyway.
+    /// </summary>
+    private BodyPlace[]? FindWornBones(ArmorModel model, List<(int A, int B, int C, int Chunk, int SA, int SB, int SC)> triangles, double[] p)
+    {
+        const double least = 25; // units: the shortest body armour is 39 high, the highest boots 17
+        if (Max.Z - Min.Z < least) return null;
+        var height = Max.Z / 0.875; // the ground is at 0
+        var bone = MainBones(model);
+        var placeOfBone = BoneParts(bone, triangles, p, _ => true).ToDictionary(b => b.Key, b =>
+        {
+            double x = Math.Abs(Middle(b.Value, v => v.X)) / height, at = Middle(b.Value, v => v.Z) / height;
+            return x > 0.095 && at > 0.6 ? BodyPlace.Arms : at < 0.09 ? BodyPlace.Feet : at < 0.52 ? BodyPlace.Legs : BodyPlace.Torso;
         });
         return bone.Select(b => placeOfBone.GetValueOrDefault(b, BodyPlace.Torso)).ToArray();
     }
