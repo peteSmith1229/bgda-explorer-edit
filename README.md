@@ -814,6 +814,8 @@ Alliance II files are read with the Dark Alliance formats for now.
   - **Remove Pieces**: click the ones to take out; the floor under them can be made walkable.
   - **Cut a Hole**: drag a box over the floor. The triangles that will go are red: only those wholly inside it, so Grow to
     the Floor's Lines makes the box big enough for all it touches. The floor there is closed to walking (a stairwell).
+    Where the level uses the same mesh in other places (a stretch of the Town's wall stands in twelve), those stay whole: only the strips
+    the hole touches become pieces of their own, which takes a few KB of the level's memory instead of a copy of the whole piece.
   - **Swinging Door**: click a piece and the edge its hinge is on. That hangs it as the game's doors are hung (an entry in the level's
     door list, a collision record that is there only while it is shut, and the `DoorSwing` object that turns it). Heroes open it, or only
     the level's script (`callScript("*NAME", 0);`); it opens away from player 1, or towards him, for a bookcase or a panel in a

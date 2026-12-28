@@ -732,6 +732,89 @@ cf030011 -30273 -489 -528 4 97.500 36.000 0.000 146.750 228.000 44.750
         Assert.That(BgdaWorldParts.Read(WorldOf(gob, "tavern")).Sweep(-60, -110, 0, -60, 0), Is.EqualTo(1));
     }
 
+    // what a level draws: every triangle with its place, picture and texture coordinates, and how often
+    private static Dictionary<string, int> Drawn(BgdaArea area)
+    {
+        var drawn = new Dictionary<string, int>();
+        foreach (var e in area.World.Elements.Where(e => e.Mesh.Length > 0))
+        foreach (var t in BgdaPieceMesh.Triangles(e.Mesh))
+        {
+            var key = $"{e.TexCell} {e.TexNum} {e.Flags} {string.Join(' ', BgdaPieceMesh.Place(e, t))} {t.UvA} {t.UvB} {t.UvC}";
+            drawn[key] = drawn.GetValueOrDefault(key) + 1;
+        }
+
+        return drawn;
+    }
+
+    // The Town has one stretch of wall in twelve places. A doorway through two of them takes only the strips it touches
+    // out of the shared mesh: the ten other houses look as they did, and it costs 16 KB instead of 160.
+    [Test]
+    public void Hole_InAMeshOtherPlacesUse_LeavesThemWholeAndCopiesOnlyTheStripsItTouches()
+    {
+        var (gob, tex) = Level("TOWN");
+        var area = BgdaArea.Open("town", gob, tex);
+        var before = Drawn(area);
+        var pieces = area.World.Elements.Count;
+        var key = area.World.Elements[283].MeshKey;
+        var places = area.World.Elements.Count(e => e.MeshKey == key);
+        Assert.That(places, Is.EqualTo(12));
+        var size = area.World.Elements[283].Mesh.Length;
+
+        var report = area.CutHole(750, -413, 752, -333, 2.9, 110, new[] { 283, 318 }, false);
+        Assert.That(report.Triangles, Is.EqualTo(261));
+        Assert.That(report.Pieces, Is.EqualTo(2));
+        Assert.That((report.PlacesDivided, report.PiecesAdded, area.World.Elements.Count), Is.EqualTo((12, 12, pieces + 12)));
+        Assert.That(report.MeshBytes, Is.InRange(1, 20 * 1024));
+        Assert.That(size * 2, Is.GreaterThan(150 * 1024), "what a copy for each would have taken");
+
+        void OnlyTheDoorwayIsGone(Dictionary<string, int> after)
+        {
+            Assert.That(after.All(d => before.GetValueOrDefault(d.Key) >= d.Value), "nothing new is drawn");
+            Assert.That(before.Values.Sum() - after.Values.Sum(), Is.EqualTo(261));
+        }
+
+        OnlyTheDoorwayIsGone(Drawn(area));
+        foreach (var e in area.World.Elements.Skip(pieces))
+        {
+            Assert.That(area.Textures.ContainsKey(e), "every new piece has its picture");
+        }
+
+        // saved and read again: each new piece is in the drawing tree, and draws the same
+        var (newGob, newTex) = area.Save(out _);
+        var world = WorldOf(newGob, "town");
+        Assert.That(BgdaWorldTree.Describe(world).Elements, Has.Count.EqualTo(pieces + 12));
+        var again = BgdaArea.Open("town", newGob, newTex);
+        Assert.That(again.World.Elements.Skip(pieces).Select(e => e.MeshKey).Distinct().Count(), Is.EqualTo(3), "one for the ten, one each for the two");
+        Assert.That(Drawn(again).Values.Sum(), Is.EqualTo(before.Values.Sum() - 261));
+    }
+
+    [Test]
+    public void Mesh_WithSomeOfItsChunks_DrawsTheirTriangles()
+    {
+        var (gob, tex) = Level("TAVERN");
+        var area = BgdaArea.Open("tavern", gob, tex);
+        foreach (var mesh in area.World.Elements.Where(e => e.Mesh.Length > 0).Select(e => e.Mesh).Take(60))
+        {
+            var chunks = BgdaPieceMesh.Chunks(mesh);
+            var all = BgdaPieceMesh.Triangles(mesh);
+            Assert.That(chunks.Sum(c => c.Triangles), Is.EqualTo(all.Count));
+            string Text(BgdaPieceMesh.Triangle t) => $"{string.Join(',', t.A)} {string.Join(',', t.B)} {string.Join(',', t.C)} {t.UvA} {t.UvB} {t.UvC}";
+            var even = BgdaPieceMesh.Triangles(BgdaPieceMesh.Keep(mesh, c => c % 2 == 0)).Select(Text).ToList();
+            var odd = BgdaPieceMesh.Triangles(BgdaPieceMesh.Keep(mesh, c => c % 2 == 1)).Select(Text).ToList();
+            var expected = new[] { new List<string>(), new List<string>() };
+            var at = 0;
+            for (var c = 0; c < chunks.Count; c++)
+            {
+                expected[c % 2].AddRange(all.Skip(at).Take(chunks[c].Triangles).Select(Text));
+                at += chunks[c].Triangles;
+            }
+
+            Assert.That(even, Is.EqualTo(expected[0]));
+            Assert.That(odd, Is.EqualTo(expected[1]));
+            Assert.That(BgdaPieceMesh.Keep(mesh, _ => true), Is.EqualTo(mesh));
+        }
+    }
+
     // ── taking pieces out, and the floor's shadows ──
 
     [Test]

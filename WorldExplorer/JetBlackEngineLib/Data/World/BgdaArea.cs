@@ -702,11 +702,25 @@ public sealed partial class BgdaArea
         public int Triangles;
         public int Pieces;
         public int CellsClosed;
+
+        /// <summary>
+        /// Small pieces added at the end of the level's list, because the mesh that was cut is used in other places too:
+        /// the strips the hole touches became pieces of their own.
+        /// </summary>
+        public int PiecesAdded;
+
+        /// <summary>How many places use a mesh that was divided like that, the cut ones included.</summary>
+        public int PlacesDivided;
+
+        /// <summary>What the level's meshes take more than before, in bytes.</summary>
+        public int MeshBytes;
     }
 
     /// <summary>
-    /// Cuts a hole: every triangle with all three corners inside the box is switched off (in a copy of the mesh
-    /// that only the piece it belongs to uses), and the collision cells inside the box are closed to walking.
+    /// Cuts a hole: every triangle with all three corners inside the box is switched off, and the collision cells
+    /// inside the box are closed to walking. A mesh that other places use as well stays whole there: the cut piece
+    /// gets a copy, or, where copies would take a lot of the level's memory (the Town has a stretch of wall of 80 KB
+    /// in twelve places), only the strips the hole touches become pieces of their own.
     /// </summary>
     /// <param name="elements">The pieces to cut, or null for every piece the box touches.</param>
     public HoleReport CutHole(double x0, double y0, double x1, double y1, double z0, double z1, IEnumerable<int>? elements = null,
@@ -716,16 +730,63 @@ public sealed partial class BgdaArea
         if (y1 < y0) (y0, y1) = (y1, y0);
         if (z1 < z0) (z0, z1) = (z1, z0);
         var report = new HoleReport();
-        foreach (var (e, hidden, count) in Inside(x0, y0, x1, y1, z0, z1, elements).ToList())
+        foreach (var cut in Inside(x0, y0, x1, y1, z0, z1, elements).ToList().GroupBy(c => c.Element.MeshKey).ToList())
         {
-            e.Mesh = BgdaPieceMesh.Hide(e.Mesh, hidden);
-            e.MeshKey = World.NewMeshKey();
-            report.Triangles += count;
-            report.Pieces++;
+            var places = World.Elements.Where(e => e.MeshKey == cut.Key && e.Mesh.Length > 0).ToList();
+            report.Triangles += cut.Sum(c => c.Count);
+            report.Pieces += cut.Count();
+            if (Divide(cut.ToDictionary(c => (object)c.Element, c => c.Hidden, ReferenceEqualityComparer.Instance), places, report)) continue;
+            report.MeshBytes += places[0].Mesh.Length * (cut.Count() - (cut.Count() == places.Count ? 1 : 0));
+            foreach (var (e, hidden, _) in cut)
+            {
+                e.Mesh = BgdaPieceMesh.Hide(e.Mesh, hidden);
+                e.MeshKey = World.NewMeshKey();
+            }
         }
 
         if (closeCollision) report.CellsClosed = CloseCells(x0, y0, x1, y1, z0, z1);
         return report;
+    }
+
+    // A mesh several places use, cut in some of them: the strips a hole touches are taken out of it, and every place gets
+    // a second piece with them, whole or with the hole. False when that wouldn't save much over a copy for each cut piece.
+    private bool Divide(Dictionary<object, bool[]> cut, List<BgdaWorldParts.Element> places, HoleReport report)
+    {
+        const int worthIt = 4096;
+        var mesh = places[0].Mesh;
+        if (places.Count < 2 || places.Any(e => !e.Mesh.AsSpan().SequenceEqual(mesh) || World.Doors.Any(d => d.Pieces.Any(p => ReferenceEquals(p, e))))) return false;
+        var chunks = BgdaPieceMesh.Chunks(mesh);
+        if (chunks.Any(c => c.Start % 16 != 0)) return false;
+        var first = new int[chunks.Count];
+        for (var c = 1; c < chunks.Count; c++) first[c] = first[c - 1] + chunks[c - 1].Triangles;
+        int Hidden(bool[] hidden, int c) => hidden.Skip(first[c]).Take(chunks[c].Triangles).Count(h => h);
+        var touched = Enumerable.Range(0, chunks.Count).Where(c => cut.Values.Any(h => Hidden(h, c) > 0)).ToHashSet();
+        if (touched.Count == chunks.Count) return false;
+
+        var rest = BgdaPieceMesh.Keep(mesh, c => !touched.Contains(c));
+        var strips = cut.Count < places.Count ? BgdaPieceMesh.Keep(mesh, touched.Contains) : Array.Empty<byte>();
+        // a strip the hole takes all of isn't needed there
+        var own = cut.ToDictionary(p => p.Key, p => BgdaPieceMesh.Keep(BgdaPieceMesh.Hide(mesh, p.Value),
+            c => touched.Contains(c) && Hidden(p.Value, c) < chunks[c].Triangles), ReferenceEqualityComparer.Instance);
+        var copies = mesh.Length * (cut.Count - (cut.Count == places.Count ? 1 : 0));
+        var divided = rest.Length + strips.Length + own.Values.Sum(m => m.Length) + (places.Count * BgdaWorldParts.ElementSize) - mesh.Length;
+        if (copies - divided < worthIt) return false;
+
+        long restKey = World.NewMeshKey(), stripsKey = World.NewMeshKey();
+        foreach (var e in places)
+        {
+            var piece = e.Clone();
+            (piece.Mesh, piece.MeshKey) = own.TryGetValue(e, out var holed) ? (holed, World.NewMeshKey()) : (strips, stripsKey);
+            (e.Mesh, e.MeshKey) = (rest, restKey);
+            if (BgdaPieceMesh.Chunks(piece.Mesh).Count == 0) continue;      // the hole takes every strip it touches here
+            World.Elements.Add(piece);
+            report.PiecesAdded++;
+            if (Textures.TryGetValue(e, out var texture)) Textures[piece] = texture;
+        }
+
+        report.PlacesDivided += places.Count;
+        report.MeshBytes += divided;
+        return true;
     }
 
     /// <summary>The corners of every triangle <see cref="CutHole"/> would switch off, three to a triangle; nothing is changed.</summary>
