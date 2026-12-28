@@ -252,7 +252,7 @@
                     <StackPanel x:Name="holePanel" Visibility="Collapsed">
                         <TextBlock Text="Cut a Hole" Style="{StaticResource PanelTitle}" />
                         <controls:HelpText Text="Drag a box over the floor. What goes is shown in red."
-                                           More="For a stairwell, a pit or a doorway through a wall. A triangle of the level goes only when all of it is inside the box, so a hole follows the lines the floor is cut along: the Tavern's floor is cut every 32 units. Nothing is moved, and the files stay the same size." />
+                                           More="For a stairwell, a pit or a doorway through a wall. A triangle of the level goes only when all of it is inside the box, so a hole follows the lines the floor is cut along: the Tavern's floor is cut every 32 units. Nothing is moved. Where the level uses the same piece in other places too (the Town's walls), those stay whole: the part with the hole becomes a small piece of its own." />
                         <TextBlock Text="Snap to" Style="{StaticResource Above}" />
                         <ComboBox x:Name="snapBox" SelectedIndex="2">
                             <ComboBoxItem Content="nothing" Tag="0" />

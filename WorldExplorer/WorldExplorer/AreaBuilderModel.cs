@@ -562,6 +562,15 @@ public sealed class AreaBuilderModel
         var report = area.CutHole(Number(x0, "The first x"), Number(y0, "The first y"), Number(x1, "The second x"), Number(y1, "The second y"),
             Number(z0, "The lower height"), Number(z1, "The upper height"), numbers.Count == 0 ? null : numbers, closeCollision);
         text.AppendLine($"Hole in {area.Name}: {report.Triangles} triangles switched off in {report.Pieces} pieces, {report.CellsClosed} collision cells closed to walking.");
+        if (report.PlacesDivided > 0)
+        {
+            text.AppendLine($"  The level uses the same mesh in {report.PlacesDivided} places. The strips the hole touches are pieces of their own now ({report.PiecesAdded} more, at the end of the list), so the other places stay whole and it takes {report.MeshBytes / 1024.0:0.#} KB of the level's memory instead of a full copy for each piece that is cut.");
+        }
+        else if (report.MeshBytes > 0)
+        {
+            text.AppendLine($"  Other places use the same mesh, so each piece that is cut has a copy of its own now: {report.MeshBytes / 1024.0:0.#} KB more of the level's memory.");
+        }
+
         if (report.Triangles == 0)
         {
             text.AppendLine("  No triangle lies wholly inside that box, so nothing was cut. A triangle is only switched off when all three of its corners are inside.");

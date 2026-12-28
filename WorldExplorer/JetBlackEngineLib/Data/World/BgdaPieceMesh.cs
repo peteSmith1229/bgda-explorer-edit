@@ -54,6 +54,7 @@ public static class BgdaPieceMesh
 
     private sealed class Chunk
     {
+        public int At;
         public readonly List<short[]> Vertices = new();
         public readonly List<sbyte[]> Normals = new();
         public readonly List<(int At, ushort A, ushort B, ushort C)> Places = new();
@@ -83,7 +84,7 @@ public static class BgdaPieceMesh
             int count = mesh[o + 2], command = mesh[o + 3] & 0x7F;
             if (command == 4)
             {
-                current = new Chunk();           // ITOP: a chunk starts
+                current = new Chunk { At = o };  // ITOP: a chunk starts
                 chunks.Add(current);
                 afterDraw = false;
                 o += 4;
@@ -194,11 +195,43 @@ public static class BgdaPieceMesh
     /// <summary>
     /// Every triangle the mesh draws, chunk after chunk, in strip order. Triangles already switched off aren't listed.
     /// </summary>
-    public static List<Triangle> Triangles(byte[] mesh)
+    public static List<Triangle> Triangles(byte[] mesh) => Triangles(mesh, null);
+
+    /// <summary>
+    /// A mesh's chunks: where each starts and ends, and how many of the triangles <see cref="Triangles(byte[])"/> lists
+    /// are its own. A chunk depends on nothing before it, so a mesh with some of them left out is still a mesh.
+    /// </summary>
+    public static List<(int Start, int End, int Triangles)> Chunks(byte[] mesh)
+    {
+        var first = new List<(int At, int Triangle)>();
+        var all = Triangles(mesh, first).Count;
+        return first.Select((c, i) => (c.At, i + 1 < first.Count ? first[i + 1].At : mesh.Length,
+            (i + 1 < first.Count ? first[i + 1].Triangle : all) - c.Triangle)).ToList();
+    }
+
+    /// <summary>The mesh with only the chunks <paramref name="wanted"/> picks (their numbers in <see cref="Chunks"/>).</summary>
+    public static byte[] Keep(byte[] mesh, Func<int, bool> wanted)
+    {
+        var chunks = Chunks(mesh);
+        if (chunks.Any(c => c.Start % 16 != 0)) throw new InvalidDataException("A chunk of this mesh doesn't start on a 16-byte line.");
+        var kept = new List<byte>(mesh.Length);
+        kept.AddRange(mesh.AsSpan(0, ChunksStart(mesh)).ToArray());
+        for (var i = 0; i < chunks.Count; i++)
+        {
+            if (wanted(i)) kept.AddRange(mesh.AsSpan(chunks[i].Start, chunks[i].End - chunks[i].Start).ToArray());
+        }
+
+        while (kept.Count % 16 != 0) kept.Add(0);
+        return kept.ToArray();
+    }
+
+    // first: is given each chunk's start and the number of triangles before it
+    private static List<Triangle> Triangles(byte[] mesh, List<(int At, int Triangle)>? first)
     {
         var result = new List<Triangle>();
         foreach (var chunk in ReadChunks(mesh))
         {
+            first?.Add((chunk.At, result.Count));
             if (chunk.Loop < 0) continue;
             int loop = chunk.Loop, registers = chunk.Registers, vertices = chunk.Vertices.Count;
             var strip = new int[loop];
