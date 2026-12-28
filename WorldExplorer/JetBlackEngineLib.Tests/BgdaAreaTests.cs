@@ -603,6 +603,65 @@ cf030011 -30273 -489 -528 4 97.500 36.000 0.000 146.750 228.000 44.750
 ";
 
     [Test]
+    public void ARoomOfAnotherLevelComesWithTheGroundItHasThere()
+    {
+        var (gob, tex) = Level("CRYPT1");
+        var crypt = BgdaArea.Open("crypt1", gob, tex);
+        var (tavernGob, tavernTex) = Level("TAVERN");
+        var tavern = BgdaArea.Open("tavern", tavernGob, tavernTex);
+        var picked = Enumerable.Range(0, crypt.World.Elements.Count).Where(i =>
+        {
+            var b = crypt.World.Elements[i].Bounds;
+            double x = (b[0] + b[3]) / 2, y = (b[1] + b[4]) / 2;
+            return (crypt.World.Elements[i].Flags & 0x20) == 0 && x is > -2403 and < -1077 && y is > -1323 and < -837;
+        }).ToList();
+        Assert.That(picked, Has.Count.EqualTo(69));
+        var there = BgdaCollisionMap.Build(WorldOf(gob, "crypt1"), openDoors: true)!;
+
+        foreach (var turns in new[] { 0, 1, 2, 3 })
+        {
+            var (made, madeTex) = BgdaNewArea.Empty("crypt9", 30, 30, tavern, BgdaNewArea.FloorPieces(tavern)[0].Element, out _);
+            var area = BgdaArea.Open("crypt9", made, madeTex);
+            var report = area.Place(crypt.Lift(picked), 100, -40, null, turns, BgdaPieceCollision.OwnLevel, crypt);
+            Assert.That(report.Ground!.Records, Is.GreaterThan(30));
+            Assert.That(report.Ground.OfDoors, Is.EqualTo(crypt.World.Doors.Count(d => d.Record!.MinX < -1080 && d.Record.MaxX > -2400 && d.Record.MinY < -840 && d.Record.MaxY > -1320)));
+            var here = BgdaCollisionMap.Build(WorldOf(area.Save(out _).Gob, "crypt9"))!;
+            int same = 0, of = 0;
+            for (var x = -2390.0; x < -1090; x += 4)
+            for (var y = -1310.0; y < -850; y += 4)
+            {
+                // the middle of the pieces, (-1740, -1080), is set down at (100, -40)
+                double dx = x + 1740, dy = y + 1080;
+                var (tx, ty) = turns switch { 1 => (-dy, dx), 2 => (-dx, -dy), 3 => (dy, -dx), _ => (dx, dy) };
+                var (ax, ay) = there.CellAt(x, y);
+                var (bx, by) = here.CellAt(tx + 100, ty - 40);
+                int a = there.IndexOf(ax, ay), b = here.IndexOf(bx, by);
+                if (!there.HasFloor(a)) continue;
+                of++;
+                if (Math.Max(0, (int)there.Heights[a]) == here.Heights[b] && there.Blocks(a) == here.Blocks(b) && there.BlocksMonstersOnly(a) == here.BlocksMonstersOnly(b)) same++;
+            }
+
+            Assert.That(same / (double)of, Is.GreaterThan(0.97), $"{same} of {of} cells after {turns} quarter turns");
+        }
+
+        // a piece that wasn't picked keeps its record, and the level has to be there
+        var one = picked.MaxBy(i => crypt.World.Elements[i].Bounds is var b ? (b[3] - b[0]) * (b[4] - b[1]) : 0);
+        var (gob2, tex2) = BgdaNewArea.Empty("crypt9", 30, 30, tavern, BgdaNewArea.FloorPieces(tavern)[0].Element, out _);
+        var small = BgdaArea.Open("crypt9", gob2, tex2);
+        var records = small.World.Records.Count;
+        var alone = small.Place(crypt.Lift(new[] { one }), 0, 0, 0, 0, BgdaPieceCollision.OwnLevel, crypt);
+        Assert.That(alone.Ground!.OfOthers, Is.GreaterThan(0));
+        Assert.That(small.World.Records, Has.Count.EqualTo(records + alone.Ground.Records));
+        Assert.That(() => small.Place(crypt.Lift(new[] { one }), 0, 0, 0, 0, BgdaPieceCollision.OwnLevel), Throws.InstanceOf<ArgumentException>());
+
+        // the Tavern has one record for all of its ground: a table brings the part of it that it stands on
+        var inn = BgdaArea.Open("crypt9", gob2, tex2);
+        var table = inn.Place(tavern.Lift(new[] { 52, 121, 122, 54 }), 0, 0, 0, 0, BgdaPieceCollision.OwnLevel, tavern);
+        Assert.That(table.Ground!.Records, Is.EqualTo(1));
+        Assert.That(table.Ground.Cells, Is.InRange(100, 1500));
+    }
+
+    [Test]
     public void Pieces_FromTheThievesGuildAreSetDownInTheTavernAsThePythonToolsSetThem()
     {
         var (gob, tex) = Level("TAVERN");

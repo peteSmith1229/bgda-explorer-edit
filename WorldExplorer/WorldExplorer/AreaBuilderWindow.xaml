@@ -223,6 +223,7 @@
                                         <ComboBoxItem Content="its shape" ToolTip="For most things" />
                                         <ComboBoxItem Content="a box round it" ToolTip="For things with thin legs" />
                                         <ComboBoxItem Content="nothing: walk through it" ToolTip="For plates, candles and rugs" />
+                                        <ComboBoxItem Content="what stops them in the pieces' own level" ToolTip="For whole rooms: the floor with its steps, the walls and the heaps come along as the game has them" />
                                     </ComboBox>
                                     <CheckBox x:Name="pieceTintBox" Content="Match this level's light" IsChecked="True" Margin="0,10,0,0"
                                               ToolTip="A piece is painted for its own level's light: furniture from a cold cellar is warmed to suit a tavern" />

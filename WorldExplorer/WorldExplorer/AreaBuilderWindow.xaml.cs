@@ -735,6 +735,7 @@ public partial class AreaBuilderWindow : Window
         {
             1 => BgdaPieceCollision.Box,
             2 => BgdaPieceCollision.None,
+            3 => BgdaPieceCollision.OwnLevel,
             _ => BgdaPieceCollision.Shape,
         };
         var tint = pieceTintBox.IsChecked == true;

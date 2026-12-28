@@ -17,6 +17,9 @@ public sealed class BgdaPiece
     public short[] Position = new short[3];
     public float[] Bounds = new float[6];
 
+    /// <summary>Its number in the level it was lifted out of, or -1.</summary>
+    public int Element = -1;
+
     /// <summary>Its texture, or null for a piece that stands for a model of another archive.</summary>
     public BgdaArea.AreaTexture? Texture;
 
@@ -41,6 +44,9 @@ public enum BgdaPieceCollision
 
     /// <summary>By the box round it: for things with thin legs a hero shouldn't squeeze between.</summary>
     Box,
+
+    /// <summary>By what stops a hero there in the level it comes from: for whole rooms (<see cref="BgdaArea.BringGround"/>).</summary>
+    OwnLevel,
 }
 
 /// <summary>
@@ -367,7 +373,7 @@ public sealed partial class BgdaArea
 
             result.Add(new BgdaPiece
             {
-                From = $"{Name} #{index}", Mesh = e.Mesh, Model = e.Model, Flags = e.Flags, Sin = e.Sin,
+                From = $"{Name} #{index}", Element = index, Mesh = e.Mesh, Model = e.Model, Flags = e.Flags, Sin = e.Sin,
                 Position = (short[])e.Position.Clone(), Bounds = (float[])e.Bounds.Clone(), Texture = texture,
                 WaterMoves = (byte[]?)e.Water?.Moves.Clone(),
             });
@@ -426,15 +432,19 @@ public sealed partial class BgdaArea
         public List<BgdaWorldParts.Element> Elements = new();
         public int NewTextures;
         public int CollisionCells;
+
+        /// <summary>For <see cref="BgdaPieceCollision.OwnLevel"/>: what came along.</summary>
+        public GroundReport? Ground;
         public (int X, int Y)[] Cells = Array.Empty<(int, int)>();
     }
 
     /// <summary>
     /// Sets a group of pieces down as one: the middle of its bounds at (x, y), turned a number of quarter turns,
     /// its lowest point at height z (null: at the height it had). Their textures come along into the texture cells
-    /// they now stand in, and a collision record is made for the group.
+    /// they now stand in, and a collision record is made for the group. <paramref name="from"/> is the level they were
+    /// lifted out of, which <see cref="BgdaPieceCollision.OwnLevel"/> needs.
     /// </summary>
-    public PlaceReport Place(IReadOnlyList<BgdaPiece> group, double x, double y, double? z, int quarterTurns, BgdaPieceCollision collision)
+    public PlaceReport Place(IReadOnlyList<BgdaPiece> group, double x, double y, double? z, int quarterTurns, BgdaPieceCollision collision, BgdaArea? from = null)
     {
         if (group.Count == 0) throw new ArgumentException("There is nothing to set down.", nameof(group));
         double cx = (group.Min(p => p.Bounds[0]) + group.Max(p => p.Bounds[3])) / 2.0, cy = (group.Min(p => p.Bounds[1]) + group.Max(p => p.Bounds[4])) / 2.0;
@@ -480,7 +490,13 @@ public sealed partial class BgdaArea
         report.Cells = cells.ToArray();
         World.JoinWater(report.Elements);
         var solid = report.Elements.Where(e => e.Water == null).ToList();       // water has no shape to walk into
-        if (collision != BgdaPieceCollision.None && solid.Count > 0) report.CollisionCells = AddCollision(solid, collision);
+        if (collision == BgdaPieceCollision.OwnLevel)
+        {
+            if (from == null || group.Any(p => p.Element < 0 || p.Element >= from.World.Elements.Count)) throw new ArgumentException("The level the pieces come from is needed for its collision.", nameof(from));
+            report.Ground = BringGround(from, group.Select(p => p.Element).ToList(), quarterTurns, dx, dy, dz);
+            report.CollisionCells = report.Ground.Cells;
+        }
+        else if (collision != BgdaPieceCollision.None && solid.Count > 0) report.CollisionCells = AddCollision(solid, collision);
         return report;
     }
 

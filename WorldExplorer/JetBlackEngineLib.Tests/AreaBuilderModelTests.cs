@@ -297,6 +297,10 @@ public class AreaBuilderModelTests
         _model.SetDown("hall1", name, "0", "100", "0", "0", 1, BgdaPieceCollision.None, true);
         Assert.That(Built("hall1").World.Elements, Has.Count.EqualTo(53));
 
+        // the ground a piece has in its own level: the Tavern has one record for all of it, a file has none
+        Assert.That(_model.SetDown("hall1", "tavern", "52,121,122,54", "0", "100", "0", 0, BgdaPieceCollision.OwnLevel, true), Does.Contain("the ground as it is in tavern: 1 record,"));
+        Assert.That(_model.SetDown("hall1", name, "0", "-100", "0", "0", 0, BgdaPieceCollision.OwnLevel, true), Does.Contain("has no ground of its own there"));
+
         File.WriteAllBytes(path, new byte[40]);
         Assert.That(() => _model.ImportPieces(path, "hall1", BgdaPieceGltfTests.Decode, out _), Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("My Bed-01.glb"));
         Assert.That(() => _model.ExportPieces("tavern", "999"), Throws.InstanceOf<AreaBuilderException>());
