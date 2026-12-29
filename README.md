@@ -22,11 +22,15 @@ Alliance II files are read with the Dark Alliance formats for now.
 - **More info**: explanations are one short line with a More info link. Point at it to read the rest, or click it to keep
   the text open. View › Always Show More Info (also in Settings) opens them all, in every window.
 - **Edit levels**: Ctrl+click an object or element, then drag the gizmo or type values in the properties panel
-  (Enter applies). Copy, paste, duplicate, delete, undo and redo are in the Edit menu, and all but the last two in
+  (Enter applies). Its arrows and its ring take the left or the right mouse button. What stands in a trigger's yellow box
+  is picked and dragged through it; Ctrl+click the same place again for the box, and again for the floor or wall behind. Copy, paste, duplicate, delete, undo and redo are in the Edit menu, and all but the last two in
   the right-click menu, for elements as for objects. A copy is pasted where the mouse is; an element's only in the
   level it is from. The box at the bottom right has the X, Y and Z of the point under the mouse and of the
   selection, in the units objects use. The wheel (or PgUp and PgDn) moves the camera towards what is in the middle of
-  the view, and on through it: there is no point where zooming in stops. To turn something, drag the
+  the view, and on through it: there is no point where zooming in stops. An object or element whose position is far
+  outside the level (more than 100,000 units from its middle: damaged data, or a typing mistake) isn't drawn, as it would
+  stop the view finding anything under the mouse. A note at the top left says so and selects it, to be given a place or
+  deleted; saved untouched, it stays as it is in the file. To turn something, drag the
   gold ring round with the left or right mouse button: it follows the cursor round its centre from any view, zoomed
   in or out. An object faces one of 16 directions, 22.5° apart: the properties panel's Facing box picks one (or its
   two buttons turn it a step either way), and the object turns straight away.
@@ -80,7 +84,7 @@ Alliance II files are read with the Dark Alliance formats for now.
     64 callNames. Warnings: a monster or animal whose own archive in the GOB lacks animations the disc's has (the game stops for
     good the first time it plays one: put the whole archive in; for someone who only stands and talks it's a note); flags that aren't among the game's 115 story
     flags, text keys the level's text and GTEXT don't have, callNames nobody has, class names the game makes
-    nothing of, places the heroes can fall into and not get out of, prompts (`message=`, `lockMessage=`) whose English
+    nothing of, objects far outside the level (a damaged position), places the heroes can fall into and not get out of, prompts (`message=`, `lockMessage=`) whose English
     text is too long for its line, a `deathScript=` on a Lizardman or Bulette (which never run it) and one that several
     thieves share. Notes: dialogue files nothing starts, prompts too long only in other languages, thieves with a
     `deathScript=` of their own, and chests, save crystals, PushTriggers and characters out of the heroes' reach. Only

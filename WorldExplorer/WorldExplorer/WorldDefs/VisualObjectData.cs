@@ -1,6 +1,7 @@
 ﻿using JetBlackEngineLib.Data.World;
 using System.Collections.Generic;
 using System.Windows.Media.Media3D;
+using WorldExplorer.Win3D;
 
 namespace WorldExplorer.WorldDefs;
 
@@ -11,9 +12,18 @@ public class VisualObjectData
     public Vector3D Offset = new(0, 0, 0);
     public double ZRotation;
 
+    /// <summary>A trigger's box or ball: what stands in it is seen, and picked, through it.</summary>
+    public bool SeeThrough;
+
+    /// <summary>
+    /// True when the object can't be drawn, as its position or size is far beyond any level
+    /// (<see cref="LevelObjects.IsPlace"/>). It is still one of the level's objects and saved as it is.
+    /// </summary>
+    public bool OutOfView => !SceneTransforms.IsInReach(Offset, Model);
+
     public void AddToScene(List<ModelVisual3D> scene)
     {
-        if (Model == null)
+        if (Model == null || OutOfView)
         {
             return;
         }

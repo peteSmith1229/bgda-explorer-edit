@@ -104,7 +104,8 @@ internal sealed class ElementDragGizmo
         _manip = new TranslateGizmoVisual(length: size, diameter: size * 0.1, position: _startPos);
 
         TargetTransformDpd.AddValueChanged(_manip, OnTransformChanged);
-        _viewport.Children.Add(_manip);
+        _manip.DragCompleted += EndDrag;   // whichever button dragged it
+        _viewport.Children.Insert(0, _manip);   // drawn before the level: a trigger's see-through box hides what is drawn after it
         _dragStarted = false;
     }
 
@@ -114,6 +115,7 @@ internal sealed class ElementDragGizmo
         if (_manip != null)
         {
             TargetTransformDpd.RemoveValueChanged(_manip, OnTransformChanged);
+            _manip.DragCompleted -= EndDrag;
             _viewport.Children.Remove(_manip);
             _manip = null;
         }

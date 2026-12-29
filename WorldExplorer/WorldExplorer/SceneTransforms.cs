@@ -15,6 +15,7 @@
 */
 
 using JetBlackEngineLib.Data.World;
+using System.Windows.Media;
 using System.Windows.Media.Media3D;
 
 namespace WorldExplorer.Win3D;
@@ -103,6 +104,23 @@ public static class SceneTransforms
 
         return transform3DGroup;
     }
+
+    /// <summary>The game's units are 4 to one of the scene's.</summary>
+    private const double GameUnits = 4;
+
+    /// <summary>
+    /// Whether a box of the scene is somewhere a level could be. One thing far beyond (a damaged position) must not go into
+    /// the 3D scene: WPF tests what is under the mouse against the box around everything first, and with one 10^21 units long
+    /// that test finds nothing at all from many directions.
+    /// </summary>
+    public static bool IsInReach(Rect3D box) => box.IsEmpty ||
+        (LevelObjects.IsPlace(box.X * GameUnits, box.Y * GameUnits, box.Z * GameUnits) &&
+         LevelObjects.IsPlace((box.X + box.SizeX) * GameUnits, (box.Y + box.SizeY) * GameUnits, (box.Z + box.SizeZ) * GameUnits));
+
+    /// <summary>The same for something standing at <paramref name="offset"/>, and for its size.</summary>
+    public static bool IsInReach(Vector3D offset, ModelVisual3D? model) =>
+        LevelObjects.IsPlace(offset.X * GameUnits, offset.Y * GameUnits, offset.Z * GameUnits) &&
+        (model == null || IsInReach(VisualTreeHelper.GetDescendantBounds(model)));
 
     /// <summary>Where <paramref name="element"/> stands in the scene: its placed origin, not the raw Position (which is turned with it).</summary>
     public static Point3D ElementOrigin(WorldElement element)

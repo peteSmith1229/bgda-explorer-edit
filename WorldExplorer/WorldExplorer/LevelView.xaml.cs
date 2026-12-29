@@ -18,6 +18,7 @@ using HelixToolkit.Wpf;
 using JetBlackEngineLib;
 using JetBlackEngineLib.Data.World;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
@@ -57,6 +58,7 @@ public partial class LevelView
         viewport.PreviewMouseLeftButtonDown += Viewport_PreviewMouseLeftButtonDown;
         viewport.PreviewMouseLeftButtonUp += Viewport_PreviewMouseLeftButtonUp;
         viewport.PreviewMouseRightButtonDown += (_, e) => MoveCursor(e, now: true);
+        viewport.PreviewMouseRightButtonDown += (_, e) => PressGizmoBehindTrigger(e);   // the ring turns with either button
         viewport.PreviewMouseMove += Viewport_PreviewMouseMove;
         viewport.PreviewMouseWheel += Viewport_PreviewMouseWheel;
         viewport.PreviewKeyDown += Viewport_KeyDown;
@@ -199,7 +201,8 @@ public partial class LevelView
         }
         else if (e.PropertyName == nameof(LevelViewModel.Scene))
         {
-            ShowSelectedCoordinates();
+            // After any edit: a move takes the ring along, and a turn the arrows' idea of which way the element faces.
+            AttachGizmos();
         }
     }
 
@@ -211,9 +214,23 @@ public partial class LevelView
     /// </summary>
     private void SyncGizmosToSelection()
     {
+        AttachGizmos();
+
+        // Open the Properties panel when something is selected (any source).
+        if (_lvm?.HasSelection == true && PropertiesToggle.IsChecked != true)
+            PropertiesToggle.IsChecked = true;
+    }
+
+    /// <summary>Puts the gizmos where the selection stands now, or takes them away.</summary>
+    private void AttachGizmos()
+    {
         var obj = _lvm?.SelectedObject;
         var ele = _lvm?.SelectedElement;
         var editable = _lvm?.IsEditable == true;
+
+        // Nothing far outside the level goes into the view, a gizmo either.
+        if (obj?.OutOfView == true) obj = null;
+        if (ele != null && _lvm?.OutOfViewElements.Contains(ele.WorldElement) == true) ele = null;
 
         if (_lvm != null && editable && obj != null)
         {
@@ -238,10 +255,6 @@ public partial class LevelView
         }
 
         ShowSelectedCoordinates();
-
-        // Open the Properties panel when something is selected (any source).
-        if ((obj != null || ele != null) && PropertiesToggle.IsChecked != true)
-            PropertiesToggle.IsChecked = true;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -253,22 +266,43 @@ public partial class LevelView
 
     /// <summary>
     /// The nearest object or element at <paramref name="at"/> (a point of the 3D control), or null. The gizmos and the
-    /// sky are looked through: zoomed in, a gizmo can cover the whole view.
+    /// sky are looked through: zoomed in, a gizmo can cover the whole view. So are the triggers' boxes, unless there is
+    /// nothing behind them.
     /// </summary>
     private Picked? Pick(Point at)
     {
-        if (_lvm == null) return null;
+        var seen = Seen(at);
+        foreach (var picked in seen)
+            if (picked.Object is not { SeeThrough: true }) return picked;
+        return seen.Count > 0 ? seen[0] : null;
+    }
+
+    /// <summary>What is seen at a point, the nearest first: triggers' boxes, and the first thing that can't be seen through.</summary>
+    private List<Picked> Seen(Point at)
+    {
+        var seen = new List<Picked>();
+        if (_lvm == null) return seen;
         foreach (var hit in viewport.Viewport.FindHits(at))   // the nearest first
         {
             if (hit.Visual is not ModelVisual3D visual) continue;
-            if (_lvm.ObjectManager.HitTest(visual) is { } obj) return new Picked(obj, null, hit.Position, hit.Distance);
-            if (_lvm.GetElementForVisual(visual) is { } element) return new Picked(null, element, hit.Position, hit.Distance);
+            if (_lvm.ObjectManager.HitTest(visual) is { } obj)
+            {
+                if (seen.Exists(p => p.Object == obj)) continue;   // the far side of a box
+                seen.Add(new Picked(obj, null, hit.Position, hit.Distance));
+                if (!obj.SeeThrough) break;
+            }
+            else if (_lvm.GetElementForVisual(visual) is { } element)
+            {
+                seen.Add(new Picked(null, element, hit.Position, hit.Distance));
+                break;
+            }
         }
 
-        return null;
+        return seen;
     }
 
     private bool _selecting;   // Ctrl+click under way
+    private (Point At, Point3D From, Vector3D Look)? _lastSelect;   // the last Ctrl+click's place, and the camera's then
 
     /// <summary>
     /// Ctrl+click selects, whatever is in front: it is taken before the gizmos see it, or one that fills the view when
@@ -277,9 +311,38 @@ public partial class LevelView
     private void Viewport_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _selecting = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
-        if (!_selecting) return;
+        if (!_selecting)
+        {
+            PressGizmoBehindTrigger(e);
+            return;
+        }
+
         viewport.CameraController?.Focus();   // so the keys go to the view, as after any other click
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// A gizmo in a trigger's box (the trigger's own is always in it) is seen through the box, but the mouse finds the box
+    /// first. The press is handed on to the gizmo, which then follows the mouse as if it had been pressed itself.
+    /// </summary>
+    private void PressGizmoBehindTrigger(MouseButtonEventArgs e)
+    {
+        if (_lvm == null) return;
+        var behind = false;
+        foreach (var hit in viewport.Viewport.FindHits(e.GetPosition(viewport.Viewport)))   // the nearest first
+        {
+            if (hit.Visual is UIElement3D part)
+            {
+                if (!behind) return;   // it gets the press itself
+                part.RaiseEvent(new MouseButtonEventArgs(e.MouseDevice, e.Timestamp, e.ChangedButton) { RoutedEvent = Mouse.MouseDownEvent });
+                e.Handled = true;
+                return;
+            }
+
+            if (hit.Visual is not ModelVisual3D visual) continue;
+            if (_lvm.ObjectManager.HitTest(visual) is { SeeThrough: true }) behind = true;
+            else return;
+        }
     }
 
     private void Viewport_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -293,23 +356,55 @@ public partial class LevelView
             return;
         }
 
-        var picked = Pick(e.GetPosition(viewport.Viewport));
-        if (picked?.Object is { } obj)
-        {
-            ObjectSelected(obj);
-            return;
-        }
+        var at = e.GetPosition(viewport.Viewport);
+        var seen = Seen(at);
+        var next = PickOrder.Next(
+            seen.Select(p => (p.Object is { SeeThrough: true }, p.Object != null)).ToList(),
+            seen.FindIndex(p => p.Object != null ? p.Object == _lvm.SelectedObject : p.Element == _lvm.SelectedElement?.WorldElement),
+            IsSamePlace(at));
+        if (next < 0) ElementSelected(null);
+        else if (seen[next].Object is { } obj) ObjectSelected(obj);
+        else ElementSelected(NodeOf(worldNode, seen[next].Element));
+    }
 
-        WorldElementTreeViewModel? node = null;
-        if (picked?.Element is { } element)
-        {
-            if (worldNode.HasDummyChild) worldNode.ForceLoadChildren();
-            node = worldNode.Children
-                .OfType<WorldElementTreeViewModel>()
-                .FirstOrDefault(n => ReferenceEquals(n.WorldElement, element));
-        }
+    /// <summary>Whether this Ctrl+click is where the last one was, with the camera as it was then; it is remembered for the next.</summary>
+    private bool IsSamePlace(Point at)
+    {
+        if (viewport.Camera is not ProjectionCamera camera) return false;
+        var same = _lastSelect is { } last && (at - last.At).Length <= 4 && last.From == camera.Position && last.Look == camera.LookDirection;
+        _lastSelect = (at, camera.Position, camera.LookDirection);
+        return same;
+    }
 
-        ElementSelected(node);
+    /// <summary>An element's node in the Explorer, which is what gets selected.</summary>
+    private static WorldElementTreeViewModel? NodeOf(WorldFileTreeViewModel worldNode, WorldElement? element)
+    {
+        if (element == null) return null;
+        if (worldNode.HasDummyChild) worldNode.ForceLoadChildren();
+        return worldNode.Children
+            .OfType<WorldElementTreeViewModel>()
+            .FirstOrDefault(n => ReferenceEquals(n.WorldElement, element));
+    }
+
+    /// <summary>
+    /// Selects what isn't shown, as it stands far outside the level, so it can be given a place or deleted: the first such
+    /// object or element, or the one after the selected one.
+    /// </summary>
+    private void SelectOutOfView_Click(object sender, RoutedEventArgs e)
+    {
+        if (_lvm == null) return;
+        var objects = _lvm.ObjectManager.OutOfView.ToList();
+        var elements = _lvm.OutOfViewElements;
+        var count = objects.Count + elements.Count;
+        if (count == 0) return;
+
+        var selected = _lvm.SelectedObject is { } obj ? objects.IndexOf(obj) : -1;
+        if (selected < 0 && _lvm.SelectedElement is { } ele && elements.ToList().IndexOf(ele.WorldElement) is >= 0 and var index)
+            selected = objects.Count + index;
+        var next = (selected + 1) % count;
+        if (next < objects.Count) ObjectSelected(objects[next]);
+        else if (_lvm.WorldNode is { } worldNode) ElementSelected(NodeOf(worldNode, elements[next - objects.Count]));
+        viewport.CameraController?.Focus();   // so Delete deletes it
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -398,8 +493,9 @@ public partial class LevelView
         ShowSelectedCoordinates();
     }
 
-    private static string Coordinate(double scene) =>
-        (Math.Round(scene * GameUnits, 1) + 0.0).ToString("0.0", CultureInfo.InvariantCulture);   // + 0.0: no "-0.0"
+    private static string Coordinate(double scene) => !LevelObjects.IsPlace(scene * GameUnits, 0, 0)
+        ? (scene * GameUnits).ToString("0.##E+0", CultureInfo.InvariantCulture)   // far outside the level: 22 digits, or no number
+        : (Math.Round(scene * GameUnits, 1) + 0.0).ToString("0.0", CultureInfo.InvariantCulture);   // + 0.0: no "-0.0"
 
     private void ShowCursorCoordinates()
     {

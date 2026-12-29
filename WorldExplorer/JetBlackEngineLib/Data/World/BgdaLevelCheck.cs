@@ -221,8 +221,16 @@ public static class BgdaLevelCheck
         foreach (var o in input.Objects)
         {
             if (o.Floats.Length < 3) continue;
-            (double, double, double) at = (o.Floats[0], o.Floats[1], o.Floats[2]);
             var name = Describe(o);
+            (double, double, double)? at = (o.Floats[0], o.Floats[1], o.Floats[2]);
+            if (!IsLevelLight(o.Name) && !LevelObjects.IsPlace(o.Floats[0], o.Floats[1], o.Floats[2]))
+            {
+                at = null;
+                Add(BgdaLevelIssueKind.Warning, "Objects", FormattableString.Invariant(
+                    $"{name} stands far outside the level, at {o.Floats[0]:G3}, {o.Floats[1]:G3}, {o.Floats[2]:G3}: its position is probably damaged. ") +
+                    "The Level view has a note that selects it.", at);
+            }
+
             if (o.Name == "Player1")
             {
                 starts++;
@@ -398,7 +406,7 @@ public static class BgdaLevelCheck
 
             foreach (var o in input.Objects)
             {
-                if (o.Floats.Length < 3) continue;
+                if (o.Floats.Length < 3 || !LevelObjects.IsPlace(o.Floats[0], o.Floats[1], o.Floats[2])) continue;
                 var cls = BgdaObjectClasses.Find(o.Name);
                 var matters = ReachClasses.Contains(o.Name) || cls?.Kind == BgdaObjectKind.Npc ||
                               o.GetProperty("dialogScript") != null;
@@ -491,7 +499,7 @@ public static class BgdaLevelCheck
     public static string Describe(ObjectData o)
     {
         var call = o.GetProperty("callName");
-        var at = o.Floats.Length >= 2 ? $" at {o.Floats[0]:0}, {o.Floats[1]:0}" : "";
+        var at = o.Floats.Length >= 2 && LevelObjects.IsPlace(o.Floats[0], o.Floats[1], 0) ? $" at {o.Floats[0]:0}, {o.Floats[1]:0}" : "";
         return call != null ? $"{o.Name} ({call}){at}" : $"{o.Name}{at}";
     }
 

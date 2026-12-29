@@ -67,6 +67,17 @@
                 </StackPanel>
             </Border>
 
+            <!-- What isn't drawn, as its position is far outside the level -->
+            <Border Style="{StaticResource OverlayPanel}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12,52,12,0"
+                    Padding="10,7" MaxWidth="380" Visibility="{Binding OutOfViewText, Converter={StaticResource NullToVisibility}}"
+                    ToolTip="A position that far out is damaged, or a typing mistake. The level is saved with it as it is.&#x0a;Select it to give it a place in the Properties panel, or to delete it.">
+                <StackPanel>
+                    <TextBlock Text="{Binding OutOfViewText}" FontSize="12" TextWrapping="Wrap" />
+                    <Button Style="{StaticResource Button.Link}" HorizontalAlignment="Left" FontSize="12" Margin="0,3,0,0"
+                            Content="Select" Click="SelectOutOfView_Click" />
+                </StackPanel>
+            </Border>
+
             <!-- Controls help -->
             <Border Style="{StaticResource OverlayPanel}" HorizontalAlignment="Right" VerticalAlignment="Top"
                     Margin="0,62,12,0" Padding="16,12,16,8"
