@@ -447,7 +447,7 @@ public sealed class AreaBuilderModel
             var read = BgdaPieceGltf.Import(File.ReadAllBytes(path), Piece, sizes, head, decode, Neighbour);
             var made = BgdaArea.Empty(name, name + ".world");
             made.PathFromNothing = false;   // nobody walks in it, but a level must have some collision
-            made.World.Records.Add(new BgdaWorldParts.Record { MaxX = 4, MaxY = 4, Patch = new BgdaWorldParts.Patch { Width = 2, Height = 2, Cells = new short[4] } });
+            made.World.Records.Add(new BgdaWorldParts.Record { MaxX = 4, MaxY = 4, Patch = new BgdaWorldParts.Patch { Width = 2, Height = 2, Cells = Enumerable.Repeat((short)(BgdaWorldParts.Patch.NoFloor << 4), 4).ToArray() } });
             // pieces that kept a level's textures are painted for its light, so they can be matched to another's; ones with pictures of their own aren't
             if (from.Count == 1 && read.Pieces.All(p => p.Texture?.Picture == null))
             {
@@ -487,6 +487,8 @@ public sealed class AreaBuilderModel
 
     // ── pieces ──
 
+    private static string Many(int count, string one) => $"{count:N0} {one}{(count == 1 ? "" : "s")}";
+
     /// <summary>Sets pieces of another level down in the level being built, as one group.</summary>
     public string SetDown(string level, string fromLevel, string pieces, string x, string y, string z, int quarterTurns, BgdaPieceCollision collision, bool tint)
     {
@@ -507,15 +509,22 @@ public sealed class AreaBuilderModel
                 foreach (var piece in group.Where(p => p.Texture != null)) piece.Texture = area.Tinted(piece.Texture!, gains.Red, gains.Green, gains.Blue);
             }
 
-            var report = area.Place(group, px, py, pz, quarterTurns, collision);
+            var report = area.Place(group, px, py, pz, quarterTurns, collision, from);
             var b = report.Elements.Select(e => e.Bounds).ToList();
             text.AppendLine($"Set down in {area.Name}: {from.Name} {string.Join(", ", numbers.Select(n => "#" + n))} as pieces " +
                             $"{area.World.Elements.Count - report.Elements.Count} to {area.World.Elements.Count - 1}.");
             text.AppendLine(FormattableString.Invariant(
                 $"  it stands from {b.Min(v => v[0]):0.#}, {b.Min(v => v[1]):0.#} to {b.Max(v => v[3]):0.#}, {b.Max(v => v[4]):0.#}, {b.Min(v => v[2]):0.#} to {b.Max(v => v[5]):0.#} high"));
-            text.AppendLine($"  {report.NewTextures} textures brought, {report.CollisionCells} collision cells stop a hero" +
+            text.AppendLine($"  {report.NewTextures} textures brought, " +
+                            (report.Ground is { } ground ? $"and the ground as it is in {from.Name}: {Many(ground.Records, "record")}, {Many(ground.Cells, "collision cell")}" : $"{report.CollisionCells} collision cells stop a hero") +
                             (gains != (1.0, 1.0, 1.0) ? FormattableString.Invariant($", colours × {gains.Red:0.00}, {gains.Green:0.00}, {gains.Blue:0.00} for this level's light") : ""));
-            if (collision != BgdaPieceCollision.None && report.CollisionCells == 0) text.AppendLine("  nothing of it is high enough to stop a hero (5 units).");
+            if (report.Ground is { } left)
+            {
+                if (left.Cells == 0) text.AppendLine($"  {from.Name} has no ground of its own there: choose \"its shape\" for them instead.");
+                if (left.OfOthers > 0) text.AppendLine($"  {Many(left.OfOthers, "record")} left behind, of pieces you didn't pick");
+                if (left.OfDoors > 0) text.AppendLine($"  {Many(left.OfDoors, "record")} left behind, of doors: Swinging Door makes a door's own");
+            }
+            else if (collision != BgdaPieceCollision.None && report.CollisionCells == 0) text.AppendLine("  nothing of it is high enough to stop a hero (5 units).");
             Save(area, text);
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException)

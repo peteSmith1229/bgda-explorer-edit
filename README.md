@@ -802,8 +802,9 @@ Alliance II files are read with the Dark Alliance formats for now.
     lit first, set the size, and look at the new floor before it is made.
   - **Add Pieces**: click pieces of any level to pick them (Include What's on Them adds the bedding to a bed), then click
     where they go in yours. They stand there as they will, to be moved and turned, until Add puts them in. Their meshes
-    and textures come along bit for bit, a collision record is made for them (their own shape, or a box round them), and
-    their colours can be matched to the new level's light. The Level view then moves and turns them as it does any piece.
+    and textures come along bit for bit, a collision record is made for them (their own shape, or a box round them), or
+    they bring what stops the heroes in their own level: for whole rooms, with their floor, steps, walls and heaps as the game
+    has them. Their colours can be matched to the new level's light. The Level view then moves and turns them as it does any piece.
   - **Pieces of your own** (under Add Pieces): Export the Picked Pieces writes them as a glTF file for Blender, where you can
     cut them, leave parts out, bend them or model something new, one unit there being one of the level's (a hero is about 60
     tall). Bring Pieces from a File reads a `.glb` or `.gltf` and lists it under From, like a level: each object is a piece, to pick
