@@ -928,12 +928,13 @@ public sealed class BgdaWorldParts
 
     /// <summary>
     /// Makes the monsters' path grid from the collision, over the window given: a 24-unit cell's bit for a neighbour
-    /// is set when a body standing at the cell's middle has a floor there, the neighbour has one within a step, and
-    /// the move between them is clear both ways.
+    /// is set when a body standing at the cell's place has a floor there, the neighbour has one within a step, and the
+    /// move between them is clear both ways. A cell's place is its number times 24, and not the middle of a square from
+    /// there: the game rounds a monster's place to it (FUN_001486A8) and sends him to it (FUN_00147E88).
     /// </summary>
-    public void BuildPath(int x0, int y0, int columns, int rows, double radius = 12.0, double offset = 12.0, double floorZ = 20.0)
+    public void BuildPath(int x0, int y0, int columns, int rows, double radius = 12.0, double floorZ = 20.0)
     {
-        Path = MakePath(x0, y0, columns, rows, radius, offset, floorZ);
+        Path = MakePath(x0, y0, columns, rows, radius, floorZ);
         PathX0 = x0;
         PathY0 = y0;
         PathCols = columns;
@@ -941,7 +942,7 @@ public sealed class BgdaWorldParts
     }
 
     /// <summary>The grid <see cref="BuildPath"/> would make, without changing the level's own.</summary>
-    public ushort[] MakePath(int x0, int y0, int columns, int rows, double radius = 12.0, double offset = 12.0, double floorZ = 20.0)
+    public ushort[] MakePath(int x0, int y0, int columns, int rows, double radius = 12.0, double floorZ = 20.0)
     {
         var floors = new double?[columns * rows];
         var known = new bool[columns * rows];
@@ -950,7 +951,7 @@ public sealed class BgdaWorldParts
             var k = (j * columns) + i;
             if (!known[k])
             {
-                var f = Floor(((x0 + i) * 24) + offset, ((y0 + j) * 24) + offset, floorZ, radius);
+                var f = Floor((x0 + i) * 24, (y0 + j) * 24, floorZ, radius);
                 floors[k] = f < -1000 ? null : f;
                 known[k] = true;
             }
@@ -965,7 +966,7 @@ public sealed class BgdaWorldParts
         {
             var f = FloorOf(i, j);
             if (f == null) continue;
-            double x = ((x0 + i) * 24) + offset, y = ((y0 + j) * 24) + offset;
+            double x = (x0 + i) * 24, y = (y0 + j) * 24;
             var value = 0;
             for (var k = 0; k < 8; k++)
             {
