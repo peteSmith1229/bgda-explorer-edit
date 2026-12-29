@@ -425,6 +425,40 @@ public class BgdaAreaTests
     }
 
     [Test]
+    public void Place_MonstersGoRoundWhatWasSetDown()
+    {
+        var (gob, tex) = Level("TAVERN");
+        var tavern = BgdaArea.Open("tavern", gob, tex);
+        var (hall, hallTex) = BgdaNewArea.Empty("hall1", 8, 6, tavern, 57, out _);
+        var area = BgdaArea.Open("hall1", hall, hallTex);
+        area.Place(tavern.Lift(new[] { 52 }), 6, -5, 0, 0, BgdaPieceCollision.Box);
+        var (newGob, _) = area.Save(out _);
+        var parts = BgdaWorldParts.Read(WorldOf(newGob, "hall1"));
+        var steps = new[] { (-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0) };
+        int open = 0, shut = 0;
+        for (var j = 1; j < parts.PathRows - 1; j++)
+        for (var i = 1; i < parts.PathCols - 1; i++)
+        {
+            // cell (i, j) is the place (24 i, 24 j) itself: there the game sends a monster (FUN_00147E88)
+            double x = (parts.PathX0 + i) * 24, y = (parts.PathY0 + j) * 24;
+            for (var k = 0; k < 8; k++)
+            {
+                double dx = steps[k].Item1 * 24, dy = steps[k].Item2 * 24;
+                double here = parts.Floor(x, y, 20), there = parts.Floor(x + dx, y + dy, 20);
+                var clear = here > -1000 && there > -1000 && Math.Abs(here - there) < BgdaWorldParts.Step
+                            && parts.Sweep(x, y, here, dx, dy) >= 1 && parts.Sweep(x + dx, y + dy, there, -dx, -dy) >= 1;
+                var way = (parts.Path[(j * parts.PathCols) + i] & (1 << k)) != 0;
+                Assert.That(way, Is.EqualTo(clear), $"from {x}, {y} by {dx}, {dy}");
+                if (way) open++;
+                else if (Math.Abs(x) < 120 && Math.Abs(y) < 90) shut++;
+            }
+        }
+
+        Assert.That(open, Is.GreaterThan(400));
+        Assert.That(shut, Is.GreaterThan(8), "the thing set down is in the way");
+    }
+
+    [Test]
     public void NewArea_AWideFloorHasItsCollisionInTilesAndABigAutomap()
     {
         var (gob, tex) = Level("TAVERN");
