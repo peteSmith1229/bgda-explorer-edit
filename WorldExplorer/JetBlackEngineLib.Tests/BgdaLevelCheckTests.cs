@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Scripting;
 using JetBlackEngineLib.Data.World;
 using System;
 using System.Collections.Generic;
@@ -171,6 +172,28 @@ public class BgdaLevelCheckTests
         var note = with.Single(t => t.Contains("karneDead"));
         Assert.That(note, Does.Contain("never survives a save and load"));
         Assert.That(BgdaLevelCheck.Run(added).Single(i => i.Text.Contains("karneDead")).Kind, Is.EqualTo(BgdaLevelIssueKind.Note));
+    }
+
+    /// <summary>startDialog's first argument is only the name the box shows: one without letters is meant, a misspelt one isn't.</summary>
+    [Test]
+    public void TheNameADialogueShows_MayBeNobodys()
+    {
+        var tavern = Tavern();
+        var dbin = tavern.EntryNames.First(n => n.EndsWith(".dbin", StringComparison.OrdinalIgnoreCase));
+        var build = ScriptBuild.Build(Array.Empty<byte>(),
+            $"void hidden() {{ startDialog(\"???\", \"{dbin}\", 0); }}\n" +
+            $"void typo() {{ startDialog(\"Kaeira\", \"{dbin}\", 0); }}\n" +
+            "void camera() { setTalkTarget(\"???\", 1900, 58, 60, 0, 0); }", null);
+        Assert.That(build.Succeeded, Is.True);
+        var said = BgdaLevelCheck.Run(new BgdaLevelCheckInput
+        {
+            LevelName = tavern.LevelName, Objects = tavern.Objects, EntryNames = tavern.EntryNames, GobArchives = tavern.GobArchives, Levels = tavern.Levels,
+            Entry = n => n.Equals("script.scr", StringComparison.OrdinalIgnoreCase) ? build.Script! : tavern.Entry(n)
+        }).Where(i => i.Topic == "Objects").Select(i => i.Text).ToList();
+
+        Assert.That(said.Any(t => t.StartsWith("hidden's")), Is.False, "nobody is looked for");
+        Assert.That(said.Single(t => t.StartsWith("typo's")), Does.Contain("shows the name \"Kaeira\"").And.Contain("misspelt"));
+        Assert.That(said.Single(t => t.StartsWith("camera's")), Does.Contain("looks for \"???\""), "the camera does need somebody");
     }
 
     [Test]
