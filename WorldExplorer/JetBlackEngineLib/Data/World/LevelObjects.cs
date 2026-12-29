@@ -549,7 +549,7 @@ public static class LevelObjects
     }
 
     /// <summary>C's atoi: leading white space, an optional sign, then digits (as many as there are); 0 when there are none.</summary>
-    private static int Atoi(string text)
+    internal static int Atoi(string text)
     {
         var i = 0;
         while (i < text.Length && IsCSpace(text[i])) i++;
