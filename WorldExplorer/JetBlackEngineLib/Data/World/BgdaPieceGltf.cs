@@ -335,6 +335,21 @@ public static class BgdaPieceGltf
             }
         }
 
+        int left = 0, all = 0;
+        foreach (var (texture, _, _) in pictures.Values)
+        {
+            // the pieces of one picture share it, so what any of them shows stays
+            var triangles = result.Pieces.Where(p => p.Texture == texture).SelectMany(p => BgdaPieceMesh.Triangles(p.Mesh)).ToList();
+            all += texture.Texture.Blocks.Count;
+            if (triangles.Count == 0 || BgdaWorldTex.ShownBlocks(triangles, texture.Texture.Width, texture.Texture.Height) is not { } shown) continue;
+            var kept = BgdaWorldTex.Keep(texture.Texture, shown);
+            if (kept == texture.Texture) continue;
+            left += texture.Texture.Blocks.Count - kept.Blocks.Count;
+            texture.Texture = kept;
+            texture.Origin += ":" + string.Join(",", kept.Rects.Select(r => $"{r.X0}.{r.Y0}.{r.X1}.{r.Y1}"));
+        }
+
+        if (left > 0) result.Notes.Add(FormattableString.Invariant($"{100.0 * left / all:0} % of the pictures' area shows on no piece and is left out, as in the game's own levels: it unpacks everything it is given while you play."));
         if (result.Pieces.Count == 0) throw new InvalidDataException("The file has no piece to bring in." + (result.Notes.Count > 0 ? "\n" + string.Join("\n", result.Notes) : ""));
         return result;
 
