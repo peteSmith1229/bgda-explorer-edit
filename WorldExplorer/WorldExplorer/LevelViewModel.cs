@@ -129,6 +129,8 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     private LevelSession _session = new();
     private readonly Dictionary<WorldElement, ModelVisual3D> _elementVisuals = new();
     private readonly Dictionary<ModelVisual3D, WorldElement> _visualElements = new();
+    private readonly List<WorldElement> _outOfViewElements = new();
+    private string? _outOfViewText;
 
     /// <summary>
     /// The size of the level's pieces: the longest side of the box around all their meshes, each at the origin. The
@@ -185,6 +187,20 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
             OnPropertyChanged(nameof(InfoText));
         }
     }
+
+    /// <summary>Says what of the level isn't drawn, as it stands far outside it (<see cref="SceneTransforms.IsInReach(Rect3D)"/>); null when all is.</summary>
+    public string? OutOfViewText
+    {
+        get => _outOfViewText;
+        private set
+        {
+            _outOfViewText = value;
+            OnPropertyChanged(nameof(OutOfViewText));
+        }
+    }
+
+    /// <summary>The elements that aren't drawn, as they stand far outside the level.</summary>
+    public IReadOnlyList<WorldElement> OutOfViewElements => _outOfViewElements;
 
     public List<ModelVisual3D>? Scene
     {
@@ -262,6 +278,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     {
         _elementVisuals.Clear();
         _visualElements.Clear();
+        _outOfViewElements.Clear();
         List<ModelVisual3D> scene = new();
         AddLights(EnableLevelSpecifiedLights, scene);
 
@@ -286,27 +303,50 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
                     Transform = SceneTransforms.BuildElementTransform(element)
                 };
 
+                elementCount++;
+                var placed = mv3d.Transform.TransformBounds(model3D.Bounds);
+                if (!SceneTransforms.IsInReach(placed))
+                {
+                    _outOfViewElements.Add(element);
+                    continue;
+                }
+
                 pieceBounds.Union(model3D.Bounds);
-                worldBounds.Union(mv3d.Transform.TransformBounds(model3D.Bounds));
+                worldBounds.Union(placed);
                 _elementVisuals[element] = mv3d;
                 _visualElements[mv3d] = element;
                 scene.Add(mv3d);
-                elementCount++;
             }
         }
 
-        ObjectManager.AddObjectsToScene(scene);
+        ObjectManager.AddObjectsToScene(scene, seeThrough: false);
 
         AddSkyDomeModels(scene);
+
+        ObjectManager.AddObjectsToScene(scene, seeThrough: true);
 
         _pieceSpan = pieceBounds.IsEmpty ? 0 : Math.Max(pieceBounds.SizeX, Math.Max(pieceBounds.SizeY, pieceBounds.SizeZ));
         WorldBounds = worldBounds;
         Scene = scene;
+        OutOfViewText = DescribeOutOfView(ObjectManager.OutOfView.Count(), _outOfViewElements.Count);
 
         InfoText = _worldData == null
             ? null
             : $"{Plural.Of(elementCount, "element")} · {Plural.Of(ObjectManager.Objects.Count, "object")}" +
               SlotSummary() + (IsEditable ? "" : " · read-only preview");
+    }
+
+    private static string? DescribeOutOfView(int objects, int elements)
+    {
+        if (objects + elements == 0) return null;
+        var what = string.Join(" and ", new[]
+        {
+            objects > 0 ? Plural.Of(objects, "object") : null,
+            elements > 0 ? Plural.Of(elements, "element") : null
+        }.OfType<string>());
+        return objects + elements == 1
+            ? $"{what} isn't shown: its position is far outside the level."
+            : $"{what} aren't shown: their positions are far outside the level.";
     }
 
     /// <summary>

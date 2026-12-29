@@ -70,6 +70,28 @@ public class BgdaLevelCheckTests
     }
 
     [Test]
+    public void AnObjectFarOutsideTheLevel_IsAWarning_WithNoPlaceToShow()
+    {
+        // As the disable_sewer_bugbea trigger of a SEWER1.GOB has it: 1.03E+22 for X.
+        var damaged = BitConverter.Int32BitsToSingle(0x640BC7F7);
+        var issues = BgdaLevelCheck.Run(new BgdaLevelCheckInput
+        {
+            Objects = new[]
+            {
+                new ObjectData("Player1", 0, new float[] { 0, 0, 0 }, new List<string>()),
+                new ObjectData("Trigger", 0, new[] { damaged, 0, 0 }, new List<string> { "w=-337", "h=-110" }),
+                new ObjectData("Trigger", 0, new[] { -719.2f, 3117.3f, 480 }, new List<string> { "w=1585", "h=1030" }),
+                new ObjectData("Chest", 0, new[] { 0, float.NaN, 0 }, new List<string>()),
+            }
+        });
+
+        var far = issues.Where(i => i.Text.Contains("far outside the level")).ToList();
+        Assert.That(far.Select(i => i.Text.Split(' ')[0]), Is.EquivalentTo(new[] { "Trigger", "Chest" }));
+        Assert.That(far.All(i => i.Kind == BgdaLevelIssueKind.Warning && !i.HasPlace), Is.True);
+        Assert.That(far[0].Text.Length, Is.LessThan(200), "no 23-digit numbers");
+    }
+
+    [Test]
     public void BrokenReferences_AreProblems_ListedFirst()
     {
         var issues = BgdaLevelCheck.Run(Tavern(objects =>

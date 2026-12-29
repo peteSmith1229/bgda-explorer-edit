@@ -1,6 +1,7 @@
 ﻿using JetBlackEngineLib.Data.World;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Windows.Media.Media3D;
 
 namespace WorldExplorer.WorldDefs;
@@ -17,6 +18,9 @@ public class ObjectManager
     /// so this list always reflects the current edited state.
     /// </summary>
     public IReadOnlyList<ObjectData> Objects => _objects;
+
+    /// <summary>The objects that aren't drawn, as they stand far beyond any level (<see cref="VisualObjectData.OutOfView"/>).</summary>
+    public IEnumerable<VisualObjectData> OutOfView => _visualObjects.Where(vod => vod.OutOfView);
 
     public LevelViewModel LevelViewModel { get; }
 
@@ -52,11 +56,15 @@ public class ObjectManager
         }
     }
 
-    public void AddObjectsToScene(List<ModelVisual3D> scene)
+    /// <summary>
+    /// Adds the objects' visuals to the scene: the solid ones, or the triggers' see-through boxes. The boxes go in after
+    /// everything else, as what is drawn after one can't be seen through it.
+    /// </summary>
+    public void AddObjectsToScene(List<ModelVisual3D> scene, bool seeThrough)
     {
         foreach (var vod in _visualObjects)
         {
-            vod.AddToScene(scene);
+            if (vod.SeeThrough == seeThrough) vod.AddToScene(scene);
         }
     }
 

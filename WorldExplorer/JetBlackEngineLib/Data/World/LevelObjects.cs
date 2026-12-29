@@ -50,6 +50,17 @@ public enum ChampionChoice
 public static class LevelObjects
 {
     /// <summary>
+    /// The farthest from the middle of its level, along any axis, that a position is taken for one (game units). The game's
+    /// levels reach about 3,500. A damaged position can have 22 digits, and one thing that far out breaks the Level view's
+    /// test of what is under the mouse, whatever is there.
+    /// </summary>
+    public const double FarthestPlace = 100_000;
+
+    /// <summary>Whether a position (game units) can be one in a level: false for numbers far beyond any level, and for NaN.</summary>
+    public static bool IsPlace(double x, double y, double z) =>
+        Math.Abs(x) <= FarthestPlace && Math.Abs(y) <= FarthestPlace && Math.Abs(z) <= FarthestPlace;
+
+    /// <summary>
     /// The class that shows a model from any archive: lump names the archive;
     /// model, texture and anim name the files in it (exact names, as the game
     /// finds them by binary search); noCollide=1 lets characters walk through it.

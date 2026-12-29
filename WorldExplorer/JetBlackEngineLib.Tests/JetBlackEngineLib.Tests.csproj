@@ -30,6 +30,8 @@
     <Compile Include="..\WorldExplorer\YawDragMath.cs" Link="YawDragMath.cs" />
     <!-- and the Level view's zoom -->
     <Compile Include="..\WorldExplorer\ZoomMath.cs" Link="ZoomMath.cs" />
+    <Compile Include="..\WorldExplorer\PickOrder.cs" Link="PickOrder.cs" />
+    <Compile Include="..\WorldExplorer\AxisDragMath.cs" Link="AxisDragMath.cs" />
     <!-- and what the Build Area window's buttons do -->
     <Compile Include="..\WorldExplorer\AreaBuilderModel.cs" Link="AreaBuilderModel.cs" />
     <Compile Include="..\WorldExplorer\AreaBuilderDoor.cs" Link="AreaBuilderDoor.cs" />

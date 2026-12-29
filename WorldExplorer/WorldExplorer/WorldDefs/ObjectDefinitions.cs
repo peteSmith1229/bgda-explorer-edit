@@ -513,14 +513,14 @@ public class ObjectDefinitions
         BoxVisual3D box = new();
 
 
-        if (obj.ObjectData == null || !double.TryParse(obj.ObjectData.GetProperty("w"), out var tempValue))
+        if (obj.ObjectData == null || !double.TryParse(obj.ObjectData.GetProperty("w"), out var tempValue) || !double.IsFinite(tempValue))
         {
             tempValue = 2.5 * 4;
         }
 
         box.Width = tempValue / 4;
         box.Length = tempValue / 4;
-        if (obj.ObjectData == null || !double.TryParse(obj.ObjectData.GetProperty("h"), out tempValue))
+        if (obj.ObjectData == null || !double.TryParse(obj.ObjectData.GetProperty("h"), out tempValue) || !double.IsFinite(tempValue))
         {
             tempValue = 2.5 * 4;
         }
@@ -532,6 +532,7 @@ public class ObjectDefinitions
 
 
         obj.Model = box;
+        obj.SeeThrough = true;
         return obj;
     }
 
@@ -540,7 +541,7 @@ public class ObjectDefinitions
         SphereVisual3D sphere = new();
 
 
-        if (obj.ObjectData == null || !double.TryParse(obj.ObjectData.GetProperty("radius"), out var tempRadius))
+        if (obj.ObjectData == null || !double.TryParse(obj.ObjectData.GetProperty("radius"), out var tempRadius) || !double.IsFinite(tempRadius))
         {
             tempRadius = 2.5 * 4;
         }
@@ -553,6 +554,7 @@ public class ObjectDefinitions
             new DiffuseMaterial(new SolidColorBrush(Color.FromArgb(128, 255, 171, 0)));
 
         obj.Model = sphere;
+        obj.SeeThrough = true;
         return obj;
     }
 
