@@ -85,8 +85,8 @@ Alliance II files are read with the Dark Alliance formats for now.
     good the first time it plays one: put the whole archive in; for someone who only stands and talks it's a note); flags that aren't among the game's 115 story
     flags, text keys the level's text and GTEXT don't have, callNames nobody has, class names the game makes
     nothing of, objects far outside the level (a damaged position), places the heroes can fall into and not get out of, prompts (`message=`, `lockMessage=`) whose English
-    text is too long for its line, a `deathScript=` on a Lizardman or Bulette (which never run it) and one that several
-    thieves share. Notes: dialogue files nothing starts, prompts too long only in other languages, thieves with a
+    text is too long for its line, a `deathScript=` on a Lizardman or Bulette (which never run it), one that several
+    thieves share, and a monster with `wait=` that no cutscene wakes. Notes: dialogue files nothing starts, prompts too long only in other languages, thieves with a
     `deathScript=` of their own, and chests, save crystals, PushTriggers and characters out of the heroes' reach. Only
     the lines of a conversation reachable from where the script starts it are checked, as a shared tree (Ethon's) has
     lines for other levels.
@@ -99,6 +99,10 @@ Alliance II files are read with the Dark Alliance formats for now.
   - **A thief's deathScript** runs on every frame of his fall, over a hundred times; other monsters' run once. So one that counts
     or shows something must do its work the first time only, in a function of his own (a script can't ask who called it), or use
     the Kill counter template. Setting a flag (`deathScript=#flag`) does no harm. The note under the properties says so.
+  - **A monster with `wait=1`** stands and never fights until a cutscene wakes it. A cutscene takes the nearest object within 12
+    units of each cast member's place as it starts, and wakes the monsters it took when it ends, so a waiting monster needs a cast
+    row at its own place (Cutscene view: copy a row, then set the copy's X, Y and Z). `wait=2` wakes at the end of any cutscene.
+    Sessth, Karne, Eldrith, Ilivarra and Xantam wake when a trigger pokes them instead, so the check leaves them out.
   - "Every door open" leaves out the world parts that have a door object (DoorSwing, RollDoor, DoorSecret, VineDoor)
     on them. Other world parts (Thieves 2 has 89, its bridges and trap floors) stay as the level has them.
 - **Stale shadows** (Dark Alliance): a level's light and shade are painted into each element's own texture, so
