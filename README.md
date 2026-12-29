@@ -342,7 +342,10 @@ Alliance II files are read with the Dark Alliance formats for now.
   at the end of the cast, and removing one renumbers the keyframes of those after it. A copy of `Player` is
   `Player2`, then `Player3`; a copy of anyone else keeps the name, and the name's list picks another
   character. `Player` and `Player2` stand in for players 1 and 2; with the ADRIANNA23 executable, `Player3`
-  does for player 3 in three-player games.
+  does for player 3 in three-player games. Each member is created by the scene and gone when it is over (any class of object, if its
+  archive is in the level: a ghost, a tube of light), or is an object that already stands in the level, within 12 units of the start
+  position. Settings also says whether the camera sets out from the game's own camera and goes back to it, and whether everybody who
+  isn't in the cast is put away until the end.
 - **Edit dialogue** (Dark Alliance): select a dialogue tree (`.dbin`, e.g. `drunk.dbin` in `TAVERN.GOB`'s
   `tavern.lmp`, Lortimer's) to open the Dialogue view. The tree is a graph: each line is a box (its number, text
   key and text), each reply a row in its box, and an arrow joins a reply to the line it leads to (dashed for an
@@ -477,6 +480,10 @@ Alliance II files are read with the Dark Alliance formats for now.
     taken. A file from Blender can have a skeleton of its own (up to 64 bones, numbered from the root outwards, a bone and all that
     hangs on it before the next), so a new character can have both its model and its movements made there: Add Entry for the files,
     then import into them. The old animation's sounds stay at their frames.
+  - **Its sounds**: Sounds… on an animation's right-click menu lists what is heard while it plays: the frame, the sound's file (`.vag`), how loud,
+    how high, and a group, of which the game picks one each time. Change them, add some, or take them out; the movement stays as it is.
+    The game finds a sound in the animation's own archive or in `fx.lmp`. A script can play the sounds alone: `soundSequence("ARCHIVE.lmp",
+    "NAME.anm");`. That goes on to the last sound, however short the movement is.
   - **Near and far**: the game draws the people you can talk to from a simpler model beyond 240 units from the camera, with
     `low` in front of its name (`lowdrunk.vif`, `lowdrunk.tex`). Copy as the Far One, on a model's or texture's right-click menu, makes
     that copy from the file as it is, so do it before you put in a detailed one. For model props it takes Detailed Background
@@ -821,7 +828,11 @@ Alliance II files are read with the Dark Alliance formats for now.
     Color, with light and shadow painted in as the game's are. A level's texture can only have a size the levels have, so the
     picture is fitted to the nearest of those, 255 x 511 at most; clear parts of it make the piece see-through. What no piece shows of it is
     left out, as in the game's own levels: the game unpacks all of a picture before it draws the piece.
-  - **Remove Pieces**: click the ones to take out; the floor under them can be made walkable.
+  - **Remove Pieces**: click the ones to take out; the floor under them can be made walkable. Or let the level's script take them
+    away while the game runs, all of them in one frame (`callScript("*NAME", 0);`): glass that breaks, a wall that falls. The game has
+    nothing for that but doors, so the pieces are hung on a hinge 7,000 units away: one frame after the call they are about 400 units off,
+    and they never come back into the picture. What is to be left behind has to stand inside them from the start, or be a prop that the
+    script shows. Run in the game's own code, outside the game; not tried in the game yet.
   - **Cut a Hole**: drag a box over the floor. The triangles that will go are red: only those wholly inside it, so Grow to
     the Floor's Lines makes the box big enough for all it touches. The floor there is closed to walking (a stairwell).
     Where the level uses the same mesh in other places (a stretch of the Town's wall stands in twelve), those stay whole: only the strips
@@ -829,8 +840,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   - **Swinging Door**: click a piece and the edge its hinge is on. That hangs it as the game's doors are hung (an entry in the level's
     door list, a collision record that is there only while it is shut, and the `DoorSwing` object that turns it). Heroes open it, or only
     the level's script (`callScript("*NAME", 0);`); it opens away from player 1, or towards him, for a bookcase or a panel in a
-    room's wall. In the game's own code, run outside the game, such pieces turn 122 degrees and stay on their hinge. None has been
-    tried in the game yet.
+    room's wall. It turns 122 degrees and stays there.
   - **Connect Levels**: in each of two levels, click where the door is and where the heroes arrive, and write its prompt.
     That makes a `PushTrigger`, an arrival point and the prompt's text in both. It says when a prompt is too long for its line.
   - **Floor Shadows**: a level's light is painted into its textures, so a table taken out leaves its shadow

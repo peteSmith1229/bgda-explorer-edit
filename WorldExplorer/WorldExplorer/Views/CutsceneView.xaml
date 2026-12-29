@@ -281,6 +281,11 @@
                             </StackPanel>
                         </Border>
 
+                        <TextBlock Text="CAMERA AND LEVEL" Style="{StaticResource Text.Section}" FontSize="11" Margin="2,22,0,8" />
+                        <Border Style="{StaticResource Card}" Padding="18,12">
+                            <ItemsControl ItemsSource="{Binding OptionValues}" ItemTemplate="{StaticResource ValueTemplate}" />
+                        </Border>
+
                         <TextBlock Text="OTHER" Style="{StaticResource Text.Section}" FontSize="11" Margin="2,22,0,8" />
                         <Border Style="{StaticResource Card}" Padding="18,12">
                             <StackPanel>
@@ -324,8 +329,6 @@
                                     <StackPanel>
                                         <ItemsControl ItemsSource="{Binding Values}" ItemTemplate="{StaticResource ValueTemplate}"
                                                       ItemsPanel="{StaticResource WrapPanelTemplate}" Focusable="False" />
-                                        <TextBlock Text="{Binding Source}" ToolTip="{Binding SourceToolTip}"
-                                                   Style="{StaticResource Text.Caption}" Margin="0,0,0,3" />
                                     </StackPanel>
                                 </DockPanel>
                             </DataTemplate>

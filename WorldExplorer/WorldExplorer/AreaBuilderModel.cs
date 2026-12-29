@@ -612,21 +612,7 @@ public sealed class AreaBuilderModel
         if (numbers.Count != 1) throw new AreaBuilderException("Pick one piece: each door has a hinge of its own.");
         double hingeX = Number(x, "The hinge's x"), hingeY = Number(y, "The hinge's y");
         var properties = new List<string>();
-        if (scriptName != null)
-        {
-            var name = scriptName.Trim();
-            if (name.Length is 0 or > 31 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
-            {
-                throw new AreaBuilderException("Give the door a name for the script: letters, digits and _, 31 at most.");
-            }
-
-            if (area.Objects.Any(o => string.Equals(o.GetProperty("callName"), name, StringComparison.OrdinalIgnoreCase)))
-            {
-                throw new AreaBuilderException($"{area.Name} already has something called \"{name}\". Choose another name.");
-            }
-
-            properties.Add("callName=" + name);
-        }
+        if (scriptName != null) properties.Add("callName=" + NameForScript(area, scriptName, "the door"));
 
         if (sound.Length > 0) properties.Add("sound=" + sound);
         var text = new StringBuilder();
@@ -646,6 +632,56 @@ public sealed class AreaBuilderModel
                 text.AppendLine("  Another DoorSwing stands within 80 units. Each takes the nearest door, so check in the game that each turns its own.");
             }
 
+            Save(area, text);
+        }
+        catch (InvalidOperationException ex)
+        {
+            throw new AreaBuilderException(ex.Message);
+        }
+
+        return text.ToString();
+    }
+
+    /// <summary>A callName that is fit for the game and new in the level.</summary>
+    private static string NameForScript(BgdaArea area, string scriptName, string what)
+    {
+        var name = scriptName.Trim();
+        if (name.Length is 0 or > 31 || !name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+        {
+            throw new AreaBuilderException($"Give {what} a name for the script: letters, digits and _, 31 at most.");
+        }
+
+        if (area.Objects.Any(o => string.Equals(o.GetProperty("callName"), name, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new AreaBuilderException($"{area.Name} already has something called \"{name}\". Choose another name.");
+        }
+
+        return name;
+    }
+
+    /// <summary>
+    /// Lets the level's script take the pieces away while the game runs, all of them in one frame. With <paramref name="ground"/> heroes can walk where they stood
+    /// from then on.
+    /// </summary>
+    public string MakeVanish(string level, string pieces, string scriptName, bool ground)
+    {
+        var area = Open(level, "the level being built");
+        var numbers = Pieces(pieces);
+        CheckPieces(area, numbers);
+        if (numbers.Count == 0) throw new AreaBuilderException("Pick the pieces first.");
+        var name = NameForScript(area, scriptName, "them");
+        var text = new StringBuilder();
+        try
+        {
+            var report = area.MakeVanish(numbers, name, ground);
+            text.AppendLine($"The level's script can take {numbers.Count} {(numbers.Count == 1 ? "piece" : "pieces")} of {area.Name} away now: callScript(\"*{name}\", 0);");
+            text.AppendLine($"  They have moved to the end of the level's list: {report.Pieces[0]}{(report.Pieces.Count > 1 ? $" to {report.Pieces[^1]}" : "")}. The pieces after them now have lower numbers.");
+            text.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"  DoorSwing object \"{name}\" added at {report.Hinge.X:0}, {report.Hinge.Y:0}, far outside the level: they are doors on a hinge there. Leave it where it is. One frame after the call they are {report.FirstFrame:0} units away."));
+            text.AppendLine(ground
+                ? $"  Heroes can walk where they stood once they are gone ({report.CellsOpened} collision cells)."
+                : "  What stops heroes there stays as it is.");
+            text.AppendLine("  A level that isn't kept in the saved game has them back on the next visit, so let its start function call it again.");
             Save(area, text);
         }
         catch (InvalidOperationException ex)

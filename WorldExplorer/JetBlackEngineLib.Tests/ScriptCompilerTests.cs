@@ -241,7 +241,7 @@ public class ScriptCompilerTests
         Assert.That(ScriptFunctions.All.Count, Is.EqualTo(83));
         Assert.That(ScriptFunctions.All.Select(n => n.Name).Distinct().Count(), Is.EqualTo(83));
         Assert.That(ScriptFunctions.Find("startDialog")!.Signature, Is.EqualTo("startDialog(speaker, dialog_file, entry)"));
-        Assert.That(ScriptFunctions.ParametersOf("setParticle"), Is.Null);
+        Assert.That(ScriptFunctions.ParametersOf("lightEffect"), Is.Null);
     }
 
     // ── with the Tavern's script (skipped without Test_files/TAVERN.GOB) ──

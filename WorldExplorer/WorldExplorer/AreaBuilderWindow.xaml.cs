@@ -761,11 +761,27 @@ public partial class AreaBuilderWindow : Window
         string level = Level, pieces = takeBox.Text;
         var clear = takeOutCollisionBox.IsChecked == true;
         var count = Numbers(pieces, null).Count;
-        if (!await Run($"remove {Plural.Of(count, "piece")} from {level}", () => _model.TakeOut(level, pieces, clear), $"{Plural.Of(count, "piece")} removed from {level}.")) return;
+        if (takeWhenBox.SelectedIndex == 1)
+        {
+            var name = takeNameBox.Text;
+            if (!await Run($"let the script take {Plural.Of(count, "piece")} from {level}", () => _model.MakeVanish(level, pieces, name, clear), $"The script of {level} can take {Plural.Of(count, "piece")} away now.")) return;
+        }
+        else if (!await Run($"remove {Plural.Of(count, "piece")} from {level}", () => _model.TakeOut(level, pieces, clear), $"{Plural.Of(count, "piece")} removed from {level}."))
+        {
+            return;
+        }
+
         _updating = true;
-        takeBox.Text = "";
+        takeBox.Text = takeNameBox.Text = "";
         _updating = false;
         ShowView();
+    }
+
+    private void TakeWhen_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (!IsInitialized) return;
+        takeNamePanel.Visibility = takeWhenBox.SelectedIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateButtons();
     }
 
     // ═══════════════════════════════ Cut a Hole ═══════════════════════════════
@@ -963,8 +979,9 @@ public partial class AreaBuilderWindow : Window
 
         var taken = Numbers(takeBox.Text, null).Count;
         takeOnTopButton.IsEnabled = takeClearButton.IsEnabled = taken > 0;
-        takeOutButton.IsEnabled = taken > 0 && level.Length > 0;
-        takeOutButton.Content = taken > 0 ? $"Remove {Plural.Of(taken, "Piece")}" : "Remove Pieces";
+        var later = takeWhenBox.SelectedIndex == 1;
+        takeOutButton.IsEnabled = taken > 0 && level.Length > 0 && (!later || takeNameBox.Text.Trim().Length > 0);
+        takeOutButton.Content = later ? "Let the Script Remove Them" : taken > 0 ? $"Remove {Plural.Of(taken, "Piece")}" : "Remove Pieces";
 
         fitButton.IsEnabled = HoleBox() != null;
         holeButton.IsEnabled = level.Length > 0 && HoleBox() != null && _holeTriangles > 0;

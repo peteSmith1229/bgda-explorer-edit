@@ -245,6 +245,16 @@
                                     ToolTip="Also picks what stands on the picked pieces" />
                             <Button x:Name="takeClearButton" Content="Clear" Click="TakeClear_Click" />
                         </WrapPanel>
+                        <TextBlock Text="When" Style="{StaticResource Above}" />
+                        <ComboBox x:Name="takeWhenBox" SelectedIndex="0" SelectionChanged="TakeWhen_Changed">
+                            <ComboBoxItem Content="now: they are taken out of the level" />
+                            <ComboBoxItem Content="in the game, when the level's script says so"
+                                          ToolTip="All of them in one frame: glass that breaks, a wall that falls. What is to be left behind has to stand inside them from the start, or be a prop that the script shows." />
+                        </ComboBox>
+                        <DockPanel x:Name="takeNamePanel" Margin="0,8,0,0" Visibility="Collapsed">
+                            <TextBlock Text="Name for the script" Style="{StaticResource FieldLabel}" />
+                            <TextBox x:Name="takeNameBox" MaxLength="31" TextChanged="TakeBox_Changed" ToolTip="Details shows the line that takes them away." />
+                        </DockPanel>
                         <CheckBox x:Name="takeOutCollisionBox" Content="Let heroes walk where they stood" IsChecked="True" Margin="0,14,0,0" />
                         <Button x:Name="takeOutButton" Style="{StaticResource Go}" Content="Remove Pieces" Click="TakeOut_Click" />
                     </StackPanel>

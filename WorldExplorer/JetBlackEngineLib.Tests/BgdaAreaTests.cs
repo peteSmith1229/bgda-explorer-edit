@@ -537,6 +537,60 @@ public class BgdaAreaTests
         }
     }
 
+    [TestCase(false)]
+    [TestCase(true)]
+    public void Vanish_PiecesStayWhereTheyAreAndAreFarAwayAfterOneFrame(bool ground)
+    {
+        var (gob, tex) = Level("TAVERN");
+        var area = BgdaArea.Open("tavern", gob, tex);
+        var numbers = new[] { 43, 16, 17 };
+        var pieces = numbers.Select(n => area.World.Elements[n]).ToList();
+        List<string> Corners(IEnumerable<BgdaWorldParts.Element> list) => list.SelectMany(x => BgdaPieceMesh.Triangles(x.Mesh).Select(t => (Place: BgdaPieceMesh.Place(x, t), Uv: new[] { t.UvA, t.UvB, t.UvC })))
+            .Where(t => t.Place.Distinct().Count() == 3)
+            .Select(t => string.Join(" ", Enumerable.Range(0, 3).Select(k => $"{t.Place[k]}{t.Uv[k]}").OrderBy(c => c, StringComparer.Ordinal))).OrderBy(c => c, StringComparer.Ordinal).ToList();
+        var (before, all, records, count) = (Corners(pieces), Corners(area.World.Elements), area.World.Records.Count, area.World.Elements.Count);
+        var boxes = pieces.Select(p => (float[])p.Bounds.Clone()).ToList();
+        var report = area.MakeVanish(numbers, "Glass", ground);
+
+        Assert.That(Corners(pieces), Is.EqualTo(before), "until then they are drawn as they were, corner by corner");
+        Assert.That(pieces.Select(p => p.Bounds), Is.EqualTo(boxes), "and left out of the picture as they were");
+        Assert.That(report.Pieces, Is.EqualTo(new[] { count - 3, count - 2, count - 1 }));
+        Assert.That(report.FirstFrame, Is.GreaterThan(300));
+        Assert.That(report.CellsOpened, ground ? Is.GreaterThan(0) : Is.EqualTo(0));
+
+        var back = BgdaArea.Open("tavern", area.Save(out _).Gob, area.Save(out _).Tex);
+        Assert.That(Corners(back.World.Elements), Is.EqualTo(all), "nothing else in the level has moved");
+        var door = back.World.Doors[1];
+        Assert.That(door.Pieces.Select(p => back.World.Elements.FindIndex(e => ReferenceEquals(e, p))), Is.EqualTo(report.Pieces), "one entry, three pieces in a row");
+        Assert.That(Corners(door.Pieces), Is.EqualTo(before));
+        Assert.That((back.World.Records.Count, ReferenceEquals(door.Record, back.World.Records[^1])), Is.EqualTo((records + 1, true)));
+        var swing = back.Objects[^1];
+        Assert.That((swing.Name, swing.GetProperty("callName"), swing.GetProperty("sound")), Is.EqualTo(("DoorSwing", "Glass", "none")));
+        Assert.That((swing.Floats[0] * 4, swing.Floats[1] * 4), Is.EqualTo(((float)door.X, (float)door.Y)), "it stands on the hinge, where the game looks for the door");
+
+        // turned by what the game turns a door in its first frame, not a corner is left within 300 units of where it was
+        var (sine, cosine) = Math.SinCos(3.3 * Math.PI / 180.0);
+        foreach (var way in new[] { 1, -1 })
+        foreach (var piece in door.Pieces)
+        foreach (var p in BgdaPieceMesh.Triangles(piece.Mesh).SelectMany(t => BgdaPieceMesh.Place(piece, t)))
+        {
+            double x = p.X - (door.X / 4.0), y = p.Y - (door.Y / 4.0);
+            Assert.That(Math.Abs((x * way * sine) + (y * cosine) - y), Is.GreaterThan(300));
+        }
+    }
+
+    [Test]
+    public void Vanish_WhatCantBeIsRefused()
+    {
+        var (gob, tex) = Level("TAVERN");
+        var area = BgdaArea.Open("tavern", gob, tex);
+        Assert.That(() => area.MakeVanish(Array.Empty<int>(), "Glass", false), Throws.InvalidOperationException);
+        Assert.That(() => area.MakeVanish(new[] { 16, 7 }, "Glass", false), Throws.InvalidOperationException.With.Message.Contains("swings already"));
+        var plate = BgdaNewArea.FloorPieces(area)[0].Element;
+        Assert.That(() => area.MakeVanish(new[] { plate }, "Glass", true), Throws.InvalidOperationException.With.Message.Contains("units tall"));
+        Assert.That((area.World.Doors.Count, area.Objects.Count(o => o.Name == "DoorSwing")), Is.EqualTo((1, 1)), "and nothing has changed");
+    }
+
     [Test]
     public void Swing_AShutDoorStopsAHeroAndAnOpenOneLetsHimThrough()
     {
