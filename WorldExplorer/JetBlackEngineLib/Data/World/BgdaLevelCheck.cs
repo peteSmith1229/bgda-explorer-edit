@@ -388,7 +388,18 @@ public static class BgdaLevelCheck
                     Add(BgdaLevelIssueKind.Problem, "Levels", $"{where} goes to the level \"{level}\", which the game doesn't have.", null);
                 if (call.Name == "callScript" && Text(0) is { } command) Command(command, where, null, false);
                 if (CallNameNatives.TryGetValue(call.Name, out var arg) && Text(arg) is { } who && !speakers.Contains(who))
-                    Add(BgdaLevelIssueKind.Warning, "Objects", $"{where} looks for \"{who}\", but no object has callName={who}.", null);
+                {
+                    // startDialog looks for nobody: its first argument is only the name drawn in the box. One that isn't
+                    // anybody's is most likely misspelt, but "???" (somebody who hasn't said his name yet) is meant.
+                    if (call.Name != "startDialog")
+                        Add(BgdaLevelIssueKind.Warning, "Objects", $"{where} looks for \"{who}\", but no object has callName={who}.", null);
+                    else if (who.Any(char.IsLetter))
+                    {
+                        Add(BgdaLevelIssueKind.Warning, "Objects",
+                            $"{where} shows the name \"{who}\" in the box, but no object has callName={who}. " +
+                            "Is it misspelt? If it's meant, the game shows it as it is.", null);
+                    }
+                }
             }
         }
 

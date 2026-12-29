@@ -81,9 +81,9 @@ public static class ScriptFunctions
         F("getScaledTime", Tasks, "time × 0.8333", "Converts a 60-a-second count to 50 a second. Only the EU game has it: the " +
                                                          "US game runs at 60.", ("time", N)),
         F("setFarClip", Camera, "0", "Sets how far away the world is drawn.", ("distance", N)),
-        F("startDialog", Talk, "0", "Starts a conversation with the object whose callName is speaker, at a node of " +
-                                    "a dialogue tree (.dbin). The file must be in the level's archive: the game " +
-                                    "doesn't check.",
+        F("startDialog", Talk, "0", "Starts a conversation at a node of a dialogue tree (.dbin). speaker is only the name " +
+                                    "the box shows, usually the callName (\"???\" for somebody who hasn't said it yet). " +
+                                    "The file must be in the level's archive: the game doesn't check.",
             ("speaker", T), ("dialog file", T), ("entry", N)),
         F("dialogRunning", Talk, "1 while talking", "Is a conversation open?"),
         F("acquireCamera", Talk, "0", "Takes the camera for a conversation or a scene."),
