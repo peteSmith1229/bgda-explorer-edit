@@ -79,7 +79,8 @@ public sealed class BgdaLevelCheckInput
 /// Checks a Dark Alliance level for what would go wrong in the game: script functions, dialogue files, cutscenes,
 /// levels, text keys, story flags and callNames that objects, dialogue trees and the level script name but the level
 /// doesn't have; archives the game can't load, and ones in the GOB with less in them than their characters may need; more callNames than the game keeps; prompts too long for their line
-/// (<see cref="BgdaPrompts"/>); deathScripts that run too often or never (<see cref="BgdaDeathScripts"/>); and, from the collision,
+/// (<see cref="BgdaPrompts"/>); deathScripts that run too often or never (<see cref="BgdaDeathScripts"/>); waiting monsters
+/// that no cutscene wakes (<see cref="BgdaWaitingMonsters"/>); and, from the collision,
 /// objects the heroes can't get to and pits they can't get out of.
 /// </summary>
 public static class BgdaLevelCheck
@@ -287,6 +288,7 @@ public static class BgdaLevelCheck
 
         issues.AddRange(IncompleteArchives(input));
         issues.AddRange(BgdaDeathScripts.Check(input.Objects));
+        issues.AddRange(BgdaWaitingMonsters.Check(input));
 
         // Prompts too long for their line: a warning in English, a note when only other languages are (as in the game's own text).
         if (input.Text != null)
