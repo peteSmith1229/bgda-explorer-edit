@@ -1085,7 +1085,7 @@ public sealed partial class BgdaArea
             if (World.Records.Count == 0) throw new InvalidOperationException("The level has no collision.");
             int px0 = (int)Math.Floor(World.Records.Min(r => r.MinX) / 24.0), px1 = (int)Math.Ceiling(World.Records.Max(r => r.MaxX) / 24.0);
             int py0 = (int)Math.Floor(World.Records.Min(r => r.MinY) / 24.0), py1 = (int)Math.Ceiling(World.Records.Max(r => r.MaxY) / 24.0);
-            World.BuildPath(px0, py0, px1 - px0 + 1, py1 - py0 + 1, 12.0, 0.0);
+            World.BuildPath(px0, py0, px1 - px0 + 1, py1 - py0 + 1);
             _pathChanged.Clear();
             return World.Path.Length;
         }
@@ -1095,7 +1095,8 @@ public sealed partial class BgdaArea
         var ours = World.MakePath(World.PathX0, World.PathY0, World.PathCols, World.PathRows);
         bool Touches(List<(double X0, double Y0, double X1, double Y1)> regions, int i, int j)
         {
-            double cx0 = ((World.PathX0 + i) * 24) - 36, cy0 = ((World.PathY0 + j) * 24) - 36, cx1 = cx0 + 96, cy1 = cy0 + 96;
+            // a cell's place, the way to its neighbours and a body's radius round both
+            double cx0 = ((World.PathX0 + i) * 24) - 36, cy0 = ((World.PathY0 + j) * 24) - 36, cx1 = cx0 + 72, cy1 = cy0 + 72;
             return regions.Any(r => r.X0 <= cx1 && r.X1 >= cx0 && r.Y0 <= cy1 && r.Y1 >= cy0);
         }
 
