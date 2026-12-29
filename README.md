@@ -811,7 +811,8 @@ Alliance II files are read with the Dark Alliance formats for now.
     and set down as any other. Read the file again after changing it and its pieces are replaced. A material that keeps its name
     (`tavern #42`) and its picture keeps the game's own texture, bit for bit; any other brings its picture, an image as its Base
     Color, with light and shadow painted in as the game's are. A level's texture can only have a size the levels have, so the
-    picture is fitted to the nearest of those, 255 x 511 at most; clear parts of it make the piece see-through.
+    picture is fitted to the nearest of those, 255 x 511 at most; clear parts of it make the piece see-through. What no piece shows of it is
+    left out, as in the game's own levels: the game unpacks all of a picture before it draws the piece.
   - **Remove Pieces**: click the ones to take out; the floor under them can be made walkable.
   - **Cut a Hole**: drag a box over the floor. The triangles that will go are red: only those wholly inside it, so Grow to
     the Floor's Lines makes the box big enough for all it touches. The floor there is closed to walking (a stairwell).

@@ -152,7 +152,7 @@ public class BgdaPieceGltfTests
         Assert.That(ship.Texture!.Picture, Is.Not.Null);
         Assert.That((ship.Texture.Texture.Width, ship.Texture.Texture.Height), Is.EqualTo((piece.Texture!.Texture.Width, piece.Texture.Texture.Height)).Or.Not.EqualTo((0, 0)));
         Assert.That(ship.Flags, Is.EqualTo(1u));
-        Assert.That(read.Notes.Single(), Does.Contain("its own picture"));
+        Assert.That(read.Notes[0], Does.Contain("its own picture"));
 
         var dir = BgdaWorldCollisionTests.TestFiles();
         var area = BgdaArea.Open("tavern", File.ReadAllBytes(Path.Combine(dir, "TAVERN.GOB")), File.ReadAllBytes(Path.Combine(dir, "TAVERN.TEX")));
@@ -175,6 +175,60 @@ public class BgdaPieceGltfTests
         for (var i = 0; i < stored.Length; i++) error += Math.Abs(stored[i] - ship.Texture.Picture![i]);
         Assert.That(error / stored.Length, Is.LessThan(4));
         Assert.That(Enumerable.Range(0, stored.Length / 4).All(i => stored[(4 * i) + 3] <= 8), Is.True); // lit: the light is in the picture itself
+    }
+
+    /// <summary>The game's own pictures leave out what no piece shows, and so do the pictures of pieces from a file.</summary>
+    [Test]
+    public void OnlyWhatThePiecesShowOfAPictureIsKept()
+    {
+        // what the Tavern's pieces show of their pictures is what their lists have
+        int needed = 0, given = 0, lacking = 0;
+        foreach (var group in Shapes().Select(i => _tavern.World.Elements[i]).Where(e => _tavern.Textures.ContainsKey(e)).GroupBy(e => _tavern.Textures[e]))
+        {
+            var texture = group.Key.Texture;
+            var shown = BgdaWorldTex.ShownBlocks(group.SelectMany(e => BgdaPieceMesh.Triangles(e.Mesh)), texture.Width, texture.Height, -0.6);
+            if (shown == null) continue;
+            var have = texture.Blocks.Select(b => (b.X, b.Y)).ToHashSet();
+            needed += shown.Count;
+            given += have.Count;
+            lacking += shown.Count(b => !have.Contains(b));
+        }
+
+        Assert.That(needed, Is.GreaterThan(15000));
+        Assert.That(lacking, Is.LessThan(needed / 1000), $"{lacking} of {needed} blocks the pieces show aren't in the {given} the game has");
+
+        // a corner of a picture, and a strip that crosses it
+        BgdaPieceMesh.Triangle Of(int u0, int v0, int u1, int v1, int u2, int v2) =>
+            new(default, default, default, ((short)(u0 * 16), (short)(v0 * 16)), ((short)(u1 * 16), (short)(v1 * 16)), ((short)(u2 * 16), (short)(v2 * 16)), -1, default, default, default);
+        Assert.That(BgdaWorldTex.ShownBlocks(new[] { Of(2, 2, 12, 2, 2, 12) }, 64, 64), Is.EquivalentTo(new[] { (0, 0) }));
+        var slanted = BgdaWorldTex.ShownBlocks(new[] { Of(0, 0, 62, 62, 62, 60) }, 64, 64)!;
+        Assert.That(slanted, Does.Contain((0, 0)).And.Contain((3, 3)).And.Not.Contain((3, 0)).And.Not.Contain((0, 3)));
+        Assert.That(BgdaWorldTex.ShownBlocks(new[] { Of(2, 2, 90, 2, 2, 12) }, 64, 64), Is.Null, "a picture that repeats is kept whole");
+
+        // a piece that shows the upper half of its picture only: the level has that half, and the same colours in it
+        var number = Shapes().First(i => _tavern.Textures[_tavern.World.Elements[i]].Texture is { Width: 253, Height: 237 });
+        var file = BgdaPieceGltf.Export(_tavern.Lift(new[] { number }));
+        var latin = Encoding.Latin1;
+        var piece = Import(latin.GetBytes(latin.GetString(file).Replace($"\"tavern #{number}\"", $"\"half a pic{number}\"".PadLeft(1)[..($"\"tavern #{number}\"".Length - 1)] + "\""))).Pieces.Single();
+        var all = piece.Texture!.Texture.PictureWidth / 16 * (piece.Texture.Texture.PictureHeight / 16);
+        var uses = BgdaWorldTex.ShownBlocks(BgdaPieceMesh.Triangles(piece.Mesh), piece.Texture.Texture.Width, piece.Texture.Texture.Height)!;
+        Assert.That(piece.Texture.Texture.Blocks.Select(b => (b.X, b.Y)), Is.EquivalentTo(uses));
+        var kept = BgdaWorldTex.Keep(piece.Texture.Texture, uses.Where(b => b.Y < 4).ToHashSet());
+        Assert.That(kept.Blocks, Has.Count.LessThan(all / 2 + 1).And.Count.GreaterThan(0));
+        Assert.That(kept.Rects.Sum(r => (r.X1 - r.X0 + 1) * (r.Y1 - r.Y0 + 1)), Is.EqualTo(kept.Blocks.Count));
+        var whole = BgdaWorldTex.Parse(BgdaWorldTex.Compose(new[] { (piece.Texture.Chunk, piece.Texture.Texture) }, out _));
+        var half = BgdaWorldTex.Parse(BgdaWorldTex.Compose(new[] { (piece.Texture.Chunk, kept) }, out _));
+        Assert.That(half.Data, Has.Length.LessThan(whole.Data.Length));
+        var a = BgdaWorldTex.Picture(whole, whole.Textures[0], out _);
+        var b = BgdaWorldTex.Picture(half, half.Textures[0], out var has);
+        var stride = kept.PictureWidth;
+        foreach (var block in kept.Blocks)
+        for (var y = 0; y < 16; y++)
+        {
+            var at = (((block.Y * 16) + y) * stride) + (block.X * 16);
+            Assert.That(b.AsSpan(at * 4, 64).SequenceEqual(a.AsSpan(at * 4, 64)), Is.True);
+            Assert.That(has[at], Is.True);
+        }
     }
 
     /// <summary>A material that kept its name but not its picture (painted over, or a level whose pieces have other numbers by now) brings the picture.</summary>
