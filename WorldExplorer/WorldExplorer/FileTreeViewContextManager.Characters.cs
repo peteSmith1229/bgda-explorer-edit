@@ -44,6 +44,7 @@ internal partial class FileTreeViewContextManager
         if (!IsCharacterEntry(entry) || BgdaAnimation.Problem(GetEntryBytes(entry.LmpFileProperty, entry.Label)) != null) return;
         Add("Export Movement with Its Model as glTF (for Blender)…", "Icon.Export", () => ExportMovementGltf(entry));
         Add("Import Movement from glTF…", "Icon.Import", () => ImportMovementGltf(entry));
+        if (AnimationSounds.Problem(GetEntryBytes(entry.LmpFileProperty, entry.Label)) == null) Add("Sounds…", "Icon.Play", () => EditSounds(entry));
         AddSeparator();
     }
 
@@ -159,6 +160,26 @@ internal partial class FileTreeViewContextManager
         EditApplied();
         ViewModel.Notifications.Success($"New movement for {entry.Label}",
             (shared.Count > 0 ? $"{string.Join(", ", shared)} shared its bytes and keeps the old movement. " : "") + PendingArchive);
+        Reselect(entry);
+    }
+
+    /// <summary>Which sounds are heard while an animation plays, and when.</summary>
+    private void EditSounds(LmpEntryTreeViewModel entry)
+    {
+        var lmp = entry.LmpFileProperty;
+        var old = GetEntryBytes(lmp, entry.Label);
+        var names = lmp.EffectiveEntryNames().ToList();
+        var sounds = AnimationSounds.Read(old);
+        var frames = BgdaAnimation.Read(old).Frames;
+        var window = new AnimationSoundsWindow(entry.Label, frames, sounds,
+            names.Where(n => n.EndsWith(".vag", StringComparison.OrdinalIgnoreCase)).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).Append(AnimationSounds.Step).ToList()) { Owner = _window };
+        if (window.ShowDialog() != true || window.Sounds.SequenceEqual(sounds)) return;
+        var shared = SharedWith(lmp, entry.Label);
+        lmp.ReplaceEntry(entry.Label, AnimationSounds.Write(old, window.Sounds));
+        EditApplied();
+        var notes = AnimationSounds.Notes(window.Sounds, frames, names);
+        ViewModel.Notifications.Success($"New sounds for {entry.Label}",
+            string.Join(" ", notes) + (notes.Count > 0 ? " " : "") + (shared.Count > 0 ? $"{string.Join(", ", shared)} shared its bytes and keeps the old sounds. " : "") + PendingArchive);
         Reselect(entry);
     }
 

@@ -67,6 +67,16 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
                 "The music file, e.g. mx_cs_mugging_01_l.vag. Leave it empty for none.")
         };
         PositionValues = Enumerable.Range(0, 3).Select(PositionValue).ToArray();
+        OptionValues = new[]
+        {
+            OptionValue(CutsceneOptions.StartFromPlay, "The camera starts", "from the game's camera", "at the first keyframe",
+                "From the game's camera: it sets out from where the camera of the game is and reaches the scene's first camera keyframes at their time."),
+            OptionValue(CutsceneOptions.ReturnToPlay, "At the end it", "goes back to the game's camera", "jumps back",
+                "Goes back: the camera returns to where the camera of the game is, which makes the scene two seconds longer."),
+            OptionValue(CutsceneOptions.OthersAway, "Everybody else is", "put away until the end", "left as they are",
+                "Put away: the heroes and every creature that isn't in the cast aren't drawn, can't be hit and stand still until the scene is " +
+                "over. Left as they are: they go on fighting, so give the cast whoever could spoil the scene.")
+        };
 
         Initialize();
     }
@@ -103,10 +113,13 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
     /// <summary>The header's position (x, y, z).</summary>
     public IReadOnlyList<CutsceneValueViewModel> PositionValues { get; }
 
+    /// <summary>The header's options: where the camera starts and ends, and what becomes of everybody who isn't in the cast.</summary>
+    public IReadOnlyList<CutsceneValueViewModel> OptionValues { get; }
+
     /// <summary>Header values whose meaning isn't known (shown, not edited).</summary>
     public string OtherInfo => _cutscene == null
         ? ""
-        : $"Flags 0x{_cutscene.Flags:X4} · audio setting {_cutscene.AudioSetting}";
+        : $"Other flags 0x{_cutscene.Flags & ~(int)EditableCutscene.KnownOptions:X4} · audio setting {_cutscene.AudioSetting}";
 
     public ObservableCollection<CutsceneActorViewModel> Cast { get; } = new();
 
@@ -180,7 +193,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
     protected override bool IsLoaded => _cutscene != null;
 
     protected override IEnumerable<EditValueViewModel> Values =>
-        TextValues.Concat(PositionValues)
+        TextValues.Concat(PositionValues).Concat(OptionValues)
             .Concat(Cast.SelectMany(a => a.Values))
             .Concat(Keyframes.SelectMany(k => k.Values));
 
@@ -453,6 +466,23 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
                 return null;
             });
 
+    /// <summary>The options in the order of <see cref="OptionValues"/>.</summary>
+    private static readonly CutsceneOptions[] OptionOrder = { CutsceneOptions.StartFromPlay, CutsceneOptions.ReturnToPlay, CutsceneOptions.OthersAway };
+
+    private CutsceneValueViewModel OptionValue(CutsceneOptions option, string name, string on, string off, string description)
+    {
+        var choices = new[] { new CutsceneChoice(on, description), new CutsceneChoice(off, description) };
+        return new CutsceneValueViewModel(this, name, () => "", description, 230, null,
+            () => _cutscene == null ? "" : (_cutscene.Options & option) != 0 ? on : off,
+            draft =>
+            {
+                var text = draft.Trim();
+                if (text != on && text != off) return $"Pick \"{on}\" or \"{off}\".";
+                if ((text == on) != ((_cutscene!.Options & option) != 0)) Apply(SettingsFocus, () => _cutscene.SetOption(option, text == on));
+                return null;
+            }, () => choices, choicesOnly: true);
+    }
+
     private float Axis(int axis) => axis switch
     {
         0 => _cutscene!.PositionX,
@@ -602,7 +632,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
 
     protected override object? FirstChange()
     {
-        if (TextValues.Concat(PositionValues).Any(v => v.IsModified)) return SettingsFocus;
+        if (TextValues.Concat(PositionValues).Concat(OptionValues).Any(v => v.IsModified)) return SettingsFocus;
         if (Cast.SelectMany(a => a.Values).Any(v => v.IsModified)) return CastFocus;
         var row = Keyframes.FirstOrDefault(k => k.IsModified);
         return row != null ? Keyframes.IndexOf(row) : null;
@@ -674,7 +704,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
 
         if (firstLoad)
         {
-            foreach (var value in TextValues.Concat(PositionValues)) Track(value);
+            foreach (var value in TextValues.Concat(PositionValues).Concat(OptionValues)) Track(value);
         }
 
         RefreshAnimationLists();
@@ -786,6 +816,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
 
         for (var i = 0; i < TextValues.Count; i++) Mark(TextValues[i], _saved?.Texts[i]);
         for (var i = 0; i < PositionValues.Count; i++) Mark(PositionValues[i], _saved?.Position[i]);
+        for (var i = 0; i < OptionValues.Count; i++) Mark(OptionValues[i], _saved == null ? null : OptionValues[i].Choices![(_saved.Options & OptionOrder[i]) != 0 ? 0 : 1].Text);
         for (var i = 0; i < Cast.Count; i++)
         {
             var saved = _saved != null && i < _saved.Cast.Count ? _saved.Cast[i] : null;
@@ -845,12 +876,14 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
         {
             Texts = new[] { CutsceneText.Subtitles, CutsceneText.Narration, CutsceneText.Music }.Select(saved.GetText).ToArray();
             Position = new[] { saved.PositionX, saved.PositionY, saved.PositionZ }.Select(v => NumberText.Format(v)).ToArray();
+            Options = saved.Options;
             Cast = saved.Cast.Select(CutsceneActorViewModel.Format).ToList();
             Keyframes = saved.Keyframes.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.Count());
         }
 
         public string[] Texts { get; }
         public string[] Position { get; }
+        public CutsceneOptions Options { get; }
 
         /// <summary>Each cast member's values, as <see cref="CutsceneActorViewModel.Values"/> shows them.</summary>
         public List<string[]> Cast { get; }
@@ -950,7 +983,19 @@ public sealed class CutsceneActorViewModel : ObservableObject
                     }
 
                     return null;
-                })
+                }),
+            new CutsceneValueViewModel(owner, "comes from", Context,
+                "Where the cast member comes from when the scene starts.", 220, null,
+                () => owner.Cutscene == null ? "" : Actor().IsCreated ? Made : Found,
+                draft =>
+                {
+                    var text = draft.Trim();
+                    if (text != Made && text != Found) return $"Pick \"{Made}\" or \"{Found}\".";
+                    var problem = owner.Cutscene!.CheckCreated(Actor(), text == Made);
+                    if (problem != null) return problem;
+                    if ((text == Made) != Actor().IsCreated) owner.ApplyCast(() => owner.Cutscene!.SetCreated(Actor(), text == Made));
+                    return null;
+                }, () => SourceChoices, choicesOnly: true, note: () => SourceToolTip)
         };
     }
 
@@ -959,18 +1004,21 @@ public sealed class CutsceneActorViewModel : ObservableObject
 
     public string Number => $"#{Index + 1}";
 
-    /// <summary>Name, X, Y, Z and facing.</summary>
+    private const string Made = "created by the scene", Found = "an object already in the level";
+
+    private static readonly CutsceneChoice[] SourceChoices =
+    {
+        new(Made, "The scene makes them as it starts and takes them away at the end. Any class of object will do, not only characters, if its archive is in the level."),
+        new(Found, "The scene uses the object that stands within 12 units of the start position, and leaves it there afterwards.")
+    };
+
+    /// <summary>Name, X, Y, Z, facing, and where the character comes from.</summary>
     public IReadOnlyList<CutsceneValueViewModel> Values { get; }
 
-    /// <summary>Where the character comes from when the scene starts.</summary>
-    public string Source => _owner.Cutscene == null || Index >= _owner.Cutscene.Cast.Count
-        ? ""
-        : _owner.Cutscene.Cast[Index].IsCreated ? "created by the scene" : "an object already in the level";
-
-    public string SourceToolTip => _owner.Cutscene == null || Index >= _owner.Cutscene.Cast.Count
+    private string SourceToolTip => _owner.Cutscene == null || Index >= _owner.Cutscene.Cast.Count
         ? ""
         : _owner.Cutscene.Cast[Index].IsCreated
-            ? "The scene creates this character when it starts. Player and Player2 are stand-ins for players 1 and 2 " +
+            ? "The scene creates this character when it starts and takes it away when it is over. Player and Player2 are stand-ins for players 1 and 2 " +
               "(Player3 for player 3, only in three-player games with ADRIANNA23 or later); other names are " +
               "object classes, such as Karne or Thief1. A name the game doesn't know creates nothing, and its keyframes are skipped."
             : "The scene uses an object that is already in the level: the nearest one within 12 units of this start " +
@@ -986,15 +1034,14 @@ public sealed class CutsceneActorViewModel : ObservableObject
 
     internal void Refresh()
     {
-        OnPropertyChanged(nameof(Source));
-        OnPropertyChanged(nameof(SourceToolTip));
+        Values[^1].Refresh();
     }
 
     /// <summary>A cast member's values as <see cref="Values"/> shows them.</summary>
     internal static string[] Format(CutsceneActor actor) => new[]
     {
         actor.Name, NumberText.Format(actor.X), NumberText.Format(actor.Y), NumberText.Format(actor.Z),
-        NumberText.Format(actor.Facing)
+        NumberText.Format(actor.Facing), actor.IsCreated ? Made : Found
     };
 
     private static CutsceneValueViewModel Coordinate(CutsceneEditorViewModel owner, int axis, Func<CutsceneActor> actor,

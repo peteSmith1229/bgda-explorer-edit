@@ -1,0 +1,86 @@
+<Window x:Class="WorldExplorer.AnimationSoundsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:WorldExplorer.Controls"
+        Style="{StaticResource Window.Dialog}" WindowStartupLocation="CenterOwner"
+        Title="A Movement's Sounds" Height="480" Width="720" MinHeight="320" MinWidth="560">
+    <Window.Resources>
+        <Style x:Key="CellTextBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="4,2" />
+        </Style>
+        <Style x:Key="CellComboBox" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="MinHeight" Value="0" />
+        </Style>
+    </Window.Resources>
+
+    <DockPanel Margin="20,16,20,16">
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,12">
+            <TextBlock x:Name="headerText" Style="{StaticResource Text.Subtitle}" TextWrapping="Wrap" />
+            <controls:HelpText Margin="0,4,0,0" Text="What is heard while it plays, and at which frame (60 to a second)."
+                               More="The list offers the sounds in this archive. One in fx.lmp can be typed in: the game always has that archive loaded. A sound in any other archive stays silent. “(a step)” leaves it to the game: walks and runs have it. Loudness is in decibels: 0 as it was recorded, -6 is about half as loud. Pitch is higher or lower, 0 as it was recorded. Give several sounds the same group number and the game picks one of them each time; group 0 is always heard. The movement itself isn't touched." />
+        </StackPanel>
+
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,14,0,0">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <Button Content="Apply" MinWidth="90" IsDefault="True" Style="{StaticResource Button.Accent}" Click="Apply_Click" />
+                <Button Content="Cancel" MinWidth="90" Margin="8,0,0,0" IsCancel="True" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Add a Sound" Style="{StaticResource Button.Subtle}" Click="Add_Click" />
+                <Button Content="Remove" Style="{StaticResource Button.Subtle}" Margin="8,0,0,0" Click="Remove_Click"
+                        ToolTip="Takes the selected sounds out of the movement. The sounds themselves stay in the archive." />
+            </StackPanel>
+        </DockPanel>
+
+        <Grid>
+            <DataGrid x:Name="grid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
+                      HeadersVisibility="Column" SelectionUnit="FullRow">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Frame" Width="80">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBox Style="{StaticResource CellTextBox}" Text="{Binding Frame, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Sound" Width="*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <ComboBox Style="{StaticResource CellComboBox}" IsEditable="True"
+                                          ItemsSource="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
+                                          Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Loudness" Width="90">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBox Style="{StaticResource CellTextBox}" Text="{Binding Loudness, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Pitch" Width="80">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBox Style="{StaticResource CellTextBox}" Text="{Binding Pitch, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Group" Width="80">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBox Style="{StaticResource CellTextBox}" Text="{Binding Group, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+            <TextBlock x:Name="emptyText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Style="{StaticResource Text.Secondary}" Text="It has no sounds yet." />
+        </Grid>
+    </DockPanel>
+</Window>

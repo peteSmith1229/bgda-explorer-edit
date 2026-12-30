@@ -210,7 +210,7 @@ public sealed class BgdaAnimation
     }
 
     /// <summary>Where the sounds begin in the file, when it has them and they are laid out as the game's are.</summary>
-    private static int? SoundsOf(byte[] anm)
+    internal static int? SoundsOf(byte[] anm)
     {
         if (anm.Length < HeaderSize) return null;
         int names = I32(anm, 0x34), events = I32(anm, 0x38);

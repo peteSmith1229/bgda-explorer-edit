@@ -287,9 +287,14 @@ public sealed class CutsceneActor
     /// for players 1 and 2, "Player3" for player 3 with ADRIANNA23 or later; other names are object classes
     /// such as Karne). False when the scene takes an object already in the level: the nearest one within
     /// 12 units (x and y) of the start position that isn't in a scene already (in level sewer1, only a
-    /// character or an object with this name; FUN_00158848 at 0x00158E94).
+    /// character or an object with this name; FUN_00158848 at 0x00158E94). Any class of object can be created, not only characters:
+    /// its archive has to be in the level, and it is gone again when the scene is over.
     /// </summary>
-    public bool IsCreated => _data[_offset + CreatedOffset] != 0;
+    public bool IsCreated
+    {
+        get => _data[_offset + CreatedOffset] != 0;
+        internal set => _data[_offset + CreatedOffset] = value ? (byte)1 : (byte)0;
+    }
 
     /// <summary>The character the cast member is, e.g. "Player" or "Karne".</summary>
     public string Name

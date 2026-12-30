@@ -187,6 +187,25 @@ public class AreaBuilderModelTests
     }
 
     [Test]
+    public void PiecesTheScriptTakesAwayAreNamedAndTheLineIsGiven()
+    {
+        _model.Do("make inn4", () => _model.NewCopy("inn4", "tavern", false));
+        var gob = File.ReadAllBytes(Path.Combine(_work, "INN4.GOB"));
+        Assert.That(() => _model.MakeVanish("inn4", "", "Glass", false), Throws.InstanceOf<AreaBuilderException>());
+        Assert.That(() => _model.MakeVanish("inn4", "16", "", false), Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("letters"));
+        Assert.That(() => _model.MakeVanish("inn4", "16, 7", "Glass", false), Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("already"));
+        Assert.That(File.ReadAllBytes(Path.Combine(_work, "INN4.GOB")), Is.EqualTo(gob), "nothing is written when it can't be done");
+
+        var count = Built("inn4").World.Elements.Count;
+        var text = _model.Do("vanish", () => _model.MakeVanish("inn4", "16, 43", " Glass ", false));
+        Assert.That(text, Does.Contain("callScript(\"*Glass\", 0);").And.Contain($"{count - 2} to {count - 1}").And.Contain("stays as it is"));
+        Assert.That(Built("inn4").Objects[^1].Properties, Is.EqualTo(new[] { "callName=Glass", "sound=none" }));
+        Assert.That(() => _model.MakeVanish("inn4", "17", "glass", true), Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("already has something"));
+        _model.Undo();
+        Assert.That(File.ReadAllBytes(Path.Combine(_work, "INN4.GOB")), Is.EqualTo(gob));
+    }
+
+    [Test]
     public void WhatAHoleTakesIsKnownBeforeItIsCut()
     {
         var (name, gob, tex) = _model.Load("tavern");

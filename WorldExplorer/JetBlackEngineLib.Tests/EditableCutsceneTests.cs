@@ -302,6 +302,60 @@ public class EditableCutsceneTests
     }
 
     [Test]
+    public void Options_ChangeOnlyTheirFlag()
+    {
+        var intro = EditableCutscene.Load(_intro);
+        Assert.That(intro.Options, Is.EqualTo(CutsceneOptions.OthersAway), "the heroes on the road aren't the ones who were chosen");
+
+        intro.SetOption(CutsceneOptions.ReturnToPlay, true);
+        intro.SetOption(CutsceneOptions.StartFromPlay, true);
+        Assert.That(intro.Options, Is.EqualTo(CutsceneOptions.OthersAway | CutsceneOptions.ReturnToPlay | CutsceneOptions.StartFromPlay));
+        Assert.That(Differences(_intro, intro.ToArray()), Is.EqualTo(new[] { 0 }));
+        Assert.That(intro.ToArray()[0], Is.EqualTo(0x0E));
+        intro.SetOption(CutsceneOptions.OthersAway, false);
+        intro.SetOption(CutsceneOptions.ReturnToPlay, false);
+        Assert.That(intro.ToArray()[0], Is.EqualTo(0x02));
+
+        var unknown = (byte[])_intro.Clone();
+        unknown[0] = 0x19;                                     // 1 and 16 aren't options
+        var other = EditableCutscene.Load(unknown);
+        other.SetOption(CutsceneOptions.OthersAway, false);
+        Assert.That(other.ToArray()[0], Is.EqualTo(0x11));
+        Assert.That(() => other.SetOption(CutsceneOptions.None, true), Throws.InstanceOf<ArgumentOutOfRangeException>());
+        Assert.That(() => other.SetOption((CutsceneOptions)16, true), Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
+    [Test]
+    public void TheGamesCamera_GetsRoomForItsKeyframes()
+    {
+        var end = KeyframeAt(_intro, Field(_intro, KeyframeCountField));
+        var bare = EditableCutscene.Load(_intro.AsSpan(0, end).ToArray());
+        bare.SetOption(CutsceneOptions.OthersAway, true);
+        Assert.That(bare.ToArray(), Has.Length.EqualTo(end), "nothing is written for that one");
+        bare.SetOption(CutsceneOptions.ReturnToPlay, true);
+        Assert.That(bare.ToArray(), Has.Length.EqualTo(end + CopiedKeyframes * KeyframeSize), "the game writes behind the last keyframe");
+        Assert.That(EditableCutscene.Load(bare.ToArray()).Keyframes, Has.Count.EqualTo(bare.Keyframes.Count));
+    }
+
+    [Test]
+    public void CastMembers_AreMadeByTheSceneOrFoundInTheLevel()
+    {
+        var intro = EditableCutscene.Load(_intro);
+        var karne = intro.Cast[3];
+        Assert.That(karne.IsCreated, Is.True);
+        intro.SetCreated(karne, false);
+        Assert.That(karne.IsCreated, Is.False);
+        var at = Field(_intro, 0x0C) + 3 * 0x2C + 0x2B;
+        Assert.That(Differences(_intro, intro.ToArray()), Is.EqualTo(new[] { at }));
+        intro.SetCreated(karne, true);
+        Assert.That(intro.ToArray(), Is.EqualTo(_intro));
+
+        Assert.That(intro.CheckCreated(intro.Cast[0], false), Does.StartWith("Player is a stand-in"));
+        Assert.That(() => intro.SetCreated(intro.Cast[0], false), Throws.InstanceOf<Exception>());
+        Assert.That(intro.ToArray(), Is.EqualTo(_intro), "and nothing changed");
+    }
+
+    [Test]
     public void InvalidEdits_AreRejectedWithoutChangingTheCutscene()
     {
         var intro = EditableCutscene.Load(_intro);

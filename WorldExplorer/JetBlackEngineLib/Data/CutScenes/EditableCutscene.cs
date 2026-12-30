@@ -17,10 +17,26 @@ public enum CutsceneText
     Music
 }
 
+/// <summary>What a cutscene's header says about the game's own camera and everybody who isn't in the cast (FUN_00158848, FUN_001585A8).</summary>
+[Flags]
+public enum CutsceneOptions
+{
+    None = 0,
+
+    /// <summary>The camera sets out from where the game's camera is and reaches the scene's first camera keyframes at their time, instead of jumping there.</summary>
+    StartFromPlay = 2,
+
+    /// <summary>At the end the camera goes back to where the game's camera is, which takes two seconds more, instead of jumping there.</summary>
+    ReturnToPlay = 4,
+
+    /// <summary>The heroes and every creature that isn't in the cast are put away until the scene is over: not drawn, not hit, standing still.</summary>
+    OthersAway = 8
+}
+
 /// <summary>
 /// A Baldur's Gate: Dark Alliance cutscene (.cut) that can be changed and
-/// written back: the header's sound and subtitle names and its position, the
-/// cast (name, start position, facing; copy or remove a member) and the
+/// written back: the header's sound and subtitle names, its position and its options, the
+/// cast (name, start position, facing, made by the scene or found in the level; copy or remove a member) and the
 /// keyframes (time, values, which animation plays and how; copy or delete them).
 /// <para>
 /// Layout: a header, the cast (0x2C bytes each), the keyframes (0x14 bytes
@@ -74,7 +90,7 @@ public sealed class EditableCutscene
     private readonly List<CutsceneActor> _cast = new();
 
     /// <summary>The bytes after the keyframes.</summary>
-    private readonly byte[] _trailing;
+    private byte[] _trailing;
 
     /// <summary>The trailing bytes are a copy of the first keyframes, kept in step when they change.</summary>
     private readonly bool _trailingMirrorsKeyframes;
@@ -184,8 +200,36 @@ public sealed class EditableCutscene
               "later keep the camera's own turn and tilt, but older executables point the camera at nothing.";
     }
 
-    /// <summary>Header flags (meaning not known).</summary>
+    /// <summary>
+    /// The header's flags. 2, 4 and 8 are <see cref="Options"/>; 1 is the game's own mark that it has made room for its camera keyframes;
+    /// 16 isn't known.
+    /// </summary>
     public int Flags => BitConverter.ToInt32(_prefix, 0);
+
+    /// <summary>The flags whose meaning is known.</summary>
+    public const CutsceneOptions KnownOptions = CutsceneOptions.StartFromPlay | CutsceneOptions.ReturnToPlay | CutsceneOptions.OthersAway;
+
+    /// <summary>What the header says about the game's camera and everybody who isn't in the cast.</summary>
+    public CutsceneOptions Options => (CutsceneOptions)Flags & KnownOptions;
+
+    /// <summary>
+    /// Turns one of the <see cref="Options"/> on or off; the other flags stay. The game writes up to six keyframes of its own behind the
+    /// scene's when its camera is asked for, so a file without that room gets it.
+    /// </summary>
+    public void SetOption(CutsceneOptions option, bool on)
+    {
+        if (option is not (CutsceneOptions.StartFromPlay or CutsceneOptions.ReturnToPlay or CutsceneOptions.OthersAway))
+        {
+            throw new ArgumentOutOfRangeException(nameof(option));
+        }
+
+        BitConverter.GetBytes(on ? Flags | (int)option : Flags & ~(int)option).CopyTo(_prefix, 0);
+        const int room = SpareKeyframes * CutsceneKeyframe.Size;
+        if (on && option != CutsceneOptions.OthersAway && _trailing.Length < room) Array.Resize(ref _trailing, room);
+    }
+
+    /// <summary>How many keyframes' room the game's own scenes have behind the last one.</summary>
+    private const int SpareKeyframes = 8;
 
     /// <summary>The number stored before the music name (meaning not known; 10 or 17 in scenes with music).</summary>
     public int AudioSetting => BitConverter.ToInt32(_prefix, 0x70);
@@ -280,6 +324,28 @@ public sealed class EditableCutscene
             case 2: actor.Z = value; break;
             default: throw new ArgumentOutOfRangeException(nameof(axis));
         }
+    }
+
+    /// <summary>
+    /// Why <paramref name="actor"/> can't be made by the scene (<paramref name="created"/>) or taken from the level, or null when it can.
+    /// The players' stand-ins are always made: the level has no object called Player.
+    /// </summary>
+    public string? CheckCreated(CutsceneActor actor, bool created)
+    {
+        CheckOwner(actor);
+        return !created && CutsceneActor.IsPlayerName(actor.Name)
+            ? $"{actor.Name} is a stand-in for a hero, which only the scene can make."
+            : null;
+    }
+
+    /// <summary>
+    /// Says whether the scene makes the cast member as it starts and takes them away at the end, or uses the object that stands there
+    /// (<see cref="CutsceneActor.IsCreated"/>).
+    /// </summary>
+    public void SetCreated(CutsceneActor actor, bool created)
+    {
+        Require(CheckCreated(actor, created));
+        actor.IsCreated = created;
     }
 
     public void SetFacing(CutsceneActor actor, double degrees)
