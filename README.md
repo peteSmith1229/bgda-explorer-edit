@@ -488,6 +488,10 @@ Alliance II files are read with the Dark Alliance formats for now.
     `low` in front of its name (`lowdrunk.vif`, `lowdrunk.tex`). Copy as the Far One, on a model's or texture's right-click menu, makes
     that copy from the file as it is, so do it before you put in a detailed one. For model props it takes Detailed Background
     Characters, on Executable Tuning's Enhancements tab.
+  - **Two names for one file**: Second Name…, on any entry's right-click menu, lets the game find the file under another name too, without a
+    second copy in the archive or in memory (the game's own archives do so). For a character of your own who has to walk in a cutscene: the
+    townspeople's classes can, and each asks for files of its own names. `Thief1` wants `thief_1.vif`, `thief_1.tex`, both with `low` in
+    front, `thv1_idle1.anm` and `walk.anm` from `thief1.lmp`. Replace either of the two later, and they are two files again.
 - **Tools** for the selected game are in the Tools menu, the Tools drop-down on the toolbar and the start page. For
   Dark Alliance: Executable Tuning (the XP each of the 40 levels needs, starting stats, feats and spells, items,
   monster HP, three-player co-op and difficulty scaling, enhancements, settings and saved state for new levels,

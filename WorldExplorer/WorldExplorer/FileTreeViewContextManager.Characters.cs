@@ -60,13 +60,36 @@ internal partial class FileTreeViewContextManager
     {
         var lmp = entry.LmpFileProperty;
         var name = AppearanceFiles.LowName(entry.Label);
-        lmp.AddEntry(name, GetEntryBytes(lmp, entry.Label));
+        lmp.AddSecondName(entry.Label, name);
         EditApplied();
         FindArchiveNode(lmp)?.ShowAddedEntry(name);
         ViewModel.Notifications.Success($"'{name}' added to {lmp.Name}",
             $"The game draws it in place of {entry.Label} beyond {BgdaExecutable.PropModelsNear} units from the camera: for people the heroes can talk to always, for " +
             $"one put in a level as a model with “{BgdaExecutable.PropModelsCardName}” on (Executable Tuning › Enhancements). It needs both a model and a " +
-            $"texture. {PendingArchive}");
+            $"texture. The archive keeps the file once, under both names. {PendingArchive}");
+    }
+
+    /// <summary>
+    /// Second Name…: the file is found under another name too, without a second copy. For a class of the game that asks for
+    /// files by names of its own (Thief1 wants thief_1.vif from thief1.lmp).
+    /// </summary>
+    public void GiveSecondName(LmpEntryTreeViewModel entry)
+    {
+        var lmp = entry.LmpFileProperty;
+        var nameDialog = new EntryNameDialog(entry.Label) { Owner = _window, Title = $"Second Name of {entry.Label}" };
+        if (nameDialog.ShowDialog() != true) return;
+        var name = nameDialog.EntryName;
+        if (lmp.HasEntry(name))
+        {
+            ViewModel.Notifications.Warning("Not added", $"{lmp.Name} already has {lmp.AddedEntryName(name)}.");
+            return;
+        }
+
+        lmp.AddSecondName(entry.Label, name);
+        EditApplied();
+        if (FindArchiveNode(lmp)?.ShowAddedEntry(name) is { } node) _window.RevealAndSelect(node);
+        ViewModel.Notifications.Success($"'{name}' is {entry.Label} too",
+            $"The archive keeps the file once, and the game loads it once. Replace either of them later, and they are two files again. {PendingArchive}");
     }
 
     public void ExportCharacterGltf(LmpEntryTreeViewModel entry)
