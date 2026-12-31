@@ -391,6 +391,10 @@ Alliance II files are read with the Dark Alliance formats for now.
     level's archive; a level without banks gets them. Names the level uses already for something else are renamed. What a
     conversation needs besides is listed (script functions, the character's own archive). New bank files have to go into
     the ISO beside the GOB.
+- **Ambient sounds** (Dark Alliance): what is heard in a level by itself, such as the Tavern's chatter, the elfsong lady or the Town's
+  cats. Right-click the level's archive and choose Ambient Sounds… to see them, change how many seconds pass between two, or take them out.
+  From Another Level… shows another level's, to take from; their clips come along in all five languages, in the level's voice banks beside
+  the GOB when you save, as with a conversation.
 - **Edit the game's text: the Quest Log and messages** (Dark Alliance): open `GTEXT.LMP` (in the game's data
   folder) and select `gtext.uni` (or any of its languages) for the Text view: every key with its text in English,
   French, German, Italian and Spanish side by side. GTEXT holds the texts every level has: the Quest Log's

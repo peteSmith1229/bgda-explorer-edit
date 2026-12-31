@@ -226,6 +226,7 @@ internal partial class FileTreeViewContextManager
                 if (inGob && ReferenceEquals(lmp, LevelArchive()))
                 {
                     Add("Copy a Conversation from Another Level…", "Icon.Kind.Dialog", () => CopyConversations(lmp));
+                    Add("Ambient Sounds…", "Icon.Play", () => EditAmbientSounds(lmp));
                 }
             }
 
@@ -787,6 +788,31 @@ internal partial class FileTreeViewContextManager
 
         ViewModel.Notifications.Success(plan.Trees == 1 ? "Conversation copied" : $"{plan.Trees} conversations copied",
             model.Summary + (plan.Notes.Count > 0 ? "\n" + string.Join("\n", plan.Notes) : ""));
+    }
+
+    /// <summary>
+    /// What is heard in the level by itself, and taking it from another one: ambient.bin and what the voice lists say. The clips themselves are
+    /// written beside the GOB when it is saved (World.Voices).
+    /// </summary>
+    private void EditAmbientSounds(LmpFile lmpFile)
+    {
+        if (ViewModel.World is not { WorldGob: { } gob } world) return;
+        var window = new AmbientSoundsWindow(ConversationCopyModel.Open(gob, world.FilePath), world.DataPath) { Owner = _window };
+        if (window.ShowDialog() != true || window.Result is not { } take) return;
+
+        foreach (var (extension, clip, bytes) in take.Clips) world.Voices.Add(extension, clip, bytes);
+        foreach (var (entry, bytes) in take.Files)
+        {
+            if (!lmpFile.HasEntry(entry)) lmpFile.AddEntry(entry, bytes);
+            else if (lmpFile.GetEntryBytes(entry) is not { } old || !old.AsSpan().SequenceEqual(bytes)) lmpFile.ReplaceEntry(entry, bytes);
+        }
+
+        EditApplied();
+        foreach (var (entry, _) in take.Files) FindArchiveNode(lmpFile)?.ShowAddedEntry(entry);
+        var clips = take.Clips.Select(c => c.Clip.Name).Distinct().Count();
+        ViewModel.Notifications.Success("New ambient sounds",
+            (clips > 0 ? $"{clips} clip{(clips == 1 ? " goes" : "s go")} in the voice banks beside the GOB when you save. " : "") +
+            string.Join(" ", take.Notes) + (take.Notes.Count > 0 ? " " : "") + PendingArchive);
     }
 
     /// <summary>Adds .lmp files to the open GOB as archives the level loads.</summary>
