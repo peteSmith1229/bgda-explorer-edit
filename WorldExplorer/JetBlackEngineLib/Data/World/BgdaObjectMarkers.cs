@@ -72,7 +72,8 @@ public static class BgdaObjectMarkers
             ["Lamp"] = BgdaMarkerKind.Effect,
             ["SignalFire"] = BgdaMarkerKind.Effect,
             ["Steam"] = BgdaMarkerKind.Effect,
-            ["WaterSpout"] = BgdaMarkerKind.Effect,
+            [LevelObjects.WaterSpoutClass] = BgdaMarkerKind.Effect,
+            [LevelObjects.FishClass] = BgdaMarkerKind.Effect,
             ["ForceField"] = BgdaMarkerKind.Effect,
 
             // traps

@@ -50,7 +50,7 @@ public static class BgdaWaitingMonsters
 
     /// <summary>An object the game makes and puts in the world, where a cutscene can take it.</summary>
     private static bool InWorld(ObjectData o) =>
-        o.Floats.Length >= 3 && BgdaObjectClasses.Find(o.Name)?.Kind is { } kind && kind is not (BgdaObjectKind.PlayerStart or BgdaObjectKind.Light);
+        o.Floats.Length >= 3 && (BgdaObjectClasses.Find(o.Name) ?? BgdaAddedClasses.Find(o.Name))?.Kind is { } kind && kind is not (BgdaObjectKind.PlayerStart or BgdaObjectKind.Light);
 
     /// <summary>
     /// The level object each cast member takes when the cutscene starts, in cast order: null for a member that takes none, or is made for the cutscene.

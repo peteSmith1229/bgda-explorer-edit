@@ -37,6 +37,20 @@
     <Compile Include="..\WorldExplorer\AreaBuilderDoor.cs" Link="AreaBuilderDoor.cs" />
     <!-- and what the level view says of an object's prompt and deathScript -->
     <Compile Include="..\WorldExplorer\LevelObjectNotes.cs" Link="LevelObjectNotes.cs" />
+    <!-- and the patches it puts into the executable for a cat or a fountain fish (LevelItemPropCheck finds the item names with ItemEditorModel) -->
+    <Compile Include="..\WorldExplorer\LevelItemPropCheck.cs" Link="LevelItemPropCheck.cs" />
+    <Compile Include="..\WorldExplorer\ItemEditorModel.Corrosive.cs" Link="ItemEditorModel.Corrosive.cs" />
+    <Compile Include="..\WorldExplorer\ItemEditorModel.Glow.cs" Link="ItemEditorModel.Glow.cs" />
+    <Compile Include="..\WorldExplorer\ItemEditorModel.ItemProp.cs" Link="ItemEditorModel.ItemProp.cs" />
+    <Compile Include="..\WorldExplorer\ItemEditorModel.Models.cs" Link="ItemEditorModel.Models.cs" />
+    <Compile Include="..\WorldExplorer\ItemEditorModel.ShopExtras.cs" Link="ItemEditorModel.ShopExtras.cs" />
+    <Compile Include="..\WorldExplorer\ItemEditorModel.WhoMayUse.cs" Link="ItemEditorModel.WhoMayUse.cs" />
+    <Compile Include="..\WorldExplorer\ItemEditorModel.WisdomCharisma.cs" Link="ItemEditorModel.WisdomCharisma.cs" />
+    <Compile Include="..\WorldExplorer\ItemEditorModel.cs" Link="ItemEditorModel.cs" />
+    <Compile Include="..\WorldExplorer\Infrastructure\NumberText.cs" Link="NumberText.cs" />
+    <Compile Include="..\WorldExplorer\LevelPatch.cs" Link="LevelPatch.cs" />
+    <Compile Include="..\WorldExplorer\LevelCatCheck.cs" Link="LevelCatCheck.cs" />
+    <Compile Include="..\WorldExplorer\LevelFishCheck.cs" Link="LevelFishCheck.cs" />
     <!-- and what Executable Tuning's New Areas tab does -->
     <Compile Include="..\WorldExplorer\NewAreasModel.cs" Link="NewAreasModel.cs" />
     <Compile Include="..\WorldExplorer\ConversationCopyModel.cs" Link="ConversationCopyModel.cs" />

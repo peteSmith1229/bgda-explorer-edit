@@ -126,7 +126,7 @@ public static class BgdaTalking
                     $"{other.GetProperty("callName")}: the game matches callNames exactly, capitals too.");
             }
 
-            if (objects.Any(o => o.Name == callName) || BgdaObjectClasses.Find(callName) != null)
+            if (objects.Any(o => o.Name == callName) || (BgdaObjectClasses.Find(callName) ?? BgdaAddedClasses.Find(callName)) != null)
             {
                 return new BgdaTalkTarget(BgdaTalkTargetKind.ClassName, null,
                     $"No object has callName={callName}: {callName} is a class. A callName is the name in an " +

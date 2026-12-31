@@ -190,7 +190,7 @@ public class BgdaPropsTests
         {
             ("three players", (e, on) => { if (on) e.EnableThreePlayers(); else e.DisableThreePlayers(); }),
             ("spells", (e, on) => { if (on) e.SetBorrowedSpells(BorrowedSpells.All.ToDictionary(s => s, s => BorrowedSpells.Info(s).Default), BgdaExecutable.EnemyAiParts); else e.RemoveBorrowedSpells(); }),
-            ("cats", (e, on) => e.SetFriendlyCats(on)), ("beholders", (e, on) => e.SetMiniBeholders(on)), ("spiders", (e, on) => e.SetSpiders(on)),
+            ("cats", (e, on) => e.SetFriendlyCats(on)), ("fish", (e, on) => e.SetSpittingFish(on)), ("beholders", (e, on) => e.SetMiniBeholders(on)), ("spiders", (e, on) => e.SetSpiders(on)),
             ("champions", (e, on) => e.SetChampions(on)), ("shadows", (e, on) => e.SetShadows(on)), ("wyrmlings", (e, on) => e.SetWyrmlings(on)),
             ("flags", (e, on) => { if (on) e.SetMoreFlags(Enumerable.Range(1, 45).Select(i => $"quest{i:00}").ToList()); else e.RemoveMoreFlags(); }),
             ("rows", (e, on) => { if (on) e.SetLevelRows(Rows()); else e.RemoveLevelRows(); }),

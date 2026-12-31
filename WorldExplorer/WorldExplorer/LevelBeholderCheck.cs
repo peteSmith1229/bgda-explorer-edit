@@ -55,7 +55,7 @@ public static class LevelObjectChecks
     /// <summary>
     /// The note for an object of <paramref name="className"/> with <paramref name="properties"/>: an ItemProp's item
     /// (LevelItemPropCheck), a Beholder's size (LevelBeholderCheck), a Dragon's (LevelWyrmlingCheck: Ciraxis or a wyrmling of a
-    /// size), a Cat's ways, coat and talking (LevelCatCheck), a spider's
+    /// size), a Cat's ways, coat and talking (LevelCatCheck), where a spittingFish's jet lands (LevelFishCheck), a spider's
     /// kind (LevelSpiderCheck: Sword, Phase, both or ordinary); then, for a ghost or an object with a shadow=, whether it is a
     /// Shadow (LevelShadowCheck); then, for one of the kinds that can be Champions or an object with a champion=, what that
     /// makes it (LevelChampionCheck); null for any other object.
@@ -68,6 +68,7 @@ public static class LevelObjectChecks
             LevelObjects.BeholderClass => LevelBeholderCheck.Describe(properties, remembered, dataFolders),
             LevelObjects.DragonClass => LevelWyrmlingCheck.Describe(properties, remembered, dataFolders),
             LevelObjects.CatClass => LevelCatCheck.Describe(properties, remembered, dataFolders),
+            LevelObjects.FishClass => LevelFishCheck.Describe(properties, remembered, dataFolders),
             LevelObjects.SmallSpiderClass or LevelObjects.SpiderClass =>
                 LevelSpiderCheck.Describe(className, properties, remembered, dataFolders),
             _ => null

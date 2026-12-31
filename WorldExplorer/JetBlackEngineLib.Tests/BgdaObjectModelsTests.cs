@@ -102,7 +102,8 @@ public class BgdaObjectModelsTests
     [TestCase("Blocker", BgdaMarkerKind.Logic)]
     [TestCase("PokeReflector", BgdaMarkerKind.Logic)]
     [TestCase("charAmbient_Light", BgdaMarkerKind.Light)]
-    [TestCase("spittingFish", BgdaMarkerKind.Unknown)]
+    [TestCase("WaterSpout", BgdaMarkerKind.Effect)]
+    [TestCase("spittingFish", BgdaMarkerKind.Effect)] // a class of Spitting Fish's (BgdaAddedClasses)
     [TestCase("Zap", BgdaMarkerKind.Unknown)]
     public void EachObjectHasTheMarkerForWhatItIs(string name, BgdaMarkerKind kind)
     {
@@ -112,7 +113,7 @@ public class BgdaObjectModelsTests
     [Test]
     public void EveryClassTheGameCreatesHasAMarker()
     {
-        foreach (var c in BgdaObjectClasses.All)
+        foreach (var c in BgdaObjectClasses.All.Concat(BgdaAddedClasses.All))
         {
             Assert.That(BgdaObjectMarkers.KindOf(c.Name), Is.Not.EqualTo(BgdaMarkerKind.Unknown), c.Name);
         }

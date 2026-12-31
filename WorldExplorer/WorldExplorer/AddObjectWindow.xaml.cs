@@ -23,12 +23,12 @@ namespace WorldExplorer;
 /// object. Then where it goes, which way it faces and its properties. An
 /// ItemProp's item= property is checked as it is typed (LevelItemPropCheck),
 /// a Beholder's scale= (LevelBeholderCheck) and a Cat's type= and color=
-/// (LevelCatCheck), a spider's sword=, phase= and brood= (LevelSpiderCheck), a monster's champion= (LevelChampionCheck), a ghost's shadow= (LevelShadowCheck) and a Dragon's scale= (LevelWyrmlingCheck). Mini Beholder is a Beholder that starts with scale=50
+/// (LevelCatCheck), a spittingFish's drop= and distance= (LevelFishCheck), a spider's sword=, phase= and brood= (LevelSpiderCheck), a monster's champion= (LevelChampionCheck), a ghost's shadow= (LevelShadowCheck) and a Dragon's scale= (LevelWyrmlingCheck). Mini Beholder is a Beholder that starts with scale=50
 /// (the Mini Beholders patch, Executable Tuning: Enhancements); Sitting Cat is a Cat that starts with type=1; Sword Spider and
 /// Phase Spider are a SmallSpider with sword=1 or phase=1, and their giant kinds a Spider; Broodmother is a Spider with
 /// brood=1 and Sword Broodmother one with brood=1 and sword=1 (the spiders patch: Sword, Phase &amp; Broodmother Spiders); Champion Kobold
 /// and the like are each of the ordinary kinds that read their properties with champion=1, always a Champion (Champion Monsters); Shadow is a GhostMale with shadow=1 (Shadows); White Dragon Wyrmling is a Dragon with scale=33 (White Dragon Wyrmlings). Adding a cat puts Friendly Cats into the executable
-/// (LevelView.PutFriendlyCatsIn). A model from an archive whose model has parts to pick (a bar patron's tankard, hats and
+/// and adding a spittingFish (a class the game hasn't: BgdaAddedClasses) puts Spitting Fish in (LevelView.PutPatchIn). A model from an archive whose model has parts to pick (a bar patron's tankard, hats and
 /// hair: VifMeshOptions) offers them as choices; the ones ticked go into its animMask= property.
 /// The classes are listed by group (BgdaObjectGroups: characters, monsters,
 /// containers…), each with what it is and how the game's levels use it
@@ -84,7 +84,7 @@ public partial class AddObjectWindow : Window
         _discArchives = BgdaDisc.Archives(version);
         _propertiesHint = PropertiesHint.Text;
 
-        var choices = BgdaObjectClasses.All
+        var choices = BgdaObjectClasses.All.Concat(BgdaAddedClasses.All)
             .Select(c => new ClassChoice(c, KindName(c.Kind), Where(c.Archive), BgdaObjectGroups.Of(c.Name),
                 BgdaObjectGroups.Description(c.Name)))
             .ToList();
@@ -491,6 +491,22 @@ public partial class AddObjectWindow : Window
         {
             intro = "A cat that wanders: it stands, walks, gallops and sits down by itself (type=1 makes it sit for good: see " +
                     $"{SittingCatTitle}). " + CatIntro;
+        }
+        else if (c.Name == LevelObjects.FishClass)
+        {
+            intro = "The jet of water one of Town's stone fish spouts: thin and smooth, with rings on the water where it lands. The game's own " +
+                    $"levels place it but the game never had it: {JetBlackEngineLib.Data.Executable.BgdaExecutable.SpittingFishName} gives it the class, " +
+                    "and adding a fish puts that into the executable the note below is checked against. Place it at the mouth; the statue is part of " +
+                    $"the level. drop= is how far below the mouth the water is ({JetBlackEngineLib.Data.Executable.BgdaExecutable.FishDrop} without it, " +
+                    "as in Town), and distance= how far out the jet lands " +
+                    $"({JetBlackEngineLib.Data.Executable.BgdaExecutable.FishDistance} without it). It spouts 135° on from its facing: at 0° " +
+                    "towards 135°, and to spout towards 0°, face it 225°. EU version only. ";
+        }
+        else if (c.Name == LevelObjects.WaterSpoutClass)
+        {
+            intro = "The sewers' outfall: a wide, gushing spray that falls 56 units, too much for a fountain. For a thin, calm jet see " +
+                    $"{LevelObjects.FishClass}. With {JetBlackEngineLib.Data.Executable.BgdaExecutable.SpittingFishName} in the executable, a " +
+                    "WaterSpout placed in Town becomes a fish. ";
         }
 
         // one of the ordinary kinds as itself: it may be a Champion by chance

@@ -184,6 +184,7 @@ public class BgdaPool4Tests
         exe.SetBorrowedSpells(BorrowedSpells.All.ToDictionary(s => s, BorrowedSpells.TestSettings), FeatPatch.EnemyAiParts);
         exe.SetMiniBeholders(true);
         exe.SetFriendlyCats(true);
+        exe.SetSpittingFish(true);
         exe.SetWisdomCharisma(true);
         exe.SetWhoMayUse(true);
         exe.SetDifficultyScaling(BgdaExecutable.StockDifficulty());
