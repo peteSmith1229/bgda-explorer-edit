@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.CutScenes;
+using JetBlackEngineLib.Data.Scripting;
 
 namespace JetBlackEngineLib.Data.World;
 
@@ -15,11 +16,13 @@ namespace JetBlackEngineLib.Data.World;
 /// <item>Every other creature whose byte is 0 gets 2 for the cutscene (FUN_0011D9A0); with the cutscene's flag 8, every creature whose byte isn't 1
 /// gets 2 (0x00157CA8).</item>
 /// <item>When it ends (FUN_001581F0) the members taken get 0, and then every creature with 2 gets 0 (0x001292E8, or 0x00157CE8 with flag 8).</item>
+/// <item>A conversation does the same without a cast: startDialog (FUN_001880A0) gives 2 to every creature whose byte is 0, and as its last box closes
+/// (0x001888EC) every creature with 2 gets 0. Seen in THIEVES2 as Karne talked: a giant rat without <c>wait=</c> had 2 (31 December 2026).</item>
 /// </list>
-/// So <c>wait=1</c> wakes only by being in a cutscene's cast at its place; <c>wait=2</c> wakes at the end of any cutscene; anything else, and
-/// <c>hide=</c>, by being in a cast or at the end of a cutscene with flag 8. In the game's own levels each waiting monster is woken one of these ways,
+/// So <c>wait=1</c> wakes only by being in a cutscene's cast at its place; <c>wait=2</c> wakes at the end of any cutscene or conversation; anything
+/// else, and <c>hide=</c>, by being in a cast or at the end of a cutscene with flag 8. In the game's own levels each waiting monster is woken one of these ways,
 /// but for the five bosses that are poked and a Thief in CSEWER1 that nothing wakes. Only the level archive's cutscenes are looked at, and whether
-/// anything plays them isn't.
+/// anything plays them isn't, nor whether anything starts the conversations of a level script that has some.
 /// </summary>
 public static class BgdaWaitingMonsters
 {
@@ -92,6 +95,11 @@ public static class BgdaWaitingMonsters
         return MathF.Sqrt(dx * dx + dy * dy);
     }
 
+    /// <summary>Whether the level script starts any conversation: the end of one wakes <c>wait=2</c>.</summary>
+    private static bool HasConversation(BgdaLevelCheckInput input) =>
+        input.Entry("script.scr") is { Length: > 0 } bytes && ScriptImage.TryRead(bytes, out var script, out _) &&
+        script!.Externals.Contains("startDialog");
+
     /// <summary>Waiting monsters nothing in the level wakes: a warning for each (a note for <c>hide=</c>, which the game's own CSEWER1 has).</summary>
     public static IEnumerable<BgdaLevelIssue> Check(BgdaLevelCheckInput input)
     {
@@ -106,11 +114,12 @@ public static class BgdaWaitingMonsters
             cutscenes.Add((entry, cutscene, Takes(cutscene, input.Objects, input.LevelName)));
         }
 
+        var conversation = HasConversation(input);
         foreach (var o in waiting)
         {
             var wait = Wait(o);
-            if (cutscenes.Any(c => wait == 2 || (wait != 1 && (c.Cutscene.Flags & HoldAllFlag) != 0) ||
-                                   c.Takes.Any(t => ReferenceEquals(t, o)))) continue;
+            if (wait == 2 && (conversation || cutscenes.Count > 0)) continue;
+            if (cutscenes.Any(c => (wait != 1 && (c.Cutscene.Flags & HoldAllFlag) != 0) || c.Takes.Any(t => ReferenceEquals(t, o)))) continue;
 
             var hidden = IsHidden(o);
             var key = hidden ? "hide" : "wait";
@@ -118,13 +127,19 @@ public static class BgdaWaitingMonsters
             string text;
             if (cutscenes.Count == 0)
             {
-                text = $"{name} has {key}={o.GetProperty(key)}, but the level has no cutscene to wake it, so it never fights. Take {key}= off.";
+                text = wait == 2
+                    ? $"{name} has wait=2, but the level has no cutscene or conversation whose end would wake it, so it never fights. Take wait= off."
+                    : $"{name} has {key}={o.GetProperty(key)}, but the level has no cutscene to wake it, so it never fights. " +
+                      (conversation && !hidden
+                          ? "Make it wait=2, which wakes at the end of the first conversation, or take wait= off."
+                          : $"Take {key}= off.");
             }
             else
             {
                 text = $"{name} has {key}={o.GetProperty(key)}, but no cutscene's cast takes it (a member within {CastReach:0} units of it), so nothing " +
                        $"wakes it and it never fights.{Nearest(o, cutscenes)} Add it to a cutscene's cast at its place (Cutscene view: copy a cast " +
-                       $"row, then set the copy's X, Y and Z to {o.Floats[0]:0}, {o.Floats[1]:0}, {o.Floats[2]:0}), or take {key}= off.";
+                       $"row, then set the copy's X, Y and Z to {o.Floats[0]:0}, {o.Floats[1]:0}, {o.Floats[2]:0}), " +
+                       (hidden ? "or take hide= off." : "make it wait=2 (it then wakes at the end of any cutscene or conversation), or take wait= off.");
             }
 
             yield return new BgdaLevelIssue(hidden ? BgdaLevelIssueKind.Note : BgdaLevelIssueKind.Warning, "Cutscenes", text,
