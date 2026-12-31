@@ -437,7 +437,7 @@ public sealed class BgdaLevelBudget
             {
                 if (!classes.TryGetValue(o.Name, out var cu))
                 {
-                    cu = new BgdaClassUse(o.Name, BgdaObjectClasses.Find(o.Name));
+                    cu = new BgdaClassUse(o.Name, BgdaObjectClasses.Find(o.Name) ?? BgdaAddedClasses.Find(o.Name));
                     classes[o.Name] = cu;
                     order.Add(cu);
                 }
@@ -691,7 +691,7 @@ public sealed class BgdaLevelBudget
         var notCreated = 0;
         foreach (var name in classNames)
         {
-            var cls = BgdaObjectClasses.Find(name);
+            var cls = BgdaObjectClasses.Find(name) ?? BgdaAddedClasses.Find(name);
             if (cls == null) continue;
             if (Place(used, cls.Size) < 0)
             {

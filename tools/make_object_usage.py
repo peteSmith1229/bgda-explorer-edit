@@ -11,6 +11,7 @@ shows it under each class ("The game's levels have 114, in 18 levels (...). Thei
 
 Which GOBs are levels, and which classes there are (and in what order), come from BgdaObjectClasses.cs: a GOB
 is a level if its name contains a name in LevelTable, as the game decides. OLD, SAVE, SHELLS1 and TEST aren't.
+After the game's own classes come those WorldExplorer's patches add (ADDED).
 
 Needs Python 3.8 or later and nothing else.
 """
@@ -23,6 +24,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WORLD = os.path.join(HERE, '..', 'WorldExplorer', 'JetBlackEngineLib', 'Data', 'World')
+
+# classes the game's levels name but its object factory lacks, until one of WorldExplorer's patches adds them (BgdaAddedClasses.cs)
+ADDED = ['spittingFish']
 
 
 def zstring(data, offset):
@@ -170,6 +174,7 @@ def main():
         src = f.read()
     level_names = re.findall(r'\("(\w+)", \d+\),?\n', src[src.index('LevelTable'):])
     classes = re.findall(r'new\("([^"]+)", \d+,', src)
+    classes += [name for name in ADDED if classes and name not in classes]
     if not level_names or not classes:
         sys.exit(f"Couldn't read the level table or the classes from {args.classes}.")
 

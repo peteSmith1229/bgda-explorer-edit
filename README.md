@@ -241,6 +241,16 @@ Alliance II files are read with the Dark Alliance formats for now.
     the cat stand up and wander). An executable with the first version of Friendly Cats is updated the same way.
     A notification says when it's been written, and the note under a cat's properties says whether the
     executable has it.
+    **spittingFish** is the jet of water Town's stone fish spout: thin and smooth, with rings on the water where it
+    lands. The game's own Town and CutTown each place four, but the game never had the class, so its fountain is
+    dry. Adding one (or pasting, duplicating, or applying changes to one) puts **Spitting Fish** into the executable,
+    as for cats, and then the game's own four work too. Place the object at the mouth: the statue is part of the
+    level. `drop=` is how far below the mouth the water is (41 without it, as in Town) and `distance=` how far out the
+    jet lands (50 without it), both whole numbers in the level's units. It spouts 135° on from its facing, as the
+    game's own are turned: to spout towards 0°, face it 225°. The note under its properties says where it lands, and
+    what is wrong: the patch not in the executable, `Drop=41` (the game wants `drop=` exactly), or a value that isn't
+    above 0. The sewers' `WaterSpout` stays as it was, except in Town: there one becomes a fish, so that saved games in
+    which Town was stored with WaterSpouts come right. EU version only.
   - **A model from an archive** shows any model in one of the GOB's archives with a texture and an animation
     that loops, e.g. `barpatron.vif`, `bp_costume3.tex` and `bp_drinking1.anm` from `tman2.lmp`. This is a
     `UserParamProp` object. It can't talk, walk or fight; that needs a class (e.g. `TownMale1`, whose model
@@ -1007,7 +1017,7 @@ Alliance II files are read with the Dark Alliance formats for now.
 
   In Rendered mode, objects with no model of their own get their marker: player starts, flames, doors, traps and
   game logic such as blockers and timers. Lights and triggers keep their own shapes in every mode. A yellow cube
-  is a name the game's object factory doesn't create (e.g. `spittingFish`), and a red cube a model that couldn't
+  is a name the game's object factory doesn't create (e.g. `Zap`), and a red cube a model that couldn't
   be loaded. Settings shows the colours; changing the mode redraws the open level's objects without reloading it.
 - Entries without a decoder, or that fail to decode, are shown in Details as a hex dump of their first 256
   bytes. Change Hex dump length in Settings (16 to 1,048,576 bytes) to see more or less of them.

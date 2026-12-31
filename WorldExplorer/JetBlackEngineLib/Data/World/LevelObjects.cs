@@ -303,6 +303,56 @@ public static class LevelObjects
     }
 
     /// <summary>
+    /// The fountain fish's class: the game's Town, CutTown and SHELLS1 place some, but its object factory has none until Spitting Fish
+    /// (BgdaExecutable.Fish.cs) gives it the class. The object is only the jet: Town's stone fish are part of the level itself.
+    /// </summary>
+    public const string FishClass = "spittingFish";
+
+    /// <summary>The sewers' outfall, whose code the fish shares. With Spitting Fish in, one in the level "town" becomes a fish.</summary>
+    public const string WaterSpoutClass = "WaterSpout";
+
+    /// <summary>The properties Spitting Fish reads: how far below the mouth the jet lands, and how far out.</summary>
+    public const string FishDropKey = "drop", FishDistanceKey = "distance";
+
+    /// <summary>The value of a fish's first drop= as the patch reads it (FUN_0012CB48: C's atoi); null when it has none.</summary>
+    public static int? FishDropValue(IEnumerable<string> properties) => FirstIntValue(properties, FishDropKey);
+
+    /// <summary>The value of a fish's first distance= as the patch reads it; null when it has none.</summary>
+    public static int? FishDistanceValue(IEnumerable<string> properties) => FirstIntValue(properties, FishDistanceKey);
+
+    /// <summary>
+    /// What in a fish's <paramref name="properties"/> looks meant for its drop or distance but isn't read as meant: a second drop= or distance=
+    /// (only the first counts), "Drop=", "drop =", " drop=" (the game wants the names exactly), or a value that isn't above 0.
+    /// </summary>
+    public static IReadOnlyList<string> FishUnread(IEnumerable<string> properties)
+    {
+        var problems = new List<string>();
+        var list = properties as IReadOnlyCollection<string> ?? properties.ToList();
+        foreach (var key in new[] { FishDropKey, FishDistanceKey })
+        {
+            var found = false;
+            foreach (var property in list)
+            {
+                if (IsKeyProperty(property, key))
+                {
+                    if (found) problems.Add($"Only the first {key}= counts: the game doesn't read \"{property}\".");
+                    else if (Atoi(property[(key.Length + 1)..]) <= 0)
+                        problems.Add($"\"{property}\" isn't a whole number above 0, so the jet lands as without {key}=.");
+                    found = true;
+                    continue;
+                }
+
+                var equals = property.IndexOf('=');
+                var name = equals < 0 ? property : property[..equals];
+                if (name.Trim().Equals(key, StringComparison.OrdinalIgnoreCase))
+                    problems.Add($"The game doesn't read \"{property}\": it wants {key}= exactly (lower case, no spaces).");
+            }
+        }
+
+        return problems;
+    }
+
+    /// <summary>
     /// The spiders' classes: SmallSpider and Spider (the giant one). With the spiders patch in the executable
     /// (BgdaExecutable.Spiders.cs), sword=1 makes one a Sword Spider and phase=1 a Phase Spider, and brood=1 makes a Spider a
     /// Broodmother.

@@ -14,7 +14,7 @@ public class BgdaObjectGroupsTests
     [Test]
     public void EveryClassHasAGroupAndALine()
     {
-        foreach (var c in BgdaObjectClasses.All)
+        foreach (var c in BgdaObjectClasses.All.Concat(BgdaAddedClasses.All))
         {
             var line = BgdaObjectGroups.Description(c.Name);
             Assert.That(line, Is.Not.Empty, c.Name);
@@ -92,8 +92,8 @@ public class BgdaObjectGroupsTests
     {
         Assert.That(BgdaObjectUsage.LevelCount, Is.EqualTo(49));
         foreach (var name in BgdaObjectUsage.ByClass.Keys)
-            Assert.That(BgdaObjectClasses.Find(name), Is.Not.Null, name);
-        Assert.That(BgdaObjectUsage.ByClass.Count, Is.EqualTo(163));
+            Assert.That(BgdaObjectClasses.Find(name) ?? BgdaAddedClasses.Find(name), Is.Not.Null, name);
+        Assert.That(BgdaObjectUsage.ByClass.Count, Is.EqualTo(164), "163 of the game's classes, and spittingFish");
 
         var chest = BgdaObjectUsage.ByClass["Chest"];
         Assert.That(chest.Objects, Is.EqualTo(114));
@@ -104,8 +104,12 @@ public class BgdaObjectGroupsTests
         Assert.That(BgdaObjectUsage.ByClass["Player1"].Levels, Has.Count.EqualTo(48));
         Assert.That(BgdaObjectUsage.ByClass.ContainsKey("Cat"), Is.False);
 
+        var fish = BgdaObjectUsage.ByClass[LevelObjects.FishClass];
+        Assert.That(fish.Objects, Is.EqualTo(8));
+        Assert.That(fish.Levels, Is.EquivalentTo(new[] { "CUTTOWN", "TOWN" }));
+
         // every class no level uses says so in its line, and every class one uses doesn't
-        foreach (var c in BgdaObjectClasses.All)
+        foreach (var c in BgdaObjectClasses.All.Concat(BgdaAddedClasses.All))
         {
             var says = BgdaObjectGroups.Description(c.Name).Contains("No level uses it.");
             Assert.That(says, Is.EqualTo(!BgdaObjectUsage.ByClass.ContainsKey(c.Name)), c.Name);

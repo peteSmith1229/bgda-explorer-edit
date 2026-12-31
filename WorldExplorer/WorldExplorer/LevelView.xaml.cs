@@ -729,7 +729,7 @@ public partial class LevelView
                 "It has no visual (some object types, such as black lights, render nothing).");
         }
 
-        PutFriendlyCatsIn(pasted, _lvm.MainViewModel.World?.DataPath, Notifications);
+        PutPatchIn(pasted, _lvm.MainViewModel.World?.DataPath, Notifications);
     }
 
     private void AddObject_Click(object sender, RoutedEventArgs e) => AddObject();
@@ -806,26 +806,33 @@ public partial class LevelView
 
         Notifications?.Success($"{added.Name} added to {_lvm.WorldNode.Label}",
             "Save the GOB (Ctrl+S) to write it into the level.");
-        PutFriendlyCatsIn(added, _lvm.MainViewModel.World?.DataPath, Notifications);
+        PutPatchIn(added, _lvm.MainViewModel.World?.DataPath, Notifications);
     }
 
     /// <summary>
-    /// When <paramref name="obj"/> is a Cat, puts Friendly Cats into the executable the level view checks against
-    /// (LevelCatCheck: the one last opened or saved in Executable Tuning, or SLES_506.72 next to the game's data), so cats
-    /// don't stop the heroes talking and color= picks a cat's coat; says what it did, and nothing when the executable has it
-    /// already. Called when a cat is added, pasted or duplicated, and when a cat's changes are applied.
+    /// When <paramref name="obj"/> is a Cat or a spittingFish, puts the patch it needs into the executable the level view checks
+    /// against (LevelPatch: the one last opened or saved in Executable Tuning, or SLES_506.72 next to the game's data): Friendly
+    /// Cats, so cats don't stop the heroes talking and color= picks a cat's coat, or Spitting Fish, without which the game makes
+    /// nothing of a fish. Says what it did, and nothing when the executable has it already. Called when such an object is added,
+    /// pasted or duplicated, and when its changes are applied.
     /// </summary>
-    internal static void PutFriendlyCatsIn(ObjectData? obj, string? dataPath, NotificationService? notifications)
+    internal static void PutPatchIn(ObjectData? obj, string? dataPath, NotificationService? notifications)
     {
-        if (obj?.Name?.Trim() != LevelObjects.CatClass) return;
-        var result = LevelCatCheck.PutFriendlyCatsIn(App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
+        var patch = obj?.Name?.Trim() switch
+        {
+            LevelObjects.CatClass => LevelCatCheck.Patch,
+            LevelObjects.FishClass => LevelFishCheck.Patch,
+            _ => null
+        };
+        if (patch == null) return;
+        var result = patch.PutIn(App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
             new[] { dataPath, App.Settings.Get("Files.DataPath", "") });
         switch (result.Outcome)
         {
-            case FriendlyCatsOutcome.PutIn:
+            case LevelPatchOutcome.PutIn:
                 notifications?.Success(result.Title, result.Message);
                 break;
-            case FriendlyCatsOutcome.NotPutIn:
+            case LevelPatchOutcome.NotPutIn:
                 notifications?.Warning(result.Title, result.Message);
                 break;
         }
@@ -889,7 +896,7 @@ public partial class LevelView
                 ObjectSelected(vod);
             }
 
-            PutFriendlyCatsIn(clone, _lvm.MainViewModel.World?.DataPath, Notifications);
+            PutPatchIn(clone, _lvm.MainViewModel.World?.DataPath, Notifications);
             return;
         }
 

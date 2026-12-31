@@ -96,7 +96,7 @@ public static class BgdaObjectGroups
         return text;
     }
 
-    /// <summary>Every class of <see cref="BgdaObjectClasses.All"/> with its group and description.</summary>
+    /// <summary>Every class of <see cref="BgdaObjectClasses.All"/> and <see cref="BgdaAddedClasses.All"/> with its group and description.</summary>
     private static readonly Dictionary<string, (BgdaObjectGroup Group, string Description)> Info = Build();
 
     private static Dictionary<string, (BgdaObjectGroup, string)> Build()
@@ -308,7 +308,8 @@ public static class BgdaObjectGroups
             ("BTube", "A blue tube (btube.lmp)." + unused),
             ("GTube", "A green tube (gtube.lmp)." + unused),
             ("Steam", "Steam (the sewers)."),
-            ("WaterSpout", "A spout of water (the sewers)."));
+            (LevelObjects.WaterSpoutClass, "A spout of water (the sewers)."),
+            (LevelObjects.FishClass, "A calm fountain jet, for Town's stone fish (Spitting Fish, put in when you add one)."));
 
         Add(BgdaObjectGroup.LevelLogic,
             ("Player1", "Where the heroes appear: from= names the level they come from; default=1 marks the usual start."),

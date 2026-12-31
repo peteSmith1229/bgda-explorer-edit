@@ -239,7 +239,7 @@ public static class BgdaLevelCheck
                     Add(BgdaLevelIssueKind.Warning, "Levels", $"{name} is for coming from \"{from}\", which the game doesn't have.", at);
             }
 
-            var cls = BgdaObjectClasses.Find(o.Name);
+            var cls = BgdaObjectClasses.Find(o.Name) ?? BgdaAddedClasses.Find(o.Name);
             if (cls == null && !IsLevelLight(o.Name) && !StockNames.Contains(o.Name))
             {
                 Add(BgdaLevelIssueKind.Warning, "Objects",
@@ -517,7 +517,7 @@ public static class BgdaLevelCheck
     }
 
     /// <summary>Names stock levels have that the object factory makes nothing of (not typing mistakes).</summary>
-    private static readonly HashSet<string> StockNames = new(StringComparer.Ordinal) { "Zap", "spittingFish" };
+    private static readonly HashSet<string> StockNames = new(StringComparer.Ordinal) { "Zap" };
 
     /// <summary>The level-lighting entries objects.ob holds beside the real objects.</summary>
     private static bool IsLevelLight(string name) =>

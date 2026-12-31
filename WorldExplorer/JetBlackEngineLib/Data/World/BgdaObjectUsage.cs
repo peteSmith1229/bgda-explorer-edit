@@ -264,6 +264,7 @@ public static class BgdaObjectUsage
         ["Bush"] = new(269, new[] { "SWAMP2", "CHELIMB1" }, Array.Empty<string>()),
         ["HutCloth"] = new(18, new[] { "SWAMP2", "CHELIMB1" }, Array.Empty<string>()),
         ["WaterStair"] = new(1, new[] { "TEMPLE1" }, Array.Empty<string>()),
-        ["VineDoor"] = new(1, new[] { "SWAMP1" }, Array.Empty<string>())
+        ["VineDoor"] = new(1, new[] { "SWAMP1" }, Array.Empty<string>()),
+        ["spittingFish"] = new(8, new[] { "CUTTOWN", "TOWN" }, Array.Empty<string>())
     };
 }

@@ -298,8 +298,9 @@ public partial class LevelObjectPropertiesArea : UserControl
     /// <summary>
     /// For an ItemProp, says what the game lays in the level with the properties as typed (LevelItemPropCheck); for a Beholder,
     /// whether it is Xantam or a mini beholder and how big (LevelBeholderCheck); for a Cat, whether it wanders or sits, its
-    /// coat and whether it stops the heroes talking (LevelCatCheck); for any object, how wide its prompt is on its line and when its
-    /// deathScript runs (LevelObjectNotes); and what is wrong with them. Hidden for other objects.
+    /// coat and whether it stops the heroes talking (LevelCatCheck); for a spittingFish, where its jet lands (LevelFishCheck);
+    /// for any object, how wide its prompt is on its line and when its deathScript runs (LevelObjectNotes); and what is wrong
+    /// with them. Hidden for other objects.
     /// </summary>
     private void UpdateItemPropNote()
     {
@@ -491,8 +492,8 @@ public partial class LevelObjectPropertiesArea : UserControl
 
         if (appliedObject != null)
         {
-            // a cat (one placed before WorldExplorer did this too): Friendly Cats into the executable, and the note says so
-            LevelView.PutFriendlyCatsIn(appliedObject, levelViewModel.MainViewModel.World?.DataPath,
+            // a cat or a fountain fish (one placed before WorldExplorer did this too): its patch into the executable, and the note says so
+            LevelView.PutPatchIn(appliedObject, levelViewModel.MainViewModel.World?.DataPath,
                 levelViewModel.MainViewModel.Notifications);
             UpdateItemPropNote();
         }
