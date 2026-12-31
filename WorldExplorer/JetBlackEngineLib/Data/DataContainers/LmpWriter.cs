@@ -110,6 +110,20 @@ public static class LmpWriter
             if (!lmpFile.PendingEdits.ContainsKey(name)) original[name] = info.StartOffset;
         }
 
+        // A name added as a second one of a file (LmpFile.AddSecondName) starts where that file does, whether the file was in
+        // the archive before or is new itself.
+        var newFile = 0;
+        foreach (var (name, _) in lmpFile.PendingAdditions)
+        {
+            if (lmpFile.SecondNameOf(name) is not { } first) continue;
+            if (original.TryGetValue(first, out var start)) original[name] = start;
+            else
+            {
+                if (!startOf.TryGetValue(first, out var group)) startOf[first] = group = --newFile;
+                startOf[name] = group;
+            }
+        }
+
         return PackBgda(entries, original, startOf);
     }
 

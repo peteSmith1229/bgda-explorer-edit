@@ -72,6 +72,12 @@ public class LmpFile
     public readonly List<(string Name, byte[] Data)> PendingAdditions = new();
 
     /// <summary>
+    /// New entries that are a second name of a file the archive has: the new name -> that file's name
+    /// (<see cref="AddSecondName"/>).
+    /// </summary>
+    private readonly Dictionary<string, string> _secondNames = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// True when there are unsaved edits (replacements, deletions, or additions).
     /// The title bar and Save-Archive menu item observe this.
     /// </summary>
@@ -163,6 +169,7 @@ public class LmpFile
             // Only ever added: forgetting it leaves the archive as it was.
             PendingAdditions.RemoveAll(
                 a => string.Equals(a.Name, entryName, StringComparison.OrdinalIgnoreCase));
+            _secondNames.Remove(entryName);
             return;
         }
 
@@ -202,6 +209,35 @@ public class LmpFile
     }
 
     /// <summary>
+    /// Adds <paramref name="newName"/> as a second name of the file <paramref name="entryName"/>. The archive keeps the file
+    /// once, as the game's own archives do (EQUIPMNT.LMP has 16 such names), and the game loads it once: a class of the game
+    /// that asks for files of its own names then finds them without a second copy in memory. The two part again as soon as
+    /// one of them is replaced.
+    /// </summary>
+    public void AddSecondName(string entryName, string newName)
+    {
+        if (GetEntryBytes(entryName) is not { } bytes)
+            throw new ArgumentException($"Entry '{entryName}' not found in archive '{Name}'.", nameof(entryName));
+        if (HasEntry(newName))
+            throw new ArgumentException($"Archive '{Name}' already has an entry '{newName}'.", nameof(newName));
+
+        AddEntry(newName, bytes);
+        _secondNames[newName] = AddedEntryName(entryName);
+    }
+
+    /// <summary>
+    /// The entry whose file a new entry was given as a second name of, or null when <paramref name="entryName"/> has a file of
+    /// its own, or one that is no longer the same.
+    /// </summary>
+    public string? SecondNameOf(string entryName)
+    {
+        if (!IsAdded(entryName) || !_secondNames.TryGetValue(entryName, out var first)) return null;
+        // A second name of a second name is one of the first.
+        while (IsAdded(first) && _secondNames.TryGetValue(first, out var before)) first = before;
+        return GetEntryBytes(first) is { } file && GetEntryBytes(entryName) is { } own && file.AsSpan().SequenceEqual(own) ? first : null;
+    }
+
+    /// <summary>
     /// Clears all pending edits — call this after a successful
     /// <see cref="LmpWriter.Pack"/> + disk-write so <see cref="IsDirty"/>
     /// returns false again.
@@ -211,6 +247,7 @@ public class LmpFile
         PendingEdits.Clear();
         PendingDeletions.Clear();
         PendingAdditions.Clear();
+        _secondNames.Clear();
     }
 
     /// <summary>True when <paramref name="entryName"/> is a new entry, added since the archive was opened.</summary>
