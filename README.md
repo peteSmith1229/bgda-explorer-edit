@@ -86,7 +86,7 @@ Alliance II files are read with the Dark Alliance formats for now.
     flags, text keys the level's text and GTEXT don't have, callNames nobody has, class names the game makes
     nothing of, objects far outside the level (a damaged position), places the heroes can fall into and not get out of, prompts (`message=`, `lockMessage=`) whose English
     text is too long for its line, a `deathScript=` on a Lizardman or Bulette (which never run it), one that several
-    thieves share, and a monster with `wait=` that no cutscene wakes. Notes: dialogue files nothing starts, prompts too long only in other languages, thieves with a
+    thieves share, and a monster with `wait=` that nothing wakes. Notes: dialogue files nothing starts, prompts too long only in other languages, thieves with a
     `deathScript=` of their own, and chests, save crystals, PushTriggers and characters out of the heroes' reach. Only
     the lines of a conversation reachable from where the script starts it are checked, as a shared tree (Ethon's) has
     lines for other levels.
@@ -101,7 +101,8 @@ Alliance II files are read with the Dark Alliance formats for now.
     the Kill counter template. Setting a flag (`deathScript=#flag`) does no harm. The note under the properties says so.
   - **A monster with `wait=1`** stands and never fights until a cutscene wakes it. A cutscene takes the nearest object within 12
     units of each cast member's place as it starts, and wakes the monsters it took when it ends, so a waiting monster needs a cast
-    row at its own place (Cutscene view: copy a row, then set the copy's X, Y and Z). `wait=2` wakes at the end of any cutscene.
+    row at its own place (Cutscene view: copy a row, then set the copy's X, Y and Z). `wait=2` wakes at the end of any cutscene
+    or conversation, so it suits a boss's companion: a giant rat beside Karne stands there until he has finished talking.
     Sessth, Karne, Eldrith, Ilivarra and Xantam wake when a trigger pokes them instead, so the check leaves them out.
   - "Every door open" leaves out the world parts that have a door object (DoorSwing, RollDoor, DoorSecret, VineDoor)
     on them. Other world parts (Thieves 2 has 89, its bridges and trap floors) stay as the level has them.

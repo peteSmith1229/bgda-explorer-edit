@@ -34,7 +34,7 @@ public class BgdaWaitingMonstersTests
 
     /// <summary>A level's check input (its own archive), with its objects changed and its cutscenes replaced as asked.</summary>
     private BgdaLevelCheckInput Level(string gob, Action<List<ObjectData>>? change = null, Dictionary<string, byte[]>? cutscenes = null,
-        bool noCutscenes = false)
+        bool noCutscenes = false, bool noScript = false)
     {
         var path = Path.Combine(_dir, gob);
         if (!File.Exists(path)) Assert.Ignore($"Test_files/{gob} was not found.");
@@ -47,7 +47,7 @@ public class BgdaWaitingMonstersTests
             LevelName = Path.GetFileNameWithoutExtension(lmp.Name),
             Objects = objects,
             EntryNames = lmp.EffectiveEntryNames().Where(n => !noCutscenes || !n.EndsWith(".cut", StringComparison.OrdinalIgnoreCase)).ToList(),
-            Entry = n => cutscenes != null && cutscenes.TryGetValue(n, out var cut) ? cut : lmp.GetEntryBytes(n),
+            Entry = n => noScript && n == "script.scr" ? null : cutscenes != null && cutscenes.TryGetValue(n, out var cut) ? cut : lmp.GetEntryBytes(n),
         };
     }
 
@@ -123,7 +123,7 @@ public class BgdaWaitingMonstersTests
     }
 
     [Test]
-    public void WaitTwo_WakesAtTheEndOfAnyCutscene_AndPokedBossesAreLeftAlone()
+    public void WaitTwo_WakesAtTheEndOfAnyCutsceneOrConversation_AndPokedBossesAreLeftAlone()
     {
         Assert.That(Waiting(Level("SEWER1.GOB", objects =>
         {
@@ -133,9 +133,29 @@ public class BgdaWaitingMonstersTests
             objects.Add(new ObjectData("Beholder", 0, new[] { 0f, 100, 360 }, new List<string> { "callName=Xantam", "wait=2" }));
         })), Is.Empty);
 
-        var none = Waiting(Level("SEWER1.GOB", objects => objects.Add(Bugbear(PetesFirst, "wait=2")), noCutscenes: true));
-        Assert.That(none.Any(i => i.Text.StartsWith("BugBear at -5, 2897 has wait=2, but the level has no cutscene to wake it")), Is.True);
-        Assert.That(none, Has.Count.EqualTo(16), "nor do the room's own fourteen kobolds and Chieftain wake without one");
+        // Without its cutscenes, the end of one of the level's conversations still wakes it, but not the room's fourteen kobolds and Chieftain.
+        var talksOnly = Waiting(Level("SEWER1.GOB", objects => objects.Add(Bugbear(PetesFirst, "wait=2")), noCutscenes: true));
+        Assert.That(talksOnly, Has.Count.EqualTo(15));
+        Assert.That(talksOnly.All(i => i.Text.Contains(" has wait=1, but the level has no cutscene to wake it")), Is.True);
+
+        var neither = Waiting(Level("SEWER1.GOB", objects => objects.Add(Bugbear(PetesFirst, "wait=2")), noCutscenes: true, noScript: true));
+        Assert.That(neither, Has.Count.EqualTo(16));
+        Assert.That(neither.Any(i => i.Text.StartsWith("BugBear at -5, 2897 has wait=2, but the level has no cutscene or conversation")), Is.True);
+    }
+
+    /// <summary>THIEVES2 has no cutscene, but Karne talks: Pete's rat beside him wakes with wait=2, and not with wait=1.</summary>
+    [Test]
+    public void KarnesRat_WakesAsHisTalkEnds()
+    {
+        static ObjectData Rat(string wait) => new("GiantRat", 0, new[] { 2120.5f, -489.6f, 0 },
+            new List<string> { "type=1", "champion=5", "callName=KarneRat", wait });
+
+        Assert.That(Waiting(Level("THIEVES2.GOB", objects => objects.Add(Rat("wait=2")))), Is.Empty);
+
+        var one = Waiting(Level("THIEVES2.GOB", objects => objects.Add(Rat("wait=1"))));
+        Assert.That(one, Has.Count.EqualTo(1));
+        Assert.That(one[0].Text, Does.Contain("has wait=1, but the level has no cutscene to wake it, so it never fights."));
+        Assert.That(one[0].Text, Does.Contain("Make it wait=2, which wakes at the end of the first conversation"));
     }
 
     [Test]
