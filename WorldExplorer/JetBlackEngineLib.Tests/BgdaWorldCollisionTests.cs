@@ -110,6 +110,7 @@ public class BgdaWorldCollisionTests
                 element.SinAlpha = BitConverter.ToInt16(world, o + 0x34) / 32767.0;
             }
 
+            BgdaWater.Mark(element);
             list.Add(element);
         }
 
@@ -475,7 +476,7 @@ public class BgdaWorldCollisionTests
         var shape = BgdaWorldTree.Describe(saved);
         Assert.That(shape.Problems, Is.Empty);
         Assert.That(shape.Elements.Contains(gone), Is.False);
-        // The cellar's 16 stock elements with no mesh (water, flag 0x80) stay in the tree.
+        // The cellar's 16 squares of water stay in the tree.
         Assert.That(shape.Elements.Count, Is.EqualTo(1273));
 
         // A copy put in afterwards takes the freed record instead of adding one.

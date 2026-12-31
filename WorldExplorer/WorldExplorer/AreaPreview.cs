@@ -27,9 +27,20 @@ internal sealed class AreaScene
 
     public WorldData Data { get; }
     public ElementGeometryCache Geometry { get; }
+
+    /// <summary>What its water is drawn with.</summary>
+    public WaterVisuals Water { get; }
     public string Name => Area.Name;
 
-    private AreaScene(BgdaArea area, WorldData data, ElementGeometryCache geometry) => (Area, Data, Geometry) = (area, data, geometry);
+    private AreaScene(BgdaArea area, WorldData data, ElementGeometryCache geometry, WaterVisuals water) =>
+        (Area, Data, Geometry, Water) = (area, data, geometry, water);
+
+    /// <summary>What a piece looks like: its mesh, or water's sheet; null for one that isn't drawn here (a model from another archive).</summary>
+    public Model3D? Look(WorldElement element) =>
+        element.IsWater ? Water.Get(element) : Data.GetElementModel(element) is { } model ? Geometry.Get(model, element.Texture) : null;
+
+    /// <summary>Where it stands in the scene.</summary>
+    public static Transform3D Place(WorldElement element) => element.IsWater ? WaterVisuals.Place(element) : SceneTransforms.BuildElementTransform(element);
 
     /// <summary>Reads a level. Everything in it is frozen, so this can run on another thread than the window's.</summary>
     public static AreaScene Load(string name, byte[] gob, byte[] tex)
@@ -42,7 +53,8 @@ internal sealed class AreaScene
         var texFile = new WorldTexFile(EngineVersion.DarkAlliance, tex, name + ".tex");
         var data = new WorldFileV1Decoder().Decode(world, texFile);
         MainWindowViewModel.FreezeWorld(data, texFile);
-        return new AreaScene(area, data, ElementGeometryCache.BuildFor(data));
+        var water = WaterVisuals.For(name, gobFile, App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""), new[] { App.Settings.Get("Files.DataPath", "") });
+        return new AreaScene(area, data, ElementGeometryCache.BuildFor(data), water);
     }
 }
 
@@ -64,7 +76,7 @@ internal sealed class AreaPreview : Grid
     private readonly Dictionary<ModelVisual3D, int> _pieceOf = new();
     private readonly Dictionary<int, ModelVisual3D> _visualOf = new();
     private readonly Dictionary<string, (Point3D Position, Vector3D Look, Vector3D Up)> _cameras = new();
-    private readonly HashSet<int> _lit = new();
+    private readonly HashSet<int> _lit = new(), _water = new();
     private Color _litColor;
     private Rect3D _bounds = Rect3D.Empty;
     private AreaScene? _scene;
@@ -91,6 +103,9 @@ internal sealed class AreaPreview : Grid
     }
 
     private bool _drawsBox;
+
+    /// <summary>True while a click is for the ground: water is seen through, as it is with Shift held at any time.</summary>
+    public bool ThroughWater { get; set; }
 
     public AreaScene? Scene => _scene;
 
@@ -136,6 +151,7 @@ internal sealed class AreaPreview : Grid
         _level.Children.Clear();
         _pieceOf.Clear();
         _visualOf.Clear();
+        _water.Clear();
         _lit.Clear();
         _bounds = Rect3D.Empty;
         ClearGhost();
@@ -144,13 +160,15 @@ internal sealed class AreaPreview : Grid
         _outline.Points = new Point3DCollection();
         if (scene == null) return;
 
-        foreach (var element in scene.Data.WorldElements)
+        // water last: it is see-through (and it doesn't count for the size of the level: a sea can be far larger)
+        foreach (var element in scene.Data.WorldElements.OrderBy(e => e.IsWater))
         {
-            if (scene.Data.GetElementModel(element) is not { } model) continue;
-            var visual = new ModelVisual3D { Content = scene.Geometry.Get(model, element.Texture), Transform = SceneTransforms.BuildElementTransform(element) };
+            if ((element.IsWater && !WaterVisuals.Show) || scene.Look(element) is not { } look) continue;
+            var visual = new ModelVisual3D { Content = look, Transform = AreaScene.Place(element) };
             _pieceOf[visual] = element.ElementIndex;
             _visualOf[element.ElementIndex] = visual;
-            _bounds.Union(visual.Transform.TransformBounds(visual.Content.Bounds));
+            if (element.IsWater) _water.Add(element.ElementIndex);
+            else _bounds.Union(visual.Transform.TransformBounds(visual.Content.Bounds));
             _level.Children.Add(visual);
         }
 
@@ -203,9 +221,11 @@ internal sealed class AreaPreview : Grid
 
     private (int Piece, Point3D At, double Distance)? Hit(Point at)
     {
+        var through = ThroughWater || (Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift;
         foreach (var hit in _viewport.Viewport.FindHits(at))   // the nearest first
         {
-            if (hit.Visual is ModelVisual3D visual && _pieceOf.TryGetValue(visual, out var piece)) return (piece, hit.Position, hit.Distance);
+            if (hit.Visual is ModelVisual3D visual && _pieceOf.TryGetValue(visual, out var piece) && !(through && _water.Contains(piece)))
+                return (piece, hit.Position, hit.Distance);
         }
 
         return null;
@@ -260,7 +280,9 @@ internal sealed class AreaPreview : Grid
             _underPanel.Visibility = hit != null && _viewport.IsMouseOver ? Visibility.Visible : Visibility.Collapsed;
             if (hit is not { } h) return;
             var p = ToGame(h.At);
-            _under.Text = FormattableString.Invariant($"Piece {h.Piece}   ·   X {p.X:0.#}   Y {p.Y:0.#}   Z {p.Z:0.#}");
+            var water = _water.Contains(h.Piece);
+            _under.Text = FormattableString.Invariant($"{(water ? "Water" : "Piece")} {h.Piece}   ·   X {p.X:0.#}   Y {p.Y:0.#}   Z {p.Z:0.#}") +
+                          (water ? "   ·   Shift+click for what is under it" : "");
         }, DispatcherPriority.Background);
     }
 
@@ -314,7 +336,7 @@ internal sealed class AreaPreview : Grid
     private Model3D? Plain(int piece)
     {
         var element = _scene?.Data.WorldElements.FirstOrDefault(e => e.ElementIndex == piece);
-        return element != null && _scene!.Data.GetElementModel(element) is { } model ? _scene.Geometry.Get(model, element.Texture) : null;
+        return element != null ? _scene!.Look(element) : null;
     }
 
     private static Model3D Glowing(Model3D model, Color color)
@@ -357,13 +379,13 @@ internal sealed class AreaPreview : Grid
         var place = new MatrixTransform3D(new Matrix3D(a, c, 0, 0, b2, d, 0, 0, 0, 0, 1, 0, move.X, move.Y, move.Z, 1));
 
         var box = Rect3D.Empty;
-        foreach (var element in from.Data.WorldElements.Where(e => pieces.Contains(e.ElementIndex)))
+        foreach (var element in from.Data.WorldElements.Where(e => pieces.Contains(e.ElementIndex)).OrderBy(e => e.IsWater))
         {
-            if (from.Data.GetElementModel(element) is not { } model) continue;
+            if (from.Look(element) is not { } look) continue;
             var visual = new ModelVisual3D
             {
-                Content = from.Geometry.Get(model, element.Texture),
-                Transform = new Transform3DGroup { Children = { SceneTransforms.BuildElementTransform(element), place } },
+                Content = look,
+                Transform = new Transform3DGroup { Children = { AreaScene.Place(element), place } },
             };
             box.Union(visual.Transform.TransformBounds(visual.Content.Bounds));
             _ghost.Children.Add(visual);

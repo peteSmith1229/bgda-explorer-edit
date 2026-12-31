@@ -487,7 +487,8 @@ public sealed class BgdaWorldCollision
     /// <summary>
     /// For each record, the element it belongs to, or -1. A record's bounds are its element's, padded by a few
     /// units, so the closest element within <see cref="PairTolerance"/> on all four sides is its owner. Doors'
-    /// records (the world parts') and their elements are left out: the game moves those itself.
+    /// records (the world parts') and their elements are left out: the game moves those itself. So is water, which has
+    /// no collision: the record under a square is that of the floor it covers, often exactly as large.
     /// </summary>
     public static int[] PairRecordsWithElements(byte[] world)
     {
@@ -515,6 +516,7 @@ public sealed class BgdaWorldCollision
         var elements = new RawElement[count];
         for (var i = 0; i < count; i++) elements[i] = new RawElement(world, array + i * ElementSize);
         var used = new bool[count];
+        for (var i = 0; i < count; i++) used[i] = elements[i].VifLength == 0 && (elements[i].Flags & BgdaWater.Flag) != 0;
         foreach (var r in collision.Records)
         {
             if (partRecords.Contains(r.Index)) continue;

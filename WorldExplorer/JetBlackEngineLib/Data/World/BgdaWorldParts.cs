@@ -84,7 +84,7 @@ public sealed class BgdaWorldParts
     /// south, north, west and east (i16 each, -1 for none: ripples cross to them), +0x08 a word the game fills in with
     /// the square's state while it is on screen, +0x10 a bit for each of its 32 × 32 points. The square is drawn over
     /// the element's bounds, and its sides are the level's south, north, west and east, whatever the element's turn says
-    /// (so in all 8,320 squares of the stock levels).
+    /// (so in all 8,336 squares of the stock levels).
     /// </summary>
     public sealed class Water
     {

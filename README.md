@@ -18,7 +18,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   grouped by kind (Animation, Texture, Model…) with how many and their size. Open a group to see its files (on a
   GOB, each with the archive it is in) and click one to open it, just as clicking it in the explorer does. A level's GOB
   has Open Level, which goes straight to its level. A level's Details lists its elements: where each stands, its size,
-  triangles and texture.
+  triangles and texture, and its water.
 - **More info**: explanations are one short line with a More info link. Point at it to read the rest, or click it to keep
   the text open. View › Always Show More Info (also in Settings) opens them all, in every window.
 - **Edit levels**: Ctrl+click an object or element, then drag the gizmo or type values in the properties panel
@@ -41,6 +41,21 @@ Alliance II files are read with the Dark Alliance formats for now.
   game wherever you put it. Where one map holds the whole level's collision (the Tavern) element edits are still
   visual only, and monsters still find their way by the level's original path grid. Right-click a `.world` and choose
   Log World Structure to list its collision records, which elements own them, and its kd-tree.
+- **Water** (Dark Alliance): the Level view draws a level's water as see-through sheets, in the colour its calm water has in
+  the game (without the ripples). All of it is flat squares, each at one height; the ground around them makes the shore, so
+  water shows only where the ground is lower than it. They are in the explorer's list with the elements, as Water.
+  - Ctrl+click water to select it. The properties panel says how many squares the pool has, how large it is and how deep. Move
+    it with the arrows, or type its middle and height; copy, paste, duplicate and delete it as any element. **The whole pool**
+    goes together (all the water that touches at that height), or **This square only**. Ctrl+click the same place again for the
+    ground under it; what stands in water is picked through it.
+  - Duplicate lays the copy right beside the water copied, on the first side with none, so copying a square makes the pool larger.
+    Paste lays it around the mouse: level with the water there, or 2 units above the ground. Squares of one size that meet
+    side to side at one height are joined on saving, so that ripples cross from one to the next.
+  - Water stops no one. Whether heroes can wade in or walk past is up to the floor under it, and that stays as it is: see
+    the collision map. New water over flat ground looks like the square it is; a pool needs a dip.
+  - The colour is one for the whole level: the picture in its `waterenv.lmp`, tinted by the level's settings in the executable
+    (the one last opened or saved in Executable Tuning, or the one next to the game's data; else the game's own).
+  - Turn off Show a level's water in Settings to see the ground without it.
 - **Collision map** (Dark Alliance): click the collision button on the Level view's toolbar (or View › Level
   Collision Map…) to see the level's collision from above, in a window beside the Level view.
   - **Where the heroes can go**: green is where they can walk from their start points (the Player1 objects, yellow
@@ -834,7 +849,7 @@ Alliance II files are read with the Dark Alliance formats for now.
     where they go in yours. They stand there as they will, to be moved and turned, until Add puts them in. Their meshes
     and textures come along bit for bit, a collision record is made for them (their own shape, or a box round them), or
     they bring what stops the heroes in their own level: for whole rooms, with their floor, steps, walls and heaps as the game
-    has them. Their colours can be matched to the new level's light. The Level view then moves and turns them as it does any piece.
+    has them. Water is picked and set down like any piece; Shift+click picks what is under it. Their colours can be matched to the new level's light. The Level view then moves and turns them as it does any piece.
   - **Pieces of your own** (under Add Pieces): Export the Picked Pieces writes them as a glTF file for Blender, where you can
     cut them, leave parts out, bend them or model something new, one unit there being one of the level's (a hero is about 60
     tall). Bring Pieces from a File reads a `.glb` or `.gltf` and lists it under From, like a level: each object is a piece, to pick

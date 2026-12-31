@@ -4,8 +4,8 @@ namespace JetBlackEngineLib.Data.World;
 
 /// <summary>
 /// Makes the rest of a Dark Alliance <c>.world</c> follow its edited elements: each element's bounds, the
-/// collision record of each piece that has one, the 160-unit cell lists the game finds records through, and the
-/// kd-tree it draws from.
+/// collision record of each piece that has one, the 160-unit cell lists the game finds records through, the
+/// kd-tree it draws from, and what each square of water says of the ones beside it.
 ///
 /// <para>Everything is worked out from the lump as it was decoded (<c>original</c>) and the element records as
 /// they will be saved (<c>world</c>), so it doesn't matter how many edits came before. New data goes at the end of
@@ -36,6 +36,12 @@ public static class BgdaWorldLayout
 
         /// <summary>True when the kd-tree was rebuilt.</summary>
         public bool TreeRebuilt { get; internal set; }
+
+        /// <summary>Squares of water joined to one beside them, counted by the side they share.</summary>
+        public int WaterJoined { get; internal set; }
+
+        /// <summary>Squares of water made for copies, each with a record of its own.</summary>
+        public int WaterAdded { get; internal set; }
 
         /// <summary>Elements in the level that are pieces with their own collision record.</summary>
         public int ElementsWithCollision { get; internal set; }
@@ -89,7 +95,7 @@ public static class BgdaWorldLayout
             if (source < 0 || source >= originalCount) continue;
             var before = new RawElement(original, originalArray + source * ElementSize);
             var after = new RawElement(world, array + slot * ElementSize);
-            var move = new Move(before, after);
+            var move = new Move(before, after, element.IsWater);
             var isOriginal = element.OriginalIndex == source;
 
             if (!move.IsNothing)
@@ -103,8 +109,8 @@ public static class BgdaWorldLayout
             if (element.IsDeleted)
             {
                 // Deleted in the editor: its record is left unclaimed, to be reused or switched off below. But a
-                // stock element with no mesh also reads as deleted, and it can own a live record (the cellar's
-                // water, flag 0x80, over its pool): that one keeps it.
+                // stock element with no mesh also reads as deleted (flag 0x800: a model from another archive, such as
+                // the burnt forest's trees): one that has a record keeps it.
                 var stockMeshless = isOriginal && before.VifLength == 0 && !collision.Records[recordIndex].IsOff;
                 if (stockMeshless) claimed[recordIndex] = true;
                 continue;
@@ -219,16 +225,18 @@ public static class BgdaWorldLayout
         for (var slot = 0; slot < count && !setChanged; slot++)
         {
             var e = elements[slot];
-            setChanged = e.OriginalIndex != slot || e.SourceIndex != slot || (e.IsDeleted && Get32(original, originalArray + slot * ElementSize + 8) != 0);
+            setChanged = e.OriginalIndex != slot || e.SourceIndex != slot ||
+                         (e.IsDeleted && (e.IsWater || Get32(original, originalArray + slot * ElementSize + 8) != 0));
         }
 
         if (boundsChanged || setChanged)
         {
             // Everything goes in the tree but the slots the editor has deleted, which the game then never
-            // visits. A stock element with no mesh stays: that is water (flag 0x80), found through this tree.
+            // visits: water too, which the game finds through this tree. A stock element with no mesh that isn't water
+            // reads as deleted but stays: that is a model from another archive (flag 0x800).
             var stockTree = new HashSet<int>(BgdaWorldTree.Describe(original).Elements);
             var drawn = Enumerable.Range(0, count).Where(i =>
-                !elements[i].IsDeleted || (elements[i].OriginalIndex == i && elements[i].SourceIndex == i &&
+                !elements[i].IsDeleted || (!elements[i].IsWater && elements[i].OriginalIndex == i && elements[i].SourceIndex == i &&
                                            stockTree.Contains(i) &&
                                            Get32(original, originalArray + i * ElementSize + 8) == 0)).ToList();
             if (drawn.Count > 0 && drawn.Count <= ushort.MaxValue)
@@ -239,6 +247,10 @@ public static class BgdaWorldLayout
                 report.TreeRebuilt = true;
             }
         }
+
+        // ── Water: who is beside whom ────────────────────────────────────────────────────────────
+        var water = BgdaWater.WriteRecords(original, world, elements, Append);
+        (report.WaterJoined, report.WaterAdded) = (water.Joined, water.Added);
 
         if (grown.Count == 0) return world;
         var result = new byte[end + grown.Count];
@@ -273,7 +285,7 @@ public static class BgdaWorldLayout
     /// <summary>
     /// How the world changes when an element goes from one placing to another. An element's vertex v is drawn at
     /// M·(v + position ÷ 4) in world units, so a world point w moves to Q·w + T with Q = M′·M⁻¹ and
-    /// T = M′·(position′ − position) ÷ 4.
+    /// T = M′·(position′ − position) ÷ 4. A square of water isn't turned: its position is a place in the level.
     /// </summary>
     private readonly struct Move
     {
@@ -281,10 +293,10 @@ public static class BgdaWorldLayout
         private readonly bool _turned;
         public readonly double Tx, Ty, Dz;
 
-        public Move(in RawElement before, in RawElement after)
+        public Move(in RawElement before, in RawElement after, bool water)
         {
-            _turned = !before.SameTurn(after);
-            var now = after.Matrix();
+            _turned = !water && !before.SameTurn(after);
+            var now = water ? Matrix2.Identity : after.Matrix();
             _turn = _turned ? now * before.Matrix().Inverse() : Matrix2.Identity;
             (Tx, Ty) = now.Apply((after.PosX - before.PosX) / 4.0, (after.PosY - before.PosY) / 4.0);
             Dz = (after.PosZ - before.PosZ) / 4.0;

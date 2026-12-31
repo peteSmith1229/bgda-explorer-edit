@@ -16,7 +16,6 @@
 
 using JetBlackEngineLib.Data.DataContainers;
 using JetBlackEngineLib.Data.World;
-using System.Linq;
 using WorldExplorer.Infrastructure;
 
 namespace WorldExplorer.TreeView;
@@ -46,7 +45,7 @@ public class WorldFileTreeViewModel : AbstractLmpTreeViewModel
         {
             if (WorldData != null)
             {
-                return Plural.Of(WorldData.WorldElements.Count(e => !e.IsDeleted), "element");
+                return LevelSummary.Count(WorldData);
             }
             return EntrySize is { } size ? FileSizeConverter.Format(size) : null;
         }
@@ -77,7 +76,7 @@ public class WorldFileTreeViewModel : AbstractLmpTreeViewModel
         {
             if (element.IsDeleted) continue;            // ← hide deleted elements
             Children.Add(new WorldElementTreeViewModel(element,
-                "Element " + element.ElementIndex + " 0x" + element.RawFlags.ToString("X4"),
+                (element.IsWater ? "Water " : "Element ") + element.ElementIndex + " 0x" + element.RawFlags.ToString("X4"),
                 this, WorldData));
         }
     }

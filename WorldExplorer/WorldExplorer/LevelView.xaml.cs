@@ -46,6 +46,7 @@ public partial class LevelView
     private ElementDragGizmo? _elementGizmo;
     private ObjectRotateGizmo? _objectRotateGizmo;
     private ElementRotateGizmo? _elementRotateGizmo;
+    private WaterDragGizmo? _waterGizmo;
     // True while we set the selection ourselves, so the PropertyChanged observer
     // syncs the gizmos once at the end instead of on each intermediate change
     // (and avoids re-entrancy via the properties panel's two-way binding).
@@ -73,6 +74,12 @@ public partial class LevelView
             ShowSelectedCoordinates();
         };
         _elementGizmo.ElementMoved += () => propertiesArea.RefreshElementFields();
+        _waterGizmo = new WaterDragGizmo(viewport);
+        _waterGizmo.WaterMoved += () =>
+        {
+            propertiesArea.RefreshWaterFields();
+            ShowSelectedCoordinates();
+        };
         propertiesArea.ChangesApplied += (_, _) => ShowSelectedCoordinates();
 
         _objectRotateGizmo = new ObjectRotateGizmo(viewport);
@@ -97,6 +104,7 @@ public partial class LevelView
     {
         _gizmo?.EndDrag();
         _elementGizmo?.EndDrag();
+        _waterGizmo?.EndDrag();
         _objectRotateGizmo?.EndDrag();
         _elementRotateGizmo?.EndDrag();
     }
@@ -232,6 +240,10 @@ public partial class LevelView
         if (obj?.OutOfView == true) obj = null;
         if (ele != null && _lvm?.OutOfViewElements.Contains(ele.WorldElement) == true) ele = null;
 
+        var water = _lvm != null && editable && obj == null && ele?.WorldElement.IsWater == true;
+        if (water) _waterGizmo?.Attach(_lvm!.SelectedWater, _lvm);
+        else _waterGizmo?.Detach();
+
         if (_lvm != null && editable && obj != null)
         {
             _elementGizmo?.Detach();
@@ -239,7 +251,7 @@ public partial class LevelView
             _gizmo?.Attach(obj, _lvm);
             _objectRotateGizmo?.Attach(obj, _lvm);
         }
-        else if (_lvm != null && editable && ele != null)
+        else if (_lvm != null && editable && ele != null && !water)
         {
             _gizmo?.Detach();
             _objectRotateGizmo?.Detach();
@@ -267,7 +279,7 @@ public partial class LevelView
     /// <summary>
     /// The nearest object or element at <paramref name="at"/> (a point of the 3D control), or null. The gizmos and the
     /// sky are looked through: zoomed in, a gizmo can cover the whole view. So are the triggers' boxes, unless there is
-    /// nothing behind them.
+    /// nothing behind them. Over water it is the surface.
     /// </summary>
     private Picked? Pick(Point at)
     {
@@ -277,7 +289,7 @@ public partial class LevelView
         return seen.Count > 0 ? seen[0] : null;
     }
 
-    /// <summary>What is seen at a point, the nearest first: triggers' boxes, and the first thing that can't be seen through.</summary>
+    /// <summary>What is seen at a point, the nearest first: triggers' boxes and water, and the first thing that can't be seen through.</summary>
     private List<Picked> Seen(Point at)
     {
         var seen = new List<Picked>();
@@ -293,8 +305,9 @@ public partial class LevelView
             }
             else if (_lvm.GetElementForVisual(visual) is { } element)
             {
+                if (seen.Exists(p => p.Element == element)) continue;   // the frame round selected water
                 seen.Add(new Picked(null, element, hit.Position, hit.Distance));
-                break;
+                if (!element.IsWater) break;
             }
         }
 
@@ -322,8 +335,8 @@ public partial class LevelView
     }
 
     /// <summary>
-    /// A gizmo in a trigger's box (the trigger's own is always in it) is seen through the box, but the mouse finds the box
-    /// first. The press is handed on to the gizmo, which then follows the mouse as if it had been pressed itself.
+    /// A gizmo in a trigger's box (the trigger's own is always in it) or under water is seen through it, but the mouse finds the
+    /// box or the water first. The press is handed on to the gizmo, which then follows the mouse as if it had been pressed itself.
     /// </summary>
     private void PressGizmoBehindTrigger(MouseButtonEventArgs e)
     {
@@ -340,7 +353,7 @@ public partial class LevelView
             }
 
             if (hit.Visual is not ModelVisual3D visual) continue;
-            if (_lvm.ObjectManager.HitTest(visual) is { SeeThrough: true }) behind = true;
+            if (_lvm.ObjectManager.HitTest(visual) is { SeeThrough: true } || _lvm.GetElementForVisual(visual) is { IsWater: true }) behind = true;
             else return;
         }
     }
@@ -359,7 +372,7 @@ public partial class LevelView
         var at = e.GetPosition(viewport.Viewport);
         var seen = Seen(at);
         var next = PickOrder.Next(
-            seen.Select(p => (p.Object is { SeeThrough: true }, p.Object != null)).ToList(),
+            seen.Select(p => (p.Object is { SeeThrough: true } || p.Element is { IsWater: true }, p.Object != null)).ToList(),
             seen.FindIndex(p => p.Object != null ? p.Object == _lvm.SelectedObject : p.Element == _lvm.SelectedElement?.WorldElement),
             IsSamePlace(at));
         if (next < 0) ElementSelected(null);
@@ -516,6 +529,12 @@ public partial class LevelView
                 : new Point3D(data.Floats[0] / GameUnits, data.Floats[1] / GameUnits, data.Floats[2] / GameUnits);
             SelectedKind.Text = "Object";
         }
+        else if (_lvm?.SelectedWater is { Count: > 0 } water)
+        {
+            var box = BgdaWater.Box(water);
+            at = new Point3D(box.X + box.SizeX / 2, box.Y + box.SizeY / 2, box.Z);
+            SelectedKind.Text = "Water";
+        }
         else if (_lvm?.SelectedElement?.WorldElement is { } element &&
                  _lvm.GetElementVisual(element) is { Content: { } content } visual)
         {
@@ -624,17 +643,19 @@ public partial class LevelView
 
         if (_lvm?.SelectedElement is { } element && _lvm.CopySelectedElement())
         {
+            var water = _lvm.SelectedWater.Count;
+            var what = water > 1 ? $"a pool of {LevelSummary.WaterCount(water)}" : element.Label;
             try
             {
                 // In place of an object copied before, so Ctrl+V pastes what was copied last.
-                Clipboard.SetText($"{element.Label} of {_lvm.WorldNode?.Label}");
+                Clipboard.SetText($"{what} of {_lvm.WorldNode?.Label}");
             }
             catch (Exception)
             {
                 // Another program has the clipboard: the menu's Paste Element still works.
             }
 
-            Notifications?.Info($"Copied {element.Label}", "Paste puts a copy of it at the mouse, in this level.");
+            Notifications?.Info($"Copied {what}", "Paste puts a copy of it at the mouse, in this level.");
             return;
         }
 
@@ -652,20 +673,21 @@ public partial class LevelView
     }
 
     /// <summary>Pastes the copied element where the mouse is over the level, and selects it.</summary>
-    private void PasteElement() => _lvm?.PasteElement(CursorWorld());
+    private void PasteElement() => _lvm?.PasteElement(CursorWorld(), _cursorOnLevel);
 
     /// <summary>
     /// The copy and paste items' texts and whether they can be used now, for the selection: an element's when one is
-    /// selected, an object's when one is, otherwise for what would be pasted.
+    /// selected (water is called so, or a pool), an object's when one is, otherwise for what would be pasted.
     /// </summary>
     public (string Copy, bool CanCopy, string Paste, bool CanPaste, string Kind) EditItems()
     {
         var editable = _lvm?.IsEditable == true;
         if (_lvm?.SelectedObject != null)
             return ("Copy Object", true, "Paste Object", editable && ObjectClipboard.HasObject(), "Object");
+        var pasteElement = "Paste " + (_lvm?.CopiedKind ?? "Element");
         if (_lvm?.SelectedElement != null)
-            return ("Copy Element", editable, "Paste Element", _lvm.CanPasteElement, "Element");
-        return ("Copy", false, PastesElement ? "Paste Element" : "Paste Object",
+            return ("Copy " + _lvm.SelectedKind, editable, pasteElement, _lvm.CanPasteElement, _lvm.SelectedKind);
+        return ("Copy", false, PastesElement ? pasteElement : "Paste Object",
             PastesElement || (editable && ObjectClipboard.HasObject()), "Selection");
     }
 
@@ -978,7 +1000,7 @@ public partial class LevelView
             pasteItem.Header = items.Paste;
             pasteItem.IsEnabled = items.CanPaste;
             // Ctrl+V pastes what was copied last, which needn't be the kind selected.
-            pasteItem.InputGestureText = items.Paste == "Paste Element" == PastesElement ? "Ctrl+V" : "";
+            pasteItem.InputGestureText = items.Paste != "Paste Object" == PastesElement ? "Ctrl+V" : "";
             duplicateItem.IsEnabled = editable && hasSelection;
             deleteItem.IsEnabled = editable && hasSelection;
             duplicateItem.Header = "Duplicate " + items.Kind;

@@ -2226,8 +2226,7 @@ public class MainWindowViewModel : ObservableObject
         WarnIfLevelTexturesMissing();
         LogText = summary ?? LevelSummary.Describe(node.WorldData);
         DetailsTitle = "Level data";
-        MainWindow.SetViewportText(ContentView.Level, node.Label,
-            Plural.Of(node.WorldData.WorldElements.Count(e => !e.IsDeleted), "element"));
+        MainWindow.SetViewportText(ContentView.Level, node.Label, LevelSummary.Count(node.WorldData));
         ShowViews(ContentView.Level, ContentView.Level, ContentView.Details);
     }
 
@@ -2303,8 +2302,7 @@ public class MainWindowViewModel : ObservableObject
         {
             World!.WorldData = worldNode.WorldData;
             _levelViewModel.SetWorld(worldNode, worldNode.WorldData, null);
-            MainWindow.SetViewportText(ContentView.Level, worldNode.Label,
-                Plural.Of(worldNode.WorldData.WorldElements.Count(e => !e.IsDeleted), "element"));
+            MainWindow.SetViewportText(ContentView.Level, worldNode.Label, LevelSummary.Count(worldNode.WorldData));
             RequestCameraReset(ContentView.Level);
         }
 
