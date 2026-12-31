@@ -229,6 +229,7 @@ public partial class AreaBuilderWindow : Window
         var panels = new FrameworkElement[] { newPanel, addPanel, removePanel, holePanel, swingPanel, joinPanel, floorPanel };
         for (var i = 0; i < panels.Length; i++) panels[i].Visibility = i == (int)Current ? Visibility.Visible : Visibility.Collapsed;
         preview.DrawsBox = Current == Tool.Hole;
+        preview.ThroughWater = Current is Tool.New or Tool.Swing or Tool.Connect;   // a floor, a leaf, a place to stand: never water
         mouseText.Text = Current == Tool.Hole ? "Drag to draw · right-drag to turn · middle-drag to move · scroll to zoom" : "Drag to turn · middle-drag to move · scroll to zoom";
         if (Current == Tool.Add && pickBox.Text.Trim().Length == 0) SetSide(0);
         else if (Current != Tool.Add) SetSide(0);

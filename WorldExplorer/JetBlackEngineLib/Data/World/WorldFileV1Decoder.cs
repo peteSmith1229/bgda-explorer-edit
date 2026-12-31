@@ -14,9 +14,14 @@ public class WorldFileV1Decoder : WorldFileDecoder
     protected override IEnumerable<WorldElement> ReadElements(ReadOnlySpan<byte> data, WorldFileHeader header)
     {
         return IterateElements<WorldV1Element>(data, header, WorldV1Element.Size,
-            (rawEl, idx) => BuildV1Element(idx, rawEl.VifDataOffset, rawEl.VifLength,
-                rawEl.Bounds1, rawEl.Bounds2, rawEl.TextureNum, rawEl.TexCellXY,
-                rawEl.Pos, rawEl.Flags, rawEl.SinAlpha));
+            (rawEl, idx) =>
+            {
+                var element = BuildV1Element(idx, rawEl.VifDataOffset, rawEl.VifLength,
+                    rawEl.Bounds1, rawEl.Bounds2, rawEl.TextureNum, rawEl.TexCellXY,
+                    rawEl.Pos, rawEl.Flags, rawEl.SinAlpha);
+                BgdaWater.Mark(element);
+                return element;
+            });
     }
 
     protected override WriteableBitmap? GetElementTexture(WorldElement element, WorldElementDataInfo dataInfo,

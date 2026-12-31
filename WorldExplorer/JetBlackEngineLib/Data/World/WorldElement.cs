@@ -50,6 +50,12 @@ public class WorldElement
     public int RawFlags { get; set; }
 
     /// <summary>
+    /// A square of water (Dark Alliance: flag 0x80 and no mesh; <see cref="BgdaWater"/>): drawn by the game itself, over
+    /// its bounds. It has no <see cref="Model"/>, <see cref="Texture"/> or <see cref="DataInfo"/>, and its turn means nothing.
+    /// </summary>
+    public bool IsWater { get; set; }
+
+    /// <summary>
     /// Set while the element shows another element's texture (<see cref="BgdaWorldTextures.Borrow"/>): the
     /// <see cref="DataInfo"/> it was decoded with, so its own texture can be put back. Null otherwise.
     /// </summary>
@@ -92,6 +98,7 @@ public class WorldElement
             OriginalIndex = -1,          // ← clone is NOT an original
             DataInfo     = DataInfo,
             RawFlags     = RawFlags,
+            IsWater      = IsWater,
             OwnDataInfo  = OwnDataInfo,
             OwnTexture   = OwnTexture,
         };

@@ -85,6 +85,11 @@
             <!-- Filled from ObjectMarkers.All: a swatch and a name for each kind of marker. -->
             <WrapPanel x:Name="markerLegend" Margin="0,8,0,0" />
 
+            <!-- ── Water ── -->
+            <CheckBox x:Name="waterCheckBox" Content="Show a level's water (Dark Alliance)" Margin="0,12,0,0" />
+            <controls:HelpText Margin="0,4,0,0" Text="Turn off to see the ground under it."
+                               More="On by default: the Level view and Build Area draw a level's water as see-through sheets in the colour the level's calm water has in the game, without its ripples. Turn it off to see and click the ground under it. Hidden water is still in the level and in the explorer's list." />
+
             <!-- ── Level editor ── -->
             <TextBlock Text="LEVEL EDITOR" Style="{StaticResource Heading}" />
             <DockPanel>

@@ -15,9 +15,27 @@ internal static class LevelSummary
 {
     private const double Units = 4;   // the game's to one of the scene's, as the Level view's coordinates
 
+    /// <summary>How many elements a level has: "1,258 elements and 16 squares of water".</summary>
+    public static string Count(WorldData level)
+    {
+        int all = 0, water = 0;
+        foreach (var element in level.WorldElements)
+        {
+            if (element.IsDeleted) continue;
+            all++;
+            if (element.IsWater) water++;
+        }
+
+        return Plural.Of(all - water, "element") + (water > 0 ? $" and {WaterCount(water)}" : "");
+    }
+
+    /// <summary>"1 square of water", "16 squares of water".</summary>
+    public static string WaterCount(int squares) => $"{Plural.Of(squares, "square")} of water";
+
     public static string Describe(WorldData level)
     {
-        var elements = level.WorldElements.Where(e => !e.IsDeleted).ToList();
+        var elements = level.WorldElements.Where(e => !e.IsDeleted && !e.IsWater).ToList();
+        var water = level.WorldElements.Where(e => !e.IsDeleted && e.IsWater).ToList();
         var rows = new List<(int Number, Rect3D Box, int Triangles, string Texture)>();
         var all = Rect3D.Empty;
         foreach (var element in elements)
@@ -47,7 +65,7 @@ internal static class LevelSummary
         }
 
         var text = new StringBuilder();
-        text.AppendLine($"{Plural.Of(rows.Count, "element")}, {Plural.Of(rows.Sum(r => r.Triangles), "triangle")}, " +
+        text.AppendLine($"{Plural.Of(rows.Count, "element")}, {(water.Count > 0 ? WaterCount(water.Count) + ", " : "")}{Plural.Of(rows.Sum(r => r.Triangles), "triangle")}, " +
                         Plural.Of(elements.Where(e => e.Texture != null).Select(e => e.Texture).Distinct().Count(), "texture"));
         if (!all.IsEmpty)
         {
@@ -63,6 +81,18 @@ internal static class LevelSummary
                 ? $"{"-",9} {"-",9} {"-",8}  {"-",7} {"-",7} {"-",7}"
                 : $"{N(box.X + (box.SizeX / 2)),9} {N(box.Y + (box.SizeY / 2)),9} {N(box.Z),8}  {N(box.SizeX),7} {N(box.SizeY),7} {N(box.SizeZ),7}");
             text.AppendLine($"  {triangles,9:N0}  {texture}");
+        }
+
+        if (water.Count > 0)
+        {
+            text.AppendLine();
+            text.AppendLine($"{"Water",7}  {"Middle X",9} {"Middle Y",9} {"Height",8}  {"Side",7}");
+            foreach (var square in water)
+            {
+                var sheet = BgdaWater.Sheet(square);
+                text.AppendLine($"{square.ElementIndex,7}  {N((sheet.X + (sheet.SizeX / 2)) * Units),9} {N((sheet.Y + (sheet.SizeY / 2)) * Units),9} " +
+                                $"{N(sheet.Z * Units),8}  {N(sheet.SizeX * Units),7}{(BgdaWater.IsFilm(square) ? "  film" : "")}");
+            }
         }
 
         return text.ToString();

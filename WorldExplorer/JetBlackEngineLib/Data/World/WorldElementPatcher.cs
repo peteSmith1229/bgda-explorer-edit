@@ -136,8 +136,8 @@ public static class WorldElementPatcher
     /// <summary>
     /// Writes a level's edited elements into a copy of the <c>.world</c> lump they were decoded from, and (Dark
     /// Alliance) brings the rest of the lump into line with them: each moved element's bounds, the collision
-    /// record of each piece that has one, the cell lists the game finds collision through and the kd-tree it draws
-    /// from (<see cref="BgdaWorldLayout"/>). This is the one call a level save needs.
+    /// record of each piece that has one, the cell lists the game finds collision through, the kd-tree it draws
+    /// from and the records of water (<see cref="BgdaWorldLayout"/>). This is the one call a level save needs.
     ///
     /// <para>It always starts from <paramref name="originalWorldBytes"/>, so saving twice doesn't pile up
     /// appended data, and a later save can't be thrown by an earlier one.</para>
@@ -282,7 +282,12 @@ public static class WorldElementPatcher
             // its mesh length so the game uploads no geometry — i.e. draws nothing.
             // VifLength is the i32 at record offset 0x08 (BGDA / V1 layout).
             if (element.IsDeleted && layout == Layout.V1)
+            {
                 WriteInt32(newArray, dstOff + 0x08, 0);
+                // Water has no mesh to begin with: without its flag the slot is a dead one, not a square of water.
+                if (element.IsWater)
+                    WriteInt32(newArray, dstOff + V1FlagsOff, BitConverter.ToInt32(newArray, dstOff + V1FlagsOff) & ~BgdaWater.Flag);
+            }
         }
 
         // ── Append at the end, 16-byte aligned, and repoint the header ───────
@@ -332,6 +337,7 @@ public static class WorldElementPatcher
         WriteInt16(buf, baseOff + posOff,     (short)Math.Round(element.Position.X * 16.0));
         WriteInt16(buf, baseOff + posOff + 2, (short)Math.Round(element.Position.Y * 16.0));
         WriteInt16(buf, baseOff + posOff + 4, (short)Math.Round(element.Position.Z * 16.0));
+        if (element.IsWater) return;        // the turn a square of water carries means nothing: it stays as it was
 
         // ── Flags (read-modify-write) ───────────────────────────────────────
         var origFlags = BitConverter.ToInt32(buf, baseOff + flagsOff);
