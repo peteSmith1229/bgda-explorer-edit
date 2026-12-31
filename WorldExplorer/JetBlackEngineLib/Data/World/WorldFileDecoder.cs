@@ -46,17 +46,17 @@ public abstract class WorldFileDecoder : ISupportsSpecificEngineVersions
     protected virtual int[,] ReadTextureChunkOffsets(ReadOnlySpan<byte> data, int offset, int x1, int y1, int x2,
         int y2)
     {
-        // Tex chunk-offset table is row-major over the [x1..x2, y1..y2] cell
-        // window with 8-byte stride per cell. The bounds check is needed for
-        // BGDA's town.world, which addresses textures past the maximum x range.
+        // The table has an 8-byte entry for every cell number (y * 100 + x)
+        // from the first to the last, as BgdaWorldTex.TableCells says: BGDA's
+        // town.world has textures in cells past the last one's column.
         var chunkOffsets = new int[100, 100];
-        for (var y = y1; y <= y2; ++y)
-        for (var x = x1; x <= x2; ++x)
+        var first = (y1 * 100) + x1;
+        for (var cell = Math.Max(first, 0); cell <= Math.Min((y2 * 100) + x2, 9999); ++cell)
         {
-            var cellOffset = (((y - y1) * 100) + x - x1) * 8;
-            if (data.Length >= offset + cellOffset + 4)
+            var cellOffset = offset + ((cell - first) * 8);
+            if (cellOffset >= 0 && data.Length >= cellOffset + 4)
             {
-                chunkOffsets[y, x] = DataUtil.GetLeInt(data, offset + cellOffset);
+                chunkOffsets[cell / 100, cell % 100] = DataUtil.GetLeInt(data, cellOffset);
             }
         }
         return chunkOffsets;

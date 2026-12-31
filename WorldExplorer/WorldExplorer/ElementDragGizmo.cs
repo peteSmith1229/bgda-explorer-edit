@@ -91,13 +91,7 @@ internal sealed class ElementDragGizmo
         _rotInverse.Invert();
         _startPos = new Point3D(m.OffsetX, m.OffsetY, m.OffsetZ);
 
-        var scale = App.Settings.Get("Editor.GizmoScale", 1.0);
-        var size = 10.0;
-        if (lvm.PieceSpan > 0)
-        {
-            size = Math.Max(2.0, lvm.PieceSpan * 0.08);
-        }
-        size *= scale / 2;
+        var size = GizmoSize.Arrow(lvm.PieceSize, App.Settings.Get(GizmoSize.Setting, 1.0));
  
         // Translate-only gizmo whose arrow length scales with the level and the
         // Editor.GizmoScale setting. (CombinedManipulator can't size its arrows.)

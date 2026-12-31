@@ -22,18 +22,19 @@ Alliance II files are read with the Dark Alliance formats for now.
 - **More info**: explanations are one short line with a More info link. Point at it to read the rest, or click it to keep
   the text open. View › Always Show More Info (also in Settings) opens them all, in every window.
 - **Edit levels**: Ctrl+click an object or element, then drag the gizmo or type values in the properties panel
-  (Enter applies). Its arrows and its ring take the left or the right mouse button. What stands in a trigger's yellow box
-  is picked and dragged through it; Ctrl+click the same place again for the box, and again for the floor or wall behind. Copy, paste, duplicate, delete, undo and redo are in the Edit menu, and all but the last two in
-  the right-click menu, for elements as for objects. A copy is pasted where the mouse is; an element's only in the
-  level it is from. The box at the bottom right has the X, Y and Z of the point under the mouse and of the
-  selection, in the units objects use. The wheel (or PgUp and PgDn) moves the camera towards what is in the middle of
-  the view, and on through it: there is no point where zooming in stops. An object or element whose position is far
-  outside the level (more than 100,000 units from its middle: damaged data, or a typing mistake) isn't drawn, as it would
-  stop the view finding anything under the mouse. A note at the top left says so and selects it, to be given a place or
-  deleted; saved untouched, it stays as it is in the file. To turn something, drag the
-  gold ring round with the left or right mouse button: it follows the cursor round its centre from any view, zoomed
-  in or out. An object faces one of 16 directions, 22.5° apart: the properties panel's Facing box picks one (or its
-  two buttons turn it a step either way), and the object turns straight away.
+  (Enter applies). Its arrows and its ring take the left or the right mouse button, and Gizmo size in Settings makes
+  them larger or smaller. What stands in a trigger's yellow box is picked and dragged through it; Ctrl+click the
+  same place again for the box, and again for the floor or wall behind. Copy, paste, duplicate, delete, undo and
+  redo are in the Edit menu, and all but the last two in the right-click menu, for elements as for objects. A copy
+  is pasted where the mouse is; an element's only in the level it is from. The box at the bottom right has the X, Y
+  and Z of the point under the mouse and of the selection, in the units objects use. The wheel (or PgUp and PgDn)
+  moves the camera towards what is in the middle of the view, and on through it: there is no point where zooming in
+  stops. An object or element whose position is far outside the level (more than 100,000 units from its middle:
+  damaged data, or a typing mistake) isn't drawn, as it would stop the view finding anything under the mouse. A note
+  at the top left says so and selects it, to be given a place or deleted; saved untouched, it stays as it is in the
+  file. To turn something, drag the gold ring round with the left or right mouse button: it follows the cursor round
+  its centre from any view, zoomed in or out. An object faces one of 16 directions, 22.5° apart: the properties
+  panel's Facing box picks one (or its two buttons turn it a step either way), and the object turns straight away.
 - **Collision** (Dark Alliance): a level's collision is height maps inside its `.world`, not its meshes. In a
   level built from pieces (most dungeons, e.g. Cellar 1) each piece that can be bumped into has its own collision
   record, and it now follows the piece: move, turn, duplicate or delete a wall, pillar or crate pile and what the
@@ -138,6 +139,9 @@ Alliance II files are read with the Dark Alliance formats for now.
   one back, and saving the GOB writes the level's `.TEX` beside it. Things to know:
   - The GOB and the `.TEX` are then a pair: the level points into the rewritten `.TEX`, so put both in the
     game together. Saving in place overwrites the `.TEX` you opened; keep a copy of the stock one.
+  - The town's east wall (`TOWN`) and three pieces of the burnt town (`CUTTOWN`) have their textures past the last column
+    of the level's texture table. Until 31 December 2026 WorldExplorer left those out when Build Area or an imported
+    picture wrote the `.TEX` again: in a level saved then, they show as a chequerboard. Take the level from a copy saved before.
   - A texture has 256 colours. A picture that its own colours draw about as well as any 256 could keeps
     them, and then only the 16 × 16 blocks you changed are written anew; otherwise the picture gets colours
     of its own. The message after importing says which, and how far off the result is.

@@ -456,12 +456,11 @@ public sealed class BgdaWorldParts
             parts.Automap = BgdaAutomapTex.For(world.AsSpan(h.Automap, length).ToArray(), 0);
         }
 
-        int x1 = h.TexLow % 100, y1 = h.TexLow / 100, x2 = h.TexHigh % 100, y2 = h.TexHigh / 100;
-        for (var y = y1; y <= y2; y++)
-        for (var x = x1; x <= x2; x++)
+        foreach (var (x, y, at) in BgdaWorldTex.TableCells(h.TexLow, h.TexHigh, h.TexTable, world.Length))
         {
-            var at = h.TexTable + ((((y - y1) * 100) + x - x1) * 8);
-            if (at >= 0 && at + 8 <= world.Length) parts.Tex[(x, y)] = (BitConverter.ToInt32(world, at), BitConverter.ToInt32(world, at + 4));
+            int offset = BitConverter.ToInt32(world, at), size = BitConverter.ToInt32(world, at + 4);
+            var within = x >= h.TexLow % 100 && x <= h.TexHigh % 100;   // the cells between, with or without a chunk; past them only those with one
+            if (within || size > 0) parts.Tex[(x, y)] = (offset, size);
         }
 
         return parts;

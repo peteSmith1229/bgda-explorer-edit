@@ -867,6 +867,10 @@ public partial class MainWindow : Window
         {
             ViewModel.TheLevelViewModel.RebuildScene();     // the same scene with or without the water
         }
+        else if (!reloading)
+        {
+            LevelView.AttachGizmos();       // one showing takes the size chosen
+        }
     }
 
     private void Shortcuts_Executed(object sender, ExecutedRoutedEventArgs e)

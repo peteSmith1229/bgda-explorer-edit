@@ -230,7 +230,7 @@ public partial class LevelView
     }
 
     /// <summary>Puts the gizmos where the selection stands now, or takes them away.</summary>
-    private void AttachGizmos()
+    internal void AttachGizmos()
     {
         var obj = _lvm?.SelectedObject;
         var ele = _lvm?.SelectedElement;

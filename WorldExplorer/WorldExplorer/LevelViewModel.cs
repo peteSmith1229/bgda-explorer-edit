@@ -129,7 +129,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     private WorldElementTreeViewModel? _selectedElement;
     private VisualObjectData? _selectedObject;
     private Rect3D _worldBounds = Rect3D.Empty;
-    private double _pieceSpan;
+    private double _pieceSize;
     private WorldData? _worldData;
     private WorldFileTreeViewModel? _worldNode;
     private LevelSession _session = new();
@@ -141,10 +141,10 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     private string? _outOfViewText;
 
     /// <summary>
-    /// The size of the level's pieces: the longest side of the box around all their meshes, each at the origin. The
-    /// gizmos are sized from this, so they suit the pieces however far the level spreads.
+    /// The size of the level's larger pieces (<see cref="GizmoSize.OfPieces"/>). The gizmos are sized from this, so they
+    /// suit the pieces however far the level spreads.
     /// </summary>
-    public double PieceSpan => _pieceSpan;
+    public double PieceSize => _pieceSize;
 
     /// <summary>The box around the level's pieces where they stand (water, the sky dome and the objects aren't counted).</summary>
     public Rect3D WorldBounds
@@ -338,7 +338,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         AddLights(EnableLevelSpecifiedLights, scene);
 
         var worldBounds = Rect3D.Empty;
-        var pieceBounds = Rect3D.Empty;
+        var pieceSizes = new List<double>();
         var elementCount = 0;
         var waterCount = 0;
 
@@ -373,7 +373,8 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
                     continue;
                 }
 
-                pieceBounds.Union(model3D.Bounds);
+                var own = model3D.Bounds;
+                if (!own.IsEmpty) pieceSizes.Add(Math.Max(own.SizeX, Math.Max(own.SizeY, own.SizeZ)));
                 worldBounds.Union(placed);
                 _elementVisuals[element] = mv3d;
                 _visualElements[mv3d] = element;
@@ -389,7 +390,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
 
         ObjectManager.AddObjectsToScene(scene, seeThrough: true);
 
-        _pieceSpan = pieceBounds.IsEmpty ? 0 : Math.Max(pieceBounds.SizeX, Math.Max(pieceBounds.SizeY, pieceBounds.SizeZ));
+        _pieceSize = GizmoSize.OfPieces(pieceSizes);
         WorldBounds = worldBounds;
         Scene = scene;
         OutOfViewText = DescribeOutOfView(ObjectManager.OutOfView.Count(), _outOfViewElements.Count);
