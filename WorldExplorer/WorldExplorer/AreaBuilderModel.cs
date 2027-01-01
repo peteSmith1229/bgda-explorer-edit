@@ -811,6 +811,33 @@ public sealed class AreaBuilderModel
         return text.ToString();
     }
 
+    /// <summary>Lays the level's pictures closer together, so that the game needs less memory for them.</summary>
+    public string LayCloser(string level)
+    {
+        var area = Open(level, "the level being built");
+        var text = new StringBuilder();
+        try
+        {
+            var r = area.LayCloser();
+            if (r.PicturesMoved == 0)
+            {
+                text.AppendLine($"The pictures of {area.Name} need {r.PiecesBefore:N0} pieces of 128 KB, and can't be laid any closer; nothing was written.");
+                return text.ToString();
+            }
+
+            text.AppendLine($"The pictures of {area.Name} needed {r.PiecesBefore:N0} pieces of 128 KB and need {r.PiecesAfter:N0} now: {(r.PiecesBefore - r.PiecesAfter) * 128:N0} KB of memory more for the level.");
+            text.AppendLine($"  {r.PicturesMoved:N0} pictures, which {r.ShownBy:N0} pieces show, are kept with those of the next cell inwards. What can be seen is the same.");
+            text.AppendLine("  Worked out for play, from everywhere the heroes can walk. If a conversation or a cutscene here looks out over the level's edge, look at it in the game.");
+            Save(area, text);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException)
+        {
+            throw new AreaBuilderException(ex.Message);
+        }
+
+        return text.ToString();
+    }
+
     // ── the floor ──
 
     public string RepaintFloor(string level, string floorFrom, bool paintOut, bool paintIn, bool newFloor, string period)

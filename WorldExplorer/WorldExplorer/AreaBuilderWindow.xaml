@@ -471,6 +471,9 @@
                         <controls:HelpText Text="Leaves out the parts of the level's pictures that no piece shows, so rooms appear sooner."
                                            More="The game unpacks a level's pictures while you play, and draws a piece only when all of its picture is there. Parts that no piece shows are unpacked too, and make the piece appear late. The game's own levels have none. What can be seen stays exactly as it is." />
                         <Button x:Name="unseenButton" Style="{StaticResource Go}" Content="Leave Out What Nobody Sees" Click="Unseen_Click" />
+                        <controls:HelpText Text="Lays the level's pictures closer together, so that there is more memory for people and things." Margin="0,18,0,0"
+                                           More="The game keeps the pictures round the heroes in pieces of 128 KB and sets aside as many as the fullest place needs. Each part of the level has a last piece that is mostly half empty. At the level's edges pictures can be kept with those of the next part inwards, which is always there when they are. What can be seen stays exactly as it is. Do this last, when the level's pieces are finished." />
+                        <Button x:Name="closerButton" Style="{StaticResource Go}" Content="Lay Pictures Closer" Click="Closer_Click" />
                     </StackPanel>
                 </Grid>
             </ScrollViewer>

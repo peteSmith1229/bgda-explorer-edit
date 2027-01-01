@@ -911,6 +911,10 @@ Alliance II files are read with the Dark Alliance formats for now.
   - **Pictures**, on the same page: *Leave Out What Nobody Sees* takes the parts of the level's pictures that no piece shows out of
     the `.TEX`. The game unpacks a level's pictures while you play and draws a piece only when all of its picture is there, so
     such parts make pieces appear late. The game's own levels have none. What can be seen stays the same to the bit.
+    *Lay Pictures Closer* gives the level more memory for people and things. The game keeps the pictures round the heroes in pieces
+    of 128 KB, each cell of the level in pieces of its own, and the last piece of each is mostly half empty. At the level's edges
+    pictures can be kept with those of the next cell inwards, which is always in memory when they are needed. The mining camp
+    gains 512 KB, the Tavern 256 KB. Do it last, when the pieces are finished.
 
   A new level's two files must also be added to the disc image's folder listing. The Tavern's upper floor (`tavern2`) and the
   shipping docks (`docks1`) were built with the steps above, by the scripts they come from, and played in the game; a name with
