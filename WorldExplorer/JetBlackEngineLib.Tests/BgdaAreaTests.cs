@@ -78,9 +78,10 @@ public class BgdaAreaTests
                 Is.EqualTo((parts.Doors[i].X, parts.Doors[i].Y, parts.Doors[i].Cos, parts.Doors[i].Sin)));
         }
 
-        // the Python writer has no doors: without them the two write the same bytes
+        // the Python writer has no doors, and didn't know that the tree says where there is water: without them the two
+        // write the same bytes
         parts.Doors.Clear();
-        var plain = parts.Write();
+        var plain = BgdaWaterTests.WithoutWaterMarks(parts.Write(), out _);
         Assert.That(plain, Has.Length.EqualTo(length));
         Assert.That(Md5(plain), Is.EqualTo(digest));
     }
@@ -303,6 +304,8 @@ public class BgdaAreaTests
 
     [TestCase("TAVERN")]
     [TestCase("CELLAR1")]
+    [TestCase("TOWN")]
+    [TestCase("CUTTOWN")]
     public void Area_SavedUnchangedKeepsItsTextureFileAndItsOtherArchives(string level)
     {
         var (gob, tex) = Level(level);
@@ -327,6 +330,41 @@ public class BgdaAreaTests
         var (twiceGob, twiceTex) = BgdaArea.Open(name, newGob, newTex).Save(out _);
         Assert.That(twiceGob, Is.EqualTo(newGob));
         Assert.That(twiceTex, Is.EqualTo(newTex));
+    }
+
+    /// <summary>
+    /// The town's east wall and two corners of the burnt town have their textures in cells past the last column of the
+    /// level's table (52 where it ends at 51). Building on the level left them out, and the wall came out as a chequerboard.
+    /// </summary>
+    [TestCase("TOWN", 23)]
+    [TestCase("CUTTOWN", 3)]
+    public void Area_BuiltOn_KeepsTheTexturesPastTheTablesLastColumn(string level, int pieces)
+    {
+        var (gob, tex) = Level(level);
+        var name = level.ToLowerInvariant();
+        var world = WorldOf(gob, name);
+        var last = BitConverter.ToInt32(world, 0x5C) % 100;
+        var wall = BgdaWorldCollisionTests.Elements(world).Where(e => !e.IsWater && !e.IsDeleted && e.DataInfo!.TextureMod > last).ToList();
+        Assert.That(wall.Count, Is.EqualTo(pieces));
+
+        // paint one texture elsewhere, so the file is written anew
+        var area = BgdaArea.Open(name, gob, tex);
+        var texture = area.World.Elements.Where(e => e.TexCell % 100 < last).Select(e => area.Textures.GetValueOrDefault(e)).First(t => t != null)!;
+        var picture = BgdaWorldTex.Picture(texture.Chunk, texture.Texture, out _);
+        for (var i = 0; i < picture.Length; i += 4) picture[i] = (byte)(picture[i] / 2);
+        area.Repaint(texture, picture);
+        var (newGob, newTex) = area.Save(out _);
+        Assert.That(newTex.AsSpan().SequenceEqual(tex), Is.False);
+
+        BgdaWorldTexEdits before = new(tex, world), after = new(newTex, WorldOf(newGob, name));
+        var now = BgdaWorldCollisionTests.Elements(WorldOf(newGob, name));
+        foreach (var piece in wall)
+        {
+            var was = before.Picture(piece.DataInfo!);
+            var kept = after.Picture(now[piece.ElementIndex].DataInfo!);
+            Assert.That(was != null && kept != null, Is.True, $"piece {piece.ElementIndex} has its picture");
+            Assert.That(kept!.Rgba.AsSpan().SequenceEqual(was!.Rgba), Is.True, $"piece {piece.ElementIndex}");
+        }
     }
 
     // ── new levels ──

@@ -42,7 +42,7 @@ internal sealed class WaterDragGizmo
         _from = squares.Select(s => (s, s.Position, s.BoundingBox)).ToList();
 
         // as large as an element's
-        var size = (lvm.PieceSpan > 0 ? Math.Max(2.0, lvm.PieceSpan * 0.08) : 10.0) * App.Settings.Get("Editor.GizmoScale", 1.0) / 2;
+        var size = GizmoSize.Arrow(lvm.PieceSize, App.Settings.Get(GizmoSize.Setting, 1.0));
         _manip = new TranslateGizmoVisual(length: size, diameter: size * 0.1,
             position: new Point3D(box.X + (box.SizeX / 2), box.Y + (box.SizeY / 2), box.Z));
         TargetTransformDpd.AddValueChanged(_manip, OnTransformChanged);

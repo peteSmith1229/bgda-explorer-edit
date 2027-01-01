@@ -65,17 +65,81 @@ public class BgdaWaterTests
         Assert.That(shape.Problems, Is.Empty, what);
         var elements = Elements(world);
         var inTree = new HashSet<int>(shape.Elements);
+        var reached = new HashSet<int>(WaterTheGameFinds(world));
         var records = new HashSet<int>();
         foreach (var square in WaterIn(elements))
         {
             var i = square.ElementIndex;
             Assert.That(inTree.Contains(i), Is.True, $"{what}: water {i} is in the tree");
+            Assert.That(reached.Contains(i), Is.True, $"{what}: the game finds water {i}, so that it can ripple");
             Assert.That(records.Add(Field(world, i, 0)), Is.True, $"{what}: water {i} has a record of its own");
             foreach (var n in Record(world, i).Beside)
                 Assert.That(n == -1 || (n >= 0 && n < elements.Count && elements[n].IsWater && !elements[n].IsDeleted), Is.True, $"{what}: water {i} names {n}");
         }
 
         BgdaWorldParts.Read(world);     // Build Area opens it
+    }
+
+    /// <summary>A copy of a lump whose tree doesn't say where there is water, as WorldExplorer used to write it.</summary>
+    internal static byte[] WithoutWaterMarks(byte[] world, out int cleared)
+    {
+        var copy = (byte[])world.Clone();
+        var n = 0;
+        foreach (var node in Nodes(world))
+        {
+            var head = BitConverter.ToUInt16(world, node);
+            if ((head & 0x4000) == 0) continue;
+            BitConverter.GetBytes((ushort)(head & ~0x4000)).CopyTo(copy, node);
+            n++;
+        }
+
+        cleared = n;
+        return copy;
+    }
+
+    private static List<int> Nodes(byte[] world)
+    {
+        var nodes = new List<int>();
+        var open = new Stack<int>();
+        open.Push(BitConverter.ToInt32(world, 4));
+        while (open.Count > 0)
+        {
+            var at = open.Pop();
+            if ((BitConverter.ToUInt16(world, at) & 0x8000) == 0) continue;
+            nodes.Add(at);
+            open.Push(at + 12);
+            open.Push(at + 10 + (BitConverter.ToInt16(world, at + 10) * 2));
+        }
+
+        return nodes;
+    }
+
+    /// <summary>The water the game can find: it goes down only the nodes that say there is some below (FUN_0014c050).</summary>
+    private static List<int> WaterTheGameFinds(byte[] world)
+    {
+        var found = new List<int>();
+        var open = new Stack<int>();
+        open.Push(BitConverter.ToInt32(world, 4));
+        while (open.Count > 0)
+        {
+            var at = open.Pop();
+            var head = BitConverter.ToUInt16(world, at);
+            if ((head & 0x8000) == 0)
+            {
+                for (var k = 1; k <= head; k++)
+                {
+                    var i = BitConverter.ToUInt16(world, at + (k * 2));
+                    if ((Field(world, i, 0x30) & 0x80) != 0) found.Add(i);
+                }
+            }
+            else if ((head & 0x4000) != 0)
+            {
+                open.Push(at + 12);
+                open.Push(at + 10 + (BitConverter.ToInt16(world, at + 10) * 2));
+            }
+        }
+
+        return found.OrderBy(i => i).ToList();
     }
 
     private static WorldElement Copy(List<WorldElement> elements, WorldElement of, Vector3D step)
@@ -85,6 +149,65 @@ public class BgdaWaterTests
         copy.ElementIndex = elements.Count;
         elements.Add(copy);
         return copy;
+    }
+
+    // ── What the tree says of water ──────────────────────────────────────────────────────────────
+
+    [Test]
+    public void StockTrees_SayWhereTheWaterIs()
+    {
+        foreach (var (level, squares, world) in Present())
+        {
+            Assert.That(WaterTheGameFinds(world), Has.Count.EqualTo(squares), level);
+            Assert.That(BgdaWorldTree.Describe(world).Problems, Is.Empty, level);      // six of these split some nodes by height
+            var copy = (byte[])world.Clone();
+            Assert.That(BgdaWorldTree.MarkWater(copy), Is.Zero, level);
+            Assert.That(copy, Is.EqualTo(world), level);
+        }
+    }
+
+    [Test]
+    public void ATreeThatDoesNotSay_IsReported_AndPutRight()
+    {
+        foreach (var (level, _, world) in Present())
+        {
+            var old = WithoutWaterMarks(world, out var cleared);
+            Assert.That(cleared, Is.GreaterThan(0), level);
+            Assert.That(WaterTheGameFinds(old), Is.Empty, level);
+            var shape = BgdaWorldTree.Describe(old);
+            Assert.That((shape.NodesMissingWater, shape.NodesWithoutWater, shape.Problems.Count), Is.EqualTo((cleared, 0, 1)), level);
+
+            // the next save of such a level marks it, even one that leaves the tree as it is
+            var saved = WorldElementPatcher.Commit(old, Elements(old), EngineVersion.DarkAlliance, false, out var report);
+            Assert.That((report!.TreeRebuilt, report.TreeNodesMarked), Is.EqualTo((false, cleared)), level);
+            Assert.That(saved, Is.EqualTo(world), level);
+        }
+    }
+
+    [Test]
+    public void ATreeThatSaysThereIsWaterWhereThereIsNone_IsReported_AndPutRight()
+    {
+        foreach (var (level, _, world) in Present())
+        {
+            var wrong = (byte[])world.Clone();
+            var dry = Nodes(world).Where(n => (BitConverter.ToUInt16(world, n) & 0x4000) == 0).ToList();
+            foreach (var n in dry) BitConverter.GetBytes((ushort)(BitConverter.ToUInt16(world, n) | 0x4000)).CopyTo(wrong, n);
+            Assert.That(BgdaWorldTree.Describe(wrong).NodesWithoutWater, Is.EqualTo(dry.Count), level);
+            Assert.That(BgdaWorldTree.MarkWater(wrong), Is.EqualTo(dry.Count), level);
+            Assert.That(wrong, Is.EqualTo(world), level);
+        }
+    }
+
+    [Test]
+    public void ALevelWrittenAnew_SaysWhereTheWaterIs()
+    {
+        foreach (var (level, squares, world) in Present())
+        {
+            var written = BgdaWorldParts.Read(world).Write();       // as Build Area does
+            Assert.That(WaterTheGameFinds(written), Has.Count.EqualTo(squares), level);
+            var shape = BgdaWorldTree.Describe(written);
+            Assert.That(shape.Problems, Is.Empty, level);
+        }
     }
 
     // ── Reading ──────────────────────────────────────────────────────────────────────────────────

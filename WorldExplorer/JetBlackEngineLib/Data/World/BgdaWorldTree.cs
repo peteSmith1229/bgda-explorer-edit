@@ -7,10 +7,16 @@ namespace JetBlackEngineLib.Data.World;
 /// from (FUN_0014c5d8) and finds water with (FUN_0014c050): an element in no leaf is never drawn, and one whose
 /// bounds leave its leaf's box can vanish when only its new place is in view.
 ///
-/// <para>The tree is u16 words. A node is <c>0x8000 | axis</c> (0 = X, 1 = Y), the first child's greatest value
+/// <para>The tree is u16 words. A node is <c>0x8000 | axis</c> (0 = X, 1 = Y, 2 = Z), the first child's greatest value
 /// on that axis ÷ 4, the second child's least ÷ 4, the node's least and greatest Z ÷ 4, and the offset in words
 /// from that sixth word to the second child; the first child follows the node. A leaf is a count and that many
-/// element indices. Checked against every element's bounds in three stock levels.</para>
+/// element indices. Checked against every element's bounds in all 53 stock levels; 13 of them split some nodes by
+/// height (68 in all).</para>
+///
+/// <para>A node with water anywhere below it also carries <see cref="WaterBelow"/>. The game draws without it, but
+/// looks for water (the rings a fountain's jet makes, a hero's wading and splashes) down marked nodes only, so water
+/// under an unmarked node is drawn and never moves. In all 53 stock levels exactly the nodes with water below have
+/// it.</para>
 /// </summary>
 public static class BgdaWorldTree
 {
@@ -23,6 +29,11 @@ public static class BgdaWorldTree
     /// </summary>
     public const int MaxDepth = 12;
 
+    /// <summary>The bit of a node's first word that says there is water somewhere below the node.</summary>
+    public const int WaterBelow = 0x4000;
+
+    private const int DeepestWalk = 64;
+
     /// <summary>What <see cref="Describe"/> found in a tree.</summary>
     public sealed class Shape
     {
@@ -30,6 +41,12 @@ public static class BgdaWorldTree
         public int Leaves { get; internal set; }
         public int Depth { get; internal set; }
         public int LargestLeaf { get; internal set; }
+
+        /// <summary>Nodes with water below them that don't say so (<see cref="WaterBelow"/>).</summary>
+        public int NodesMissingWater { get; internal set; }
+
+        /// <summary>Nodes that say there is water below them when there is none.</summary>
+        public int NodesWithoutWater { get; internal set; }
 
         /// <summary>Every element index in a leaf, in the order met (an element may be in one leaf only).</summary>
         public List<int> Elements { get; } = new();
@@ -40,7 +57,8 @@ public static class BgdaWorldTree
 
     /// <summary>
     /// Walks the tree of <paramref name="world"/> and checks it against the element array: every index in range
-    /// and in one leaf only, and every element's bounds inside each box above it.
+    /// and in one leaf only, every element's bounds inside each box above it, and the nodes above water, and no
+    /// others, marked.
     /// </summary>
     public static Shape Describe(byte[] world)
     {
@@ -54,15 +72,68 @@ public static class BgdaWorldTree
 
         var seen = new HashSet<int>();
         Walk(world, root, 1, shape, seen, count, array);
+        if (shape.NodesMissingWater > 0)
+        {
+            shape.Problems.Add($"{shape.NodesMissingWater} nodes have water below them but don't say so: that water never ripples or splashes (saving a change from the Level view in this version puts it right).");
+        }
+
+        if (shape.NodesWithoutWater > 0)
+        {
+            shape.Problems.Add($"{shape.NodesWithoutWater} nodes say there is water below them, but there is none.");
+        }
+
         return shape;
     }
+
+    /// <summary>
+    /// Sets <see cref="WaterBelow"/> in <paramref name="world"/> on the nodes with water below them and clears it on the
+    /// others. Levels saved by WorldExplorer before it knew of the mark have none.
+    /// </summary>
+    /// <returns>How many nodes were changed: none in a stock level.</returns>
+    public static int MarkWater(byte[] world)
+    {
+        int count = Get32(world, 0x00), array = Get32(world, 0x24), changed = 0;
+
+        bool Mark(int offset, int depth)
+        {
+            if (offset <= 0 || offset + 2 > world.Length || depth > DeepestWalk) return false;
+            var head = (ushort)Get16(world, offset);
+            if ((head & 0x8000) == 0)
+            {
+                for (var k = 0; k < head && offset + 4 + k * 2 <= world.Length; k++)
+                {
+                    var index = (ushort)Get16(world, offset + 2 + k * 2);
+                    if (index < count && IsWater(new RawElement(world, array + index * ElementSize))) return true;
+                }
+
+                return false;
+            }
+
+            if (offset + 12 > world.Length) return false;
+            var first = Mark(offset + 12, depth + 1);
+            var second = Mark(offset + 10 + Get16(world, offset + 10) * 2, depth + 1);
+            var marked = first || second ? head | WaterBelow : head & ~WaterBelow;
+            if (marked != head)
+            {
+                Put16(world, offset, (short)marked);
+                changed++;
+            }
+
+            return first || second;
+        }
+
+        Mark(Get32(world, 0x04), 1);
+        return changed;
+    }
+
+    private static bool IsWater(in RawElement element) => (element.Flags & BgdaWater.Flag) != 0;
 
     // Returns the elements under the node at `offset`.
     private static List<int> Walk(byte[] world, int offset, int depth, Shape shape, HashSet<int> seen, int count,
         int array)
     {
         var under = new List<int>();
-        if (offset < 0 || offset + 2 > world.Length || depth > 64)
+        if (offset < 0 || offset + 2 > world.Length || depth > DeepestWalk)
         {
             shape.Problems.Add($"A node at 0x{offset:X} is outside the file or too deep.");
             return under;
@@ -103,7 +174,7 @@ public static class BgdaWorldTree
         }
 
         var axis = head & 0xFFF;
-        if (axis > 1) shape.Problems.Add($"A node at 0x{offset:X} splits on axis {axis}.");
+        if (axis > 2) shape.Problems.Add($"A node at 0x{offset:X} splits on axis {axis}.");
         int firstMax = Get16(world, offset + 2) * 4, secondMin = Get16(world, offset + 4) * 4;
         int minZ = Get16(world, offset + 6) * 4, maxZ = Get16(world, offset + 8) * 4;
         var first = Walk(world, offset + 12, depth + 1, shape, seen, count, array);
@@ -113,19 +184,22 @@ public static class BgdaWorldTree
         foreach (var i in first)
         {
             var e = new RawElement(world, array + i * ElementSize);
-            if ((axis == 0 ? e.MaxX : e.MaxY) > firstMax + slack)
+            if ((axis == 0 ? e.MaxX : axis == 1 ? e.MaxY : e.MaxZ) > firstMax + slack)
                 shape.Problems.Add($"Element {i} reaches past its node's first box (node 0x{offset:X}).");
         }
 
         foreach (var i in second)
         {
             var e = new RawElement(world, array + i * ElementSize);
-            if ((axis == 0 ? e.MinX : e.MinY) < secondMin - slack)
+            if ((axis == 0 ? e.MinX : axis == 1 ? e.MinY : e.MinZ) < secondMin - slack)
                 shape.Problems.Add($"Element {i} reaches past its node's second box (node 0x{offset:X}).");
         }
 
         under.AddRange(first);
         under.AddRange(second);
+        var water = under.Any(i => IsWater(new RawElement(world, array + i * ElementSize)));
+        if (water && (head & WaterBelow) == 0) shape.NodesMissingWater++;
+        if (!water && (head & WaterBelow) != 0) shape.NodesWithoutWater++;
         foreach (var i in under)
         {
             var e = new RawElement(world, array + i * ElementSize);
@@ -184,7 +258,7 @@ public static class BgdaWorldTree
         var firstMax = first.Max(t => axis == 0 ? t.Raw.MaxX : t.Raw.MaxY);
         var secondMin = second.Min(t => axis == 0 ? t.Raw.MinX : t.Raw.MinY);
 
-        words.Add((ushort)(0x8000 | axis));
+        words.Add((ushort)(0x8000 | axis | (items.Any(t => IsWater(t.Raw)) ? WaterBelow : 0)));
         words.Add((ushort)Quarter(Math.Ceiling(firstMax / 4.0)));
         words.Add((ushort)Quarter(Math.Floor(secondMin / 4.0)));
         words.Add((ushort)Quarter(Math.Floor(items.Min(t => t.Raw.MinZ) / 4.0)));
@@ -227,8 +301,9 @@ public static class BgdaWorldTree
 
             var axis = head & 0xFFF;
             float low = axis == 0 ? minX : minY, high = axis == 0 ? maxX : maxY;
-            if (low <= Get16(world, offset + 2) * 4) stack.Push(offset + 12);
-            if (Get16(world, offset + 4) * 4 <= high) stack.Push(offset + 10 + Get16(world, offset + 10) * 2);
+            var byHeight = axis == 2;      // the box has no height, so what such a node splits is all in reach
+            if (byHeight || low <= Get16(world, offset + 2) * 4) stack.Push(offset + 12);
+            if (byHeight || Get16(world, offset + 4) * 4 <= high) stack.Push(offset + 10 + Get16(world, offset + 10) * 2);
         }
 
         found.Sort();

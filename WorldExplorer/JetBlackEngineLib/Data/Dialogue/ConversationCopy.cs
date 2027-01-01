@@ -167,21 +167,42 @@ public sealed class ConversationCopy
         plan.Files.AddRange(changed);
 
         // the clips, in the order the source's list has them, a language at a time
+        if (from.File(VoiceList.Languages[0].Entry) is { } english)
+        {
+            var fromList = ReadList(english, from.Name, VoiceList.Languages[0].Entry);
+            var list = to.File(VoiceList.Languages[0].Entry) is { } toBytes ? ReadList(toBytes, to.Name, VoiceList.Languages[0].Entry) : VoiceList.Empty();
+            foreach (var clip in clips.Where(c => fromList.Find(c) == null && list.Find(c) == null))
+            {
+                if (clip.EndsWith(".anm", StringComparison.OrdinalIgnoreCase)) ownArchive.Add(clip);
+                else plan.Notes.Add($"{clip}, a voice, isn't in {from.Name}'s list: the line is silent there too.");
+            }
+        }
+
+        var noBank = TakeClips(from, to, added, plan.Clips, plan.Files);
+        if (noBank.Count > 0)
+            plan.Notes.Add($"No {string.Join(", ", noBank)} beside {from.Name}'s GOB, so those voices aren't taken." +
+                           (noBank.Any(b => b.Contains(VoiceList.Languages[0].Extension)) ? "" : " The game reads the English ones in a language whose bank isn't on the disc."));
+        if (ownArchive.Count > 0)
+            plan.Notes.Add($"{Some(ownArchive)} {(ownArchive.Count == 1 ? "isn't" : "aren't")} in the voice banks: the game takes {(ownArchive.Count == 1 ? "it" : "them")} from the speaker's own archive, if it has {(ownArchive.Count == 1 ? "it" : "them")}.");
+        if (needed.Count > 0)
+            plan.Notes.Add($"The replies run script functions {to.Name}'s script doesn't have: {string.Join(", ", needed)}. Write them in the Code view.");
+        return plan;
+    }
+
+    /// <summary>
+    /// Clips of <paramref name="from"/>'s banks for the end of <paramref name="to"/>'s, those it doesn't have yet: what to put in the banks goes in
+    /// <paramref name="clips"/>, the lists that say so in <paramref name="files"/>. Gives the banks that aren't there.
+    /// </summary>
+    internal static List<string> TakeClips(ConversationLevel from, ConversationLevel to, IReadOnlySet<string> names,
+        List<(string Extension, VoiceClip Clip, byte[] Bytes)> clips, List<(string Entry, byte[] Bytes)> files)
+    {
         var noBank = new List<string>();
         foreach (var (entry, extension, language) in VoiceList.Languages)
         {
             if (from.File(entry) is not { } fromBytes) continue;
             var fromList = ReadList(fromBytes, from.Name, entry);
             var list = to.File(entry) is { } toBytes ? ReadList(toBytes, to.Name, entry) : VoiceList.Empty();
-            var english = extension == VoiceList.Languages[0].Extension;
-            if (english)
-                foreach (var clip in clips.Where(c => fromList.Find(c) == null && list.Find(c) == null))
-                {
-                    if (clip.EndsWith(".anm", StringComparison.OrdinalIgnoreCase)) ownArchive.Add(clip);
-                    else plan.Notes.Add($"{clip}, a voice, isn't in {from.Name}'s list: the line is silent there too.");
-                }
-
-            var wanted = fromList.Clips.Where(c => added.Contains(c.Name) && list.Find(c.Name) == null).ToList();
+            var wanted = fromList.Clips.Where(c => names.Contains(c.Name) && list.Find(c.Name) == null).ToList();
             if (wanted.Count == 0) continue;
             using var bank = from.OpenBank(extension);
             if (bank == null)
@@ -204,20 +225,13 @@ public sealed class ConversationCopy
                     throw new InvalidDataException($"{from.Name.ToUpperInvariant()}{extension} ends before {clip.Name}: it isn't this level's.");
                 }
 
-                plan.Clips.Add((extension, list.Add(clip.Name, clip.Length), bytes));
+                clips.Add((extension, list.Add(clip.Name, clip.Length), bytes));
             }
 
-            plan.Files.Add((entry, list.ToArray()));
+            files.Add((entry, list.ToArray()));
         }
 
-        if (noBank.Count > 0)
-            plan.Notes.Add($"No {string.Join(", ", noBank)} beside {from.Name}'s GOB, so those voices aren't taken." +
-                           (noBank.Any(b => b.Contains(VoiceList.Languages[0].Extension)) ? "" : " The game reads the English ones in a language whose bank isn't on the disc."));
-        if (ownArchive.Count > 0)
-            plan.Notes.Add($"{Some(ownArchive)} {(ownArchive.Count == 1 ? "isn't" : "aren't")} in the voice banks: the game takes {(ownArchive.Count == 1 ? "it" : "them")} from the speaker's own archive, if it has {(ownArchive.Count == 1 ? "it" : "them")}.");
-        if (needed.Count > 0)
-            plan.Notes.Add($"The replies run script functions {to.Name}'s script doesn't have: {string.Join(", ", needed)}. Write them in the Code view.");
-        return plan;
+        return noBank;
     }
 
     private static VoiceList ReadList(byte[] bytes, string level, string entry)

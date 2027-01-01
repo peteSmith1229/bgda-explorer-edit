@@ -42,7 +42,7 @@ public partial class SettingsWindow : Window
         forceOpaqueCheckBox.IsChecked = App.ForceOpaqueSetting;
         worldLightCheckBox.IsChecked = App.WorldLightSetting;
         waterCheckBox.IsChecked = Win3D.WaterVisuals.Show;
-        gizmoSizeSlider.Value = App.Settings.Get("Editor.GizmoScale", 1.0);
+        gizmoSizeSlider.Value = App.Settings.Get(GizmoSize.Setting, 1.0);
 
         foreach (var style in ObjectMarkers.All)
         {
@@ -114,7 +114,7 @@ public partial class SettingsWindow : Window
         App.Settings["Textures.ForceOpaque"] = forceOpaqueCheckBox.IsChecked == true;
         App.Settings["Textures.WorldLight"] = worldLightCheckBox.IsChecked == true;
         App.Settings[Win3D.WaterVisuals.ShowSetting] = waterCheckBox.IsChecked == true;
-        App.Settings["Editor.GizmoScale"] = gizmoSizeSlider.Value;
+        App.Settings[GizmoSize.Setting] = gizmoSizeSlider.Value;
         App.Settings[ObjectMarkers.RenderSetting] = SelectedRenderMode().ToString();
         App.Settings["Details.HexDumpLength"] = hexDumpLength;
         PalEntry.ForceOpaque = forceOpaqueCheckBox.IsChecked == true;

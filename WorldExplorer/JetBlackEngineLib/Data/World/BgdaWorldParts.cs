@@ -456,12 +456,11 @@ public sealed class BgdaWorldParts
             parts.Automap = BgdaAutomapTex.For(world.AsSpan(h.Automap, length).ToArray(), 0);
         }
 
-        int x1 = h.TexLow % 100, y1 = h.TexLow / 100, x2 = h.TexHigh % 100, y2 = h.TexHigh / 100;
-        for (var y = y1; y <= y2; y++)
-        for (var x = x1; x <= x2; x++)
+        foreach (var (x, y, at) in BgdaWorldTex.TableCells(h.TexLow, h.TexHigh, h.TexTable, world.Length))
         {
-            var at = h.TexTable + ((((y - y1) * 100) + x - x1) * 8);
-            if (at >= 0 && at + 8 <= world.Length) parts.Tex[(x, y)] = (BitConverter.ToInt32(world, at), BitConverter.ToInt32(world, at + 4));
+            int offset = BitConverter.ToInt32(world, at), size = BitConverter.ToInt32(world, at + 4);
+            var within = x >= h.TexLow % 100 && x <= h.TexHigh % 100;   // the cells between, with or without a chunk; past them only those with one
+            if (within || size > 0) parts.Tex[(x, y)] = (offset, size);
         }
 
         return parts;
@@ -628,7 +627,7 @@ public sealed class BgdaWorldParts
         Align(output, 4);
 
         var treeAt = output.Count;
-        foreach (var word in Tree(Elements.Select(e => e.Bounds).ToList())) Put16(output, (short)word);
+        foreach (var word in Tree(Elements.Select(e => e.Bounds).ToList(), Elements.Select(e => (e.Flags & WaterFlag) != 0).ToList())) Put16(output, (short)word);
         Align(output, 0x40);
 
         var elementsAt = output.Count;
@@ -771,9 +770,14 @@ public sealed class BgdaWorldParts
 
     /// <summary>
     /// The kd-tree's words over element bounds: median splits on the wider axis, leaves of up to eight, and a root
-    /// that is a node whenever there is more than one piece (as in every stock level).
+    /// that is a node whenever there is more than one piece (as in every stock level). A node with water below it says
+    /// so (<see cref="BgdaWorldTree.WaterBelow"/>), or that water would never ripple.
     /// </summary>
-    public static List<ushort> Tree(IReadOnlyList<float[]> bounds, int leaf = 8, int depthMax = 12)
+    /// <param name="bounds">Each element's bounds.</param>
+    /// <param name="water">Which of the elements are water.</param>
+    /// <param name="leaf">The most elements in a leaf that could still be split.</param>
+    /// <param name="depthMax">The deepest the tree goes.</param>
+    public static List<ushort> Tree(IReadOnlyList<float[]> bounds, IReadOnlyList<bool> water, int leaf = 8, int depthMax = 12)
     {
         var words = new List<ushort>();
         double Centre(int i, int axis) => ((double)bounds[i][axis] + bounds[i][axis + 3]) / 2.0;
@@ -802,7 +806,7 @@ public sealed class BgdaWorldParts
             var half = items.Count / 2;
             var first = items.GetRange(0, half);
             var second = items.GetRange(half, items.Count - half);
-            words.Add((ushort)(0x8000 | axis));
+            words.Add((ushort)(0x8000 | axis | (items.Any(i => water[i]) ? BgdaWorldTree.WaterBelow : 0)));
             words.Add(Clamp(Math.Ceiling(first.Max(i => (double)bounds[i][axis + 3]) / 4.0)));
             words.Add(Clamp(Math.Floor(second.Min(i => (double)bounds[i][axis]) / 4.0)));
             words.Add(Clamp(Math.Floor(items.Min(i => (double)bounds[i][2]) / 4.0)));

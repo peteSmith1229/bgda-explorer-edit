@@ -1018,18 +1018,28 @@ public static partial class BgdaWorldTex
         public int PoolBlocks => (Size + PoolBlock - 1) / PoolBlock;
     }
 
+    /// <summary>
+    /// The cells of a level's texture table as the game takes them (FUN_00142a08): every cell number, y × 100 + x, from
+    /// <paramref name="first"/> (header +0x58) to <paramref name="last"/> (+0x5C). That is more than the rectangle between
+    /// the two: a cell past the last one's column has its entry too, in every row but the last. The town's east wall
+    /// (52,49 to 52,51 in a table from 47,48 to 51,52) and two cells of the burnt town are such cells.
+    /// </summary>
+    /// <returns>Each cell, and where its (offset, size) pair is in a level of <paramref name="length"/> bytes.</returns>
+    internal static IEnumerable<(int X, int Y, int At)> TableCells(int first, int last, int table, int length)
+    {
+        for (var number = Math.Max(first, 0); number <= Math.Min(last, 9999); number++)
+        {
+            var at = table + ((number - first) * 8L);
+            if (at >= 0 && at + 8 <= length) yield return (number % 100, number / 100, (int)at);
+        }
+    }
+
     /// <summary>The level's texture cells that have a chunk, in file order.</summary>
     public static List<Cell> Cells(byte[] world)
     {
-        int lowerLeft = BitConverter.ToInt32(world, 0x58), upperRight = BitConverter.ToInt32(world, 0x5C);
-        var table = BitConverter.ToInt32(world, 0x64);
-        int x1 = lowerLeft % 100, y1 = lowerLeft / 100, x2 = upperRight % 100, y2 = upperRight / 100;
         var cells = new List<Cell>();
-        for (var y = y1; y <= y2; y++)
-        for (var x = x1; x <= x2; x++)
+        foreach (var (x, y, at) in TableCells(BitConverter.ToInt32(world, 0x58), BitConverter.ToInt32(world, 0x5C), BitConverter.ToInt32(world, 0x64), world.Length))
         {
-            var at = table + ((((y - y1) * 100) + x - x1) * 8);
-            if (at < 0 || at + 8 > world.Length) continue;
             var cell = new Cell { X = x, Y = y, TableAt = at, Offset = BitConverter.ToInt32(world, at), Size = BitConverter.ToInt32(world, at + 4) };
             if (cell.Size > 0) cells.Add(cell);
         }
