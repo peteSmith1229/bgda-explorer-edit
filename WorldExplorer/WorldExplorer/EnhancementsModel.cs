@@ -1470,6 +1470,127 @@ public sealed class WyrmlingsCard : ObservableObject
     }
 }
 
+/// <summary>
+/// The Armour Softens Blows card (the Armour part of the tab): on or off, with the armour class that halves a blow
+/// (BgdaExecutable.ArmourSoftens.cs). It writes over the game's own code in place and uses none of the pools: it goes in and out by
+/// itself, with or without the other cards and three players.
+/// </summary>
+public sealed class ArmourCard : ObservableObject
+{
+    private readonly EnhancementsModel _owner;
+    private ArmourSoftensState _state;
+    private string _detail = "";
+    private bool _on;
+    private int _halfInFile = BgdaExecutable.ArmourHalfDefault;
+    private string _half = NumberText.Format(BgdaExecutable.ArmourHalfDefault);
+
+    internal ArmourCard(EnhancementsModel owner) => _owner = owner;
+
+    public string Title => BgdaExecutable.ArmourSoftensCardName;
+
+    /// <summary>What it does, in a line.</summary>
+    public string Summary => "Armour class takes something off every blow that lands.";
+
+    /// <summary>What it does in the game.</summary>
+    public string Description =>
+        "In the original game armour class only makes a hero harder to hit: the chance is the monster's to-hit divided by it, and late in " +
+        "the game and on Extreme the monsters' is so high that nearly every attack lands whatever you wear. With this a blow from a " +
+        "weapon, an arrow or claws also costs less the higher your armour class: the damage times the number below, divided by that " +
+        "number plus your armour class, rounded up. So each point is worth having and none is ever wasted, and a blow always costs at " +
+        "least 1. Fire, cold, lightning, magic and poison cost what they did, a shield's block works on what is left, and the monsters " +
+        "don't change. It is for all the heroes, on every difficulty.";
+
+    public bool On
+    {
+        get => _on;
+        set
+        {
+            if (SetProperty(ref _on, value)) _owner.Edited();
+        }
+    }
+
+    /// <summary>The armour class that halves a blow, as typed.</summary>
+    public string Half
+    {
+        get => _half;
+        set
+        {
+            if (SetProperty(ref _half, value)) _owner.Edited();
+        }
+    }
+
+    public string HalfTip => $"{BgdaExecutable.ArmourHalfMin} to {BgdaExecutable.ArmourHalfMax}. A lower number makes armour stronger; {BgdaExecutable.ArmourHalfDefault} is the usual one.";
+
+    private int? HalfNumber =>
+        NumberText.TryParseInteger(_half, out var n) &&
+        n is >= BgdaExecutable.ArmourHalfMin and <= BgdaExecutable.ArmourHalfMax
+            ? n
+            : null;
+
+    /// <summary>What is wrong with the box, or null.</summary>
+    public string? SettingsProblem => _on && HalfNumber == null
+        ? $"The armour class that halves a blow must be a whole number from {BgdaExecutable.ArmourHalfMin} to {BgdaExecutable.ArmourHalfMax}."
+        : null;
+
+    /// <summary>What a blow of 50 costs at a few armour classes with the number in the box.</summary>
+    public string? Examples => HalfNumber is { } half
+        ? "A blow of 50 costs " + string.Join(", ", new[] { 25, 50, 100, 150, 200 }.Select(ac => $"{BgdaExecutable.SoftenedBlow(50, ac, half)} at armour class {ac}")) + "."
+        : null;
+
+    /// <summary>The state in the executable as it was loaded or last saved.</summary>
+    public ArmourSoftensState State => _state;
+
+    /// <summary>The tick box can be used: nothing else has changed the code it goes in.</summary>
+    public bool Usable => _state != ArmourSoftensState.Unrecognized;
+
+    /// <summary>The executable has it now.</summary>
+    public bool InFile => _state == ArmourSoftensState.On;
+
+    /// <summary>True when saving changes it in the executable.</summary>
+    public bool Changed => Usable && (_on != InFile || _on && HalfNumber != _halfInFile);
+
+    /// <summary>What to save: the number, or null to take it out (<see cref="EnhancementsModel.ReadSpells"/> has checked the box).</summary>
+    internal int? ToSave => _on ? HalfNumber : null;
+
+    /// <summary>What is in the file and what saving does with it, in a sentence or two.</summary>
+    public string Status
+    {
+        get
+        {
+            if (!Usable) return _detail + " It can't be put in or taken out here.";
+            if (InFile)
+            {
+                if (!_on) return "Taken out when you save: every blow that lands costs its full damage again, as in the original game.";
+                return Changed ? _detail + " Saving writes the new number." : _detail + " Saving keeps it.";
+            }
+
+            return _on ? "Goes in when you save. It works with or without the other cards and three players." : _detail + " Tick the box to put it in.";
+        }
+    }
+
+    /// <summary>Reads the patch's state from <paramref name="exe"/> (on opening, and after saving).</summary>
+    internal void Load(BgdaExecutable exe)
+    {
+        _state = exe.GetArmourSoftensState(out _detail);
+        _halfInFile = exe.GetArmourHalf() ?? BgdaExecutable.ArmourHalfDefault;
+        _half = NumberText.Format(_halfInFile);
+        _on = InFile;
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(Half));
+        OnPropertyChanged(nameof(State));
+    }
+
+    internal void Refresh()
+    {
+        OnPropertyChanged(nameof(On));
+        OnPropertyChanged(nameof(Usable));
+        OnPropertyChanged(nameof(Status));
+        OnPropertyChanged(nameof(Examples));
+        OnPropertyChanged(nameof(SettingsProblem));
+        OnPropertyChanged(nameof(Changed));
+    }
+}
+
 public sealed class EnhancementsModel : ObservableObject
 {
     private readonly BgdaExecutable _exe;
@@ -1541,6 +1662,7 @@ public sealed class EnhancementsModel : ObservableObject
             "for 10 seconds that hurt whoever is next to her). It works with or without the new feats, the other Enemy AI " +
             "cards and three players.");
         EnemyAiCards = new[] { SmarterEnemies, EnemiesUseFeats, AggressiveBosses };
+        ArmourSoftens = new ArmourCard(this);
         MiniBeholders = new MiniBeholdersCard(this);
         Spiders = new SpidersCard(this);
         Champions = new ChampionsCard(this);
@@ -1580,7 +1702,7 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>
     /// The Enable all / Disable all toggle at the top of the tab: true when every card is ticked, the fifteen spells', the
-    /// three Enemy AI cards', Mini Beholders, the spiders', the Champions', the Shadows', the wyrmlings' and the background characters' (each when it can be used). Setting it ticks or
+    /// three Enemy AI cards', Armour Softens Blows, Mini Beholders, the spiders', the Champions', the Shadows', the wyrmlings' and the background characters' (each when it can be used). Setting it ticks or
     /// unticks them all; each card keeps the settings in its boxes.
     /// </summary>
     public bool AllOn
@@ -1590,7 +1712,8 @@ public sealed class EnhancementsModel : ObservableObject
                Champions is { } champions && (champions.On || !champions.Usable) &&
                Shadows is { } shadows && (shadows.On || !shadows.Usable) &&
                Wyrmlings is { } wyrmlings && (wyrmlings.On || !wyrmlings.Usable) &&
-               PropsAwake is { } awake && (awake.On || !awake.Usable) && PropModels is { } models && (models.On || !models.Usable);
+               PropsAwake is { } awake && (awake.On || !awake.Usable) && PropModels is { } models && (models.On || !models.Usable) &&
+               ArmourSoftens is { } armour && (armour.On || !armour.Usable);
         set
         {
             if (Usable)
@@ -1606,13 +1729,14 @@ public sealed class EnhancementsModel : ObservableObject
             if (Wyrmlings.Usable) Wyrmlings.On = value;
             if (PropsAwake.Usable) PropsAwake.On = value;
             if (PropModels.Usable) PropModels.On = value;
+            if (ArmourSoftens.Usable) ArmourSoftens.On = value;
         }
     }
 
-    /// <summary>The toggle can be used: the feats, Mini Beholders, the spiders, the Champions, the Shadows, the wyrmlings or a background characters' card can be.</summary>
+    /// <summary>The toggle can be used: the feats, Armour Softens Blows, Mini Beholders, the spiders, the Champions, the Shadows, the wyrmlings or a background characters' card can be.</summary>
     public bool AllUsable => Usable || MiniBeholders is { Usable: true } || Spiders is { Usable: true } || Champions is { Usable: true } ||
                              Shadows is { Usable: true } || Wyrmlings is { Usable: true } || PropsAwake is { Usable: true } ||
-                             PropModels is { Usable: true };
+                             PropModels is { Usable: true } || ArmourSoftens is { Usable: true };
 
     /// <summary>The toggle's text: "Disable all" once every card is ticked, else "Enable all".</summary>
     public string AllText => AllOn ? "Disable all" : "Enable all";
@@ -1633,6 +1757,9 @@ public sealed class EnhancementsModel : ObservableObject
 
     /// <summary>The Aggressive Bosses card (the Enemy AI part of the tab): all six bosses fight harder.</summary>
     public EnemyAiCard AggressiveBosses { get; }
+
+    /// <summary>The Armour Softens Blows card (the Armour part of the tab): armour class takes something off every blow that lands.</summary>
+    public ArmourCard ArmourSoftens { get; }
 
     /// <summary>The Mini Beholders card (the New Enemies part of the tab): a Beholder with scale= is a mini beholder.</summary>
     public MiniBeholdersCard MiniBeholders { get; }
@@ -1685,6 +1812,7 @@ public sealed class EnhancementsModel : ObservableObject
         Wyrmlings.Load(_exe);
         PropsAwake.Load(_exe);
         PropModels.Load(_exe);
+        ArmourSoftens.Load(_exe);
         PowerAttackMana = _exe.GetFeatSpells().FirstOrDefault(f => f.Name == "powerattack")?.EnergyCost;
         _namesApplied = false;
         foreach (var card in Spells)
@@ -1712,9 +1840,9 @@ public sealed class EnhancementsModel : ObservableObject
     };
 
     /// <summary>True when saving changes the executable's spells, Improved Enemy AI, Mini Beholders, the spiders, the Champions,
-    /// the Shadows, the wyrmlings or the background characters.</summary>
+    /// the Shadows, the wyrmlings, the background characters or Armour Softens Blows.</summary>
     public bool Changed => FeatsChanged || MiniBeholders.Changed || Spiders.Changed || Champions.Changed || Shadows.Changed ||
-                           Wyrmlings.Changed || PropsAwake.Changed || PropModels.Changed;
+                           Wyrmlings.Changed || PropsAwake.Changed || PropModels.Changed || ArmourSoftens.Changed;
 
     /// <summary>True when saving changes the executable's spells or Improved Enemy AI (the feats patch).</summary>
     private bool FeatsChanged => Usable && (Spells.Any(c => c.Changed) || EnemyAiCards.Any(c => c.Changed) ||
@@ -1738,6 +1866,7 @@ public sealed class EnhancementsModel : ObservableObject
         var spells = new Dictionary<BorrowedSpell, BorrowedSpellSettings>();
         foreach (var card in WillBeIn)
             spells[card.Spell] = card.TrySettings(out var problem) ?? throw new ArgumentException("Enhancements tab: " + problem);
+        if (ArmourSoftens.SettingsProblem is { } armour) throw new ArgumentException($"Enhancements tab: {ArmourSoftens.Title}: {armour}");
         return spells;
     }
 
@@ -1766,6 +1895,7 @@ public sealed class EnhancementsModel : ObservableObject
         if (Wyrmlings.Changed) _exe.SetWyrmlings(Wyrmlings.On);
         if (PropsAwake.Changed) _exe.SetPropsAwake(PropsAwake.On);
         if (PropModels.Changed) _exe.SetPropModels(PropModels.On);
+        if (ArmourSoftens.Changed) _exe.SetArmourSoftens(ArmourSoftens.ToSave);
     }
 
     // ═══════════════════════════════ GTEXT.LMP: the names ═══════════════════════════════
@@ -1958,6 +2088,7 @@ public sealed class EnhancementsModel : ObservableObject
         Wyrmlings?.Refresh();
         PropsAwake?.Refresh();
         PropModels?.Refresh();
+        ArmourSoftens?.Refresh();
         OnPropertyChanged(nameof(AllOn));
         OnPropertyChanged(nameof(AllText));
         OnPropertyChanged(nameof(StateText));

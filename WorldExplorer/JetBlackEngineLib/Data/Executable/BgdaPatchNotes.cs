@@ -212,6 +212,9 @@ public static class BgdaPatchNotes
         Add(BgdaExecutable.SpittingFishName, e => State(e.GetSpittingFishState()));
         Add(BgdaExecutable.PropsAwakeCardName, e => State(e.GetPropsAwakeState()));
         Add(BgdaExecutable.PropModelsCardName, e => State(e.GetPropModelsState()));
+        Add(BgdaExecutable.ArmourSoftensCardName, e => e.GetArmourHalf() is { } half
+            ? ($"on (armour class {N(half)} halves a blow)", true)
+            : State(e.GetArmourSoftensState()));
     }
 
     /// <summary>Any of the patches' state enums, as words: on (On, Table, Moved), off (Off, Stock), ...</summary>

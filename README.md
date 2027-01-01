@@ -828,6 +828,15 @@ Alliance II files are read with the Dark Alliance formats for now.
   game in a Tavern full of people, and they write the same bytes as `propawake.py` and `propswitch2.py` ("props2"). On a US
   file only the first can be ticked so far, and it hasn't been played there.
 
+  **Armour Softens Blows**, under **Armour**, makes armour class count for more. In the original game it only decides how often a
+  hero is hit: the chance is the attacker's to-hit divided by the armour class, and the monsters' to-hit grows so fast that late in
+  the game, and on Extreme, nearly every attack lands whatever he wears. With this a blunt, ranged or bladed blow that lands also
+  costs less the higher his armour class: damage × 200 / (200 + armour class), rounded up, so an armour class of 50 takes off a
+  fifth, 100 a third and 200 half, and a blow always costs at least 1. The card has a box for that number (50 to 2,000; lower makes
+  armour stronger) and shows what a blow of 50 would cost. Fire, cold, lightning, magic and poison, the roll to hit and the monsters
+  are as they were; a shield's block and Righteous Might work with it. It is written over part of the game's own function for a
+  hero taking damage, made shorter to fit, and takes no room from the other additions. The EU version only, so far.
+
   They go into game code nothing ever runs (about 40 KB of it in 99 stretches, the same in the stock executable and
   every three-player build, so three players can still be turned on or off), the borrowed spells' names and
   descriptions (in all five languages) into `GTEXT.LMP` and their HUD icons into `ICONS.LMP`, each saved after

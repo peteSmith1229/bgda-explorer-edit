@@ -9,7 +9,8 @@
              d:DataContext="{d:DesignInstance Type=local:EnhancementsModel}">
     <!-- The Enhancements tab of Executable Tuning. DataContext: EnhancementsModel; each spell's card: SpellCard; the
          Enemy AI part's cards, below a separator after the heroes' feats: three EnemyAiCards (SmarterEnemies,
-         EnemiesUseFeats, AggressiveBosses); the New Enemies part's cards below them: MiniBeholdersCard (MiniBeholders),
+         EnemiesUseFeats, AggressiveBosses), with the Armour part's ArmourCard (ArmourSoftens) above them; the New Enemies
+         part's cards below them: MiniBeholdersCard (MiniBeholders),
          SpidersCard (Spiders), ChampionsCard (Champions), ShadowsCard (Shadows), WyrmlingsCard (Wyrmlings)
          and PropsCard twice (PropsAwake, PropModels). -->
     <UserControl.Resources>
@@ -174,6 +175,36 @@
             </Border>
         </DataTemplate>
 
+        <!-- Armour Softens Blows: its tick box and title, then what it does and the armour class that halves a blow -->
+        <DataTemplate DataType="{x:Type local:ArmourCard}">
+            <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
+                <Expander IsExpanded="False">
+                    <Expander.Header>
+                        <StackPanel Orientation="Horizontal">
+                            <CheckBox Content="{Binding Title}" FontWeight="SemiBold" IsChecked="{Binding On}" IsEnabled="{Binding Usable}" />
+                            <TextBlock Style="{StaticResource CardSummary}" Text="{Binding Summary}" />
+                        </StackPanel>
+                    </Expander.Header>
+                    <StackPanel>
+                        <controls:HelpText Margin="6,0,0,0" Text="How it works in the game." More="{Binding Description}" />
+                        <controls:HelpText Margin="6,0,0,0" Full="{Binding Status}" />
+
+                        <StackPanel Margin="6,4,0,0" IsEnabled="{Binding On}">
+                            <TextBlock Text="SETTINGS" Style="{StaticResource Heading}" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Style="{StaticResource FieldLabel}" Text="Armour class that halves a blow" />
+                                <TextBox Style="{StaticResource Field}" Text="{Binding Half, UpdateSourceTrigger=PropertyChanged}" ToolTip="{Binding HalfTip}" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource Help}" Margin="0,4,0,0" Text="{Binding Examples}"
+                                       Visibility="{Binding Examples, Converter={StaticResource NullToVisibility}}" />
+                            <TextBlock Style="{StaticResource Problem}" Text="{Binding SettingsProblem}"
+                                       Visibility="{Binding SettingsProblem, Converter={StaticResource NullToVisibility}}" />
+                        </StackPanel>
+                    </StackPanel>
+                </Expander>
+            </Border>
+        </DataTemplate>
+
         <!-- the Mini Beholders card: its tick box and title, then its status and what it does -->
         <DataTemplate DataType="{x:Type local:MiniBeholdersCard}">
             <Border Style="{StaticResource Card}" Margin="0,4,0,8" Padding="14,8">
@@ -293,7 +324,7 @@
             <!-- every card on the tab, the heroes' feats and the monsters' -->
             <WrapPanel Margin="0,2,0,2">
                 <ToggleButton Content="{Binding AllText}" IsChecked="{Binding AllOn, Mode=TwoWay}" IsEnabled="{Binding AllUsable}" Margin="0,0,12,4"
-                              ToolTip="Ticks every card on the tab: the new feats, Smarter Enemies, Enemies Use Feats, Aggressive Bosses, Mini Beholders, Sword, Phase &amp; Broodmother Spiders, Champion Monsters, Shadows, White Dragon Wyrmlings and the two for background characters. Each keeps the settings shown on its card (unticked cards show the tested settings). Once every card is ticked it reads Disable all, and unticks them all." />
+                              ToolTip="Ticks every card on the tab: the new feats, Armour Softens Blows, Smarter Enemies, Enemies Use Feats, Aggressive Bosses, Mini Beholders, Sword, Phase &amp; Broodmother Spiders, Champion Monsters, Shadows, White Dragon Wyrmlings and the two for background characters. Each keeps the settings shown on its card (unticked cards show the tested settings). Once every card is ticked it reads Disable all, and unticks them all." />
             </WrapPanel>
 
             <TextBlock Text="NEW FEATS: SPELLS BORROWED FROM THE GAME'S MONSTERS, AND THE GAME'S OWN CUT FEATS" Style="{StaticResource Heading}" Margin="0,8,0,6" />
@@ -313,6 +344,13 @@
 
             <!-- the heroes' feats above, the monsters below -->
             <Separator Height="1" Margin="0,18,0,2" />
+
+            <TextBlock Text="ARMOUR" Style="{StaticResource Heading}" />
+            <controls:HelpText Text="Make armour class count for more."
+                               More="In the original game it only decides how often a hero is hit, which matters less and less as the monsters get stronger. Taking the card out puts the game's own code back exactly." />
+            <ContentControl Content="{Binding ArmourSoftens}" Focusable="False" />
+
+            <Separator Height="1" Margin="0,10,0,2" />
 
             <TextBlock Text="ENEMY AI" Style="{StaticResource Heading}" />
             <controls:HelpText Text="Make the game's monsters fight better."
