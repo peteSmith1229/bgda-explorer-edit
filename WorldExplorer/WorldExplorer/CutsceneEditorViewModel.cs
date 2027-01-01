@@ -525,6 +525,24 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
     internal void ApplyKeyframe(CutsceneKeyframeViewModel row, Action edit) =>
         Apply(Keyframes.IndexOf(row), edit);
 
+    /// <summary>
+    /// Puts a view that the preview's camera was flown to in the camera's keyframes at a time, as one step to undo
+    /// (<see cref="CutsceneViews.Store"/>). Null when the cutscene can't be changed.
+    /// </summary>
+    internal CutsceneStoredView? StoreView(float time, CutsceneView view, bool cut)
+    {
+        if (_cutscene == null || IsReadOnly) return null;
+        CutsceneStoredView? stored = null;
+        Apply(_cutscene.Keyframes.Count(k => k.Time < time), () => stored = CutsceneViews.Store(_cutscene, time, view, cut));
+        foreach (var row in Keyframes.Where(r => stored!.Changed.Contains(r.Keyframe)).ToList())
+        {
+            foreach (var value in row.Values) value.Refresh();
+            if (ReferenceEquals(row.Keyframe, stored!.Position)) RevealRequested?.Invoke(row);
+        }
+
+        return stored;
+    }
+
     /// <summary>Keeps a keyframe in view after its new time moved it.</summary>
     internal void RevealKeyframe(CutsceneKeyframeViewModel row) => RevealRequested?.Invoke(row);
 

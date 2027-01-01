@@ -527,10 +527,28 @@ public sealed class EditableCutscene
     public CutsceneKeyframe Duplicate(CutsceneKeyframe keyframe)
     {
         var index = RequireIndex(keyframe);
-        if (_keyframes.Count >= 0xFFFF) throw new InvalidOperationException("The cutscene can't have more keyframes.");
+        RequireRoom(1);
         var copy = keyframe.Clone();
         _keyframes.Insert(index + 1, copy);
         return copy;
+    }
+
+    /// <summary>Adds a keyframe of the camera's, after the others at its time.</summary>
+    internal CutsceneKeyframe AddCamera(float time, short action, params int[] values)
+    {
+        Require(CheckTime(time));
+        RequireRoom(1);
+        var parameters = new int[3];
+        values.CopyTo(parameters, 0);
+        var added = new CutsceneKeyframe(time, CutsceneActions.CameraActor, action, parameters);
+        _keyframes.Insert(_keyframes.FindLastIndex(k => k.Time <= time) + 1, added);
+        return added;
+    }
+
+    /// <summary>Throws when <paramref name="more"/> keyframes don't fit.</summary>
+    internal void RequireRoom(int more)
+    {
+        if (_keyframes.Count + more > 0xFFFF) throw new InvalidOperationException("The cutscene can't have more keyframes.");
     }
 
     public void Remove(CutsceneKeyframe keyframe)

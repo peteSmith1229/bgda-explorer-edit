@@ -173,6 +173,9 @@ public sealed class CutscenePlayback
 
     public double Seconds => Frames.Count / (double)FramesPerSecond;
 
+    /// <summary>False when no keyframe says where the camera is.</summary>
+    public bool HasCamera { get; }
+
     /// <summary>The frame in which a keyframe is done: the one to look at for what it does.</summary>
     public int FrameOf(int keyframe) => keyframe >= 0 && keyframe < _frameOfKeyframe.Length ? _frameOfKeyframe[keyframe] : 0;
 
@@ -291,9 +294,10 @@ public sealed class CutscenePlayback
         }
 
         Frames = frames;
+        HasCamera = camera.HasPlace;
         if (music < 0) AddAmbience(stage, frames.Count);
         _sounds.Sort((a, b) => a.From.CompareTo(b.From));
-        if (!camera.HasPlace) _notes.Add("The scene has no camera Position: the game shows it from where its own camera is, which the preview doesn't know.");
+        if (!HasCamera) _notes.Add("The scene has no camera Position: the game shows it from where its own camera is, which the preview doesn't know.");
         else if (cutscene.Options.HasFlag(CutsceneOptions.StartFromPlay))
             _notes.Add("The camera sets out from where the game's own camera is. The preview doesn't know that, and begins at the scene's first camera keyframes.");
 

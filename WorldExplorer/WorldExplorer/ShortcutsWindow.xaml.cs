@@ -61,6 +61,15 @@ public partial class ShortcutsWindow : Window
                 new Shortcut("L", "Toggle the level's own lighting"),
                 new Shortcut("Enter", "Apply the values typed in the properties panel"),
             }),
+            new ShortcutGroup("CUTSCENE PREVIEW", new[]
+            {
+                new Shortcut("Left or right drag", "Take the camera and look round"),
+                new Shortcut("Middle drag", "Slide the camera"),
+                new Shortcut("W A S D · E / Q", "Fly the camera; up / down. Shift is faster"),
+                new Shortcut("Wheel", "Fly ahead and back (once the camera is taken)"),
+                new Shortcut("Enter", "Store the view in the camera's keyframes"),
+                new Shortcut("Esc", "Back to the scene's own camera"),
+            }),
         };
     }
 

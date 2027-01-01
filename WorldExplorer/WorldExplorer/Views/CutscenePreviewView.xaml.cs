@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Media3D;
 
@@ -66,6 +67,9 @@ public partial class CutscenePreviewView : UserControl
         }
 
         _model = model;
+        _moved = default;
+        if (PictureArea.IsMouseCaptured) PictureArea.ReleaseMouseCapture();
+        PictureArea.Cursor = null;
         if (_model != null)
         {
             _model.SceneChanged += Rebuild;
@@ -82,14 +86,20 @@ public partial class CutscenePreviewView : UserControl
     private void ModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(CutscenePreviewViewModel.IsPlaying)) Tick();
+        else if (e.PropertyName == nameof(CutscenePreviewViewModel.IsFlying))
+        {
+            var flies = _model?.IsFlying == true;
+            PictureArea.Cursor = flies ? Cursors.SizeAll : null;
+            if (flies) Dispatcher.BeginInvoke(() => PictureArea.Focus(), System.Windows.Threading.DispatcherPriority.Input); // the keys are the camera's now
+        }
     }
 
     // ───────────────────────────── playing ─────────────────────────────
 
-    /// <summary>Goes on with every picture WPF draws while the scene plays, and not otherwise.</summary>
+    /// <summary>Goes on with every picture WPF draws while the scene plays or the camera is moved, and not otherwise.</summary>
     private void Tick()
     {
-        var wanted = _model?.IsPlaying == true;
+        var wanted = _model != null && (_model.IsPlaying || _held != null || _moved != default || KeysHeld());
         if (wanted == _ticks) return;
         _ticks = wanted;
         _lastTick = null;
@@ -103,8 +113,128 @@ public partial class CutscenePreviewView : UserControl
         if (_lastTick == now) return; // it is raised more than once for some pictures
         var gone = _lastTick is { } last ? (now - last).TotalSeconds : 0;
         _lastTick = now;
-        _model?.GoOn(gone);
+        if (_model == null) return;
+        var (flew, before) = (Fly(Math.Min(gone, 0.1)), _model.Frame);
+        _model.GoOn(gone);
+        if (flew && _model.Frame == before) Draw(); // (another frame was drawn already)
+        if (!_model.IsPlaying) Tick();
     }
+
+    // ───────────────────────────── flying the camera ─────────────────────────────
+
+    /// <summary>How far a drag over the picture's whole width turns the camera, in degrees.</summary>
+    private const double TurnOfWidth = 100;
+
+    /// <summary>What a middle drag moves along with the mouse: what is this far away. In units.</summary>
+    private const double SlideDepth = 350;
+
+    /// <summary>How far a notch of the wheel goes, in units.</summary>
+    private const double Notch = 40;
+
+    /// <summary>A drag begins when the mouse has moved this far: a mere click leaves the camera where it is.</summary>
+    private const double LeastDrag = 3;
+
+    /// <summary>Where the mouse was last, while one of its buttons is held in the picture.</summary>
+    private Point? _held;
+
+    private bool _drags;
+
+    /// <summary>What the mouse has asked for since the last picture: turned, slid, and ahead.</summary>
+    private (Vector Turn, Vector Slide, double Ahead) _moved;
+
+    private static bool Hurries => (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+
+    /// <summary>The camera's keys: W A S D, and E and Q for up and down.</summary>
+    private static (double Ahead, double Right, double Up) Keys()
+    {
+        static double Of(Key more, Key less) => (Keyboard.IsKeyDown(more) ? 1 : 0) - (Keyboard.IsKeyDown(less) ? 1 : 0);
+        return (Of(Key.W, Key.S), Of(Key.D, Key.A), Of(Key.E, Key.Q));
+    }
+
+    private static bool IsFlightKey(Key key) => key is Key.W or Key.A or Key.S or Key.D or Key.E or Key.Q;
+
+    /// <summary>Whether the keys count: not with Ctrl, which is for saving and closing, and only while the picture has the keyboard.</summary>
+    private bool KeysHeld() => PictureArea.IsKeyboardFocused && (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) == 0 && Keys() != default;
+
+    /// <summary>Moves the camera by what the mouse and the keys have asked for. False when that is nothing.</summary>
+    private bool Fly(double seconds)
+    {
+        var (turn, slide, ahead) = _moved;
+        _moved = default;
+        var keys = KeysHeld() ? Keys() : default;
+        if (turn == default && slide == default && ahead == 0 && keys == default) return false;
+        var width = Math.Max(1, Picture.TransformToAncestor(PictureArea).TransformBounds(new Rect(Picture.RenderSize)).Width);
+        var fly = seconds * CutsceneFlight.Speed * (Hurries ? CutsceneFlight.Hurry : 1);
+        var unit = 2 * CutsceneCamera.HalfWidth * SlideDepth / width;
+        _model!.Fly(turn.X * TurnOfWidth / width, turn.Y * TurnOfWidth / width,
+            (keys.Ahead * fly + ahead, keys.Right * fly, keys.Up * fly, -slide.X * unit, slide.Y * unit));
+        return true;
+    }
+
+    private void PictureArea_MouseDown(object sender, MouseButtonEventArgs e)
+    {
+        PictureArea.Focus();
+        if (_model?.HasScene != true || _held != null) return;
+        _held = e.GetPosition(PictureArea);
+        _drags = false;
+        PictureArea.CaptureMouse();
+        e.Handled = true;
+    }
+
+    private void PictureArea_MouseMove(object sender, MouseEventArgs e)
+    {
+        if (_held is not { } from) return;
+        if (AllUp(e))
+        {
+            _held = null; // (let go where it wasn't seen)
+            return;
+        }
+
+        var to = e.GetPosition(PictureArea);
+        var by = to - from;
+        if (!_drags && by.Length < LeastDrag) return;
+        _drags = true;
+        _held = to;
+        if (e.MiddleButton == MouseButtonState.Pressed) _moved.Slide += by;
+        else _moved.Turn += by;
+        Tick();
+    }
+
+    private void PictureArea_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_held == null) return;
+        if (AllUp(e)) PictureArea.ReleaseMouseCapture();
+        e.Handled = true;
+    }
+
+    private static bool AllUp(MouseEventArgs e) =>
+        e.LeftButton == MouseButtonState.Released && e.MiddleButton == MouseButtonState.Released && e.RightButton == MouseButtonState.Released;
+
+    private void PictureArea_LostMouseCapture(object sender, MouseEventArgs e) => _held = null;
+
+    private void PictureArea_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_model?.IsFlying != true) return; // (a turn of the wheel by the way doesn't take the camera)
+        _moved.Ahead += e.Delta / 120.0 * Notch * (Hurries ? CutsceneFlight.Hurry : 1);
+        e.Handled = true;
+        Tick();
+    }
+
+    private void PictureArea_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (_model == null || !PictureArea.IsKeyboardFocused || (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) return;
+        if (IsFlightKey(e.Key) && _model.HasScene) Tick();
+        else if (e.Key == Key.Escape && _model.IsFlying) _model.IsFlying = false;
+        else if (e.Key == Key.Enter && _model.IsFlying)
+        {
+            if (!e.IsRepeat && _model.StoreCommand.CanExecute(null)) _model.StoreCommand.Execute(null);
+        }
+        else return;
+        e.Handled = true;
+    }
+
+    /// <summary>A click beside the panel's buttons isn't the picture's.</summary>
+    private void FlightPanel_MouseDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
 
     // ───────────────────────────── drawing ─────────────────────────────
 
@@ -237,7 +367,8 @@ public partial class CutscenePreviewView : UserControl
         }
 
         var moment = playback.Frames[_model.Frame];
-        var (at, look, up) = (moment.View.Place, moment.View.Direction, moment.View.Up);
+        var view = _model.View;
+        var (at, look, up) = (view.Place, view.Direction, view.Up);
         _camera.Position = new Point3D(at.X / CutsceneSet.Units, at.Y / CutsceneSet.Units, at.Z / CutsceneSet.Units);
         _camera.LookDirection = new Vector3D(look.X, look.Y, look.Z);
         _camera.UpDirection = new Vector3D(up.X, up.Y, up.Z);

@@ -387,6 +387,18 @@ Alliance II files are read with the Dark Alliance formats for now.
     - The characters come from the GOB, or from the `.lmp` files in its folder or in the game's data folder (Settings: Files). Players
       1, 2 and 3 are the human, the elf and the dwarf in a new hero's clothes.
     - Changes to the level that aren't saved yet are in it when the Level view has the level open.
+    - **Fly the camera** and store what it shows: drag in the picture to look round, or press the camera button beside Play. W A S D fly,
+      E and Q go up and down, the wheel goes ahead and back, a middle drag slides, and Shift is faster. A panel shows where the camera is, in
+      the keyframes' own numbers.
+      - **Store** (or Enter) puts the view in the camera's Position, Turn and Tilt at that moment: the keyframes that are there are changed,
+        and missing ones are added. Click a camera keyframe first to change that one's view. Ctrl+Z undoes it in one step.
+      - New keyframes in the middle of a shot make the camera go over to the view from the one before. Tick **Jump to it (a cut)** to have
+        it jump, or use **Change the view at … s instead**, which changes the last keyframes before that moment: for a shot in which the
+        camera stands still, that moves the whole shot.
+      - The shots before and after stay as they are. Where one has no Turn, Tilt or Position of its own, it is given one with what it had.
+      - While a Look at turns the camera to somebody, only its place can be stored; the panel says so.
+      - The camera stays where you flew it while you play the scene or drag the slider, so you can look for the moment to store it at. Esc, or
+        a click on a keyframe, goes back to the scene's own camera.
     - **Sound**: voices, the scene's music or the level's ambience, the level's own background, and what each movement sounds like
       (steps on the level's own floor, blows, a fall), from where it happens. The loudspeaker beside the slider turns it off and the
       small slider sets how loud it is. It is read from the game's data folder (Settings: Files): the level's `.VAT` and `.VA1`, and
