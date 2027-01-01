@@ -466,6 +466,11 @@
                         <controls:HelpText Text="Draws the map (L1) from the floor the heroes can walk on now."
                                            More="A copied level keeps the map of the level it came from, and a new empty one has a map of its first floor. This draws it again for the level as it is: everywhere the heroes can walk to from its start points, with every door open." />
                         <Button x:Name="mapButton" Style="{StaticResource Go}" Content="Draw the Automap" Click="Map_Click" />
+
+                        <TextBlock Text="Pictures" Style="{StaticResource PanelTitle}" Margin="0,28,0,0" />
+                        <controls:HelpText Text="Leaves out the parts of the level's pictures that no piece shows, so rooms appear sooner."
+                                           More="The game unpacks a level's pictures while you play, and draws a piece only when all of its picture is there. Parts that no piece shows are unpacked too, and make the piece appear late. The game's own levels have none. What can be seen stays exactly as it is." />
+                        <Button x:Name="unseenButton" Style="{StaticResource Go}" Content="Leave Out What Nobody Sees" Click="Unseen_Click" />
                     </StackPanel>
                 </Grid>
             </ScrollViewer>

@@ -771,6 +771,7 @@ public class MainWindowViewModel : ObservableObject
         _gobFile = null;
         _entryEditors.Clear();
         _cutsceneAnimations = null;
+        _cutsceneLevel = null;
         _gameText = null;
         ScriptEditor = null;
         CutsceneEditor = null;
@@ -1666,6 +1667,51 @@ public class MainWindowViewModel : ObservableObject
         return _cutsceneAnimations;
     }
 
+    /// <summary>The level the last cutscene's preview was drawn in, when the Level view doesn't hold it: reading a large one takes a while.</summary>
+    private (LmpFile Level, byte[] Bytes, DecodedWorld World)? _cutsceneLevel;
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldData, ElementGeometryCache> _cutsceneGeometry = new();
+
+    /// <summary>
+    /// What the preview of a cutscene draws: the level the cutscene is in, as it is now. Its pieces and objects are the Level view's when that holds the
+    /// level, with changes not saved yet; otherwise they are read from the archive.
+    /// </summary>
+    private async Task<CutsceneSet> CutsceneSetOf(LmpFile archive)
+    {
+        var world = World ?? throw new InvalidOperationException("no file is open");
+        string? WorldEntryOf(LmpFile lmp)
+        {
+            lmp.EnsureDirectory();
+            return lmp.EffectiveEntryNames().FirstOrDefault(n => n.EndsWith(".world", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // a cutscene is in its level's own archive; one that isn't is played in the GOB's level
+        var level = WorldEntryOf(archive) != null ? archive : world.WorldGob?.Directory.Values.FirstOrDefault(l => WorldEntryOf(l) != null) ?? archive;
+        var objects = LevelObjectsOf(level);
+        WorldData? data = null;
+        var geometry = new ElementGeometryCache();
+        if (ReferenceEquals(_levelViewModel.WorldNode?.LmpFileProperty, level) && _levelViewModel.WorldNode?.WorldData is { } open)
+        {
+            data = open;
+            geometry = _cutsceneGeometry.GetValue(open, _ => new ElementGeometryCache());
+        }
+        else if (WorldEntryOf(level) is { } entry)
+        {
+            var bytes = level.PendingEdits.TryGetValue(entry, out var pending) ? pending : level.FileData;
+            if (_cutsceneLevel is not { } last || !ReferenceEquals(last.Level, level) || !ReferenceEquals(last.Bytes, bytes))
+            {
+                var decoded = await DecodeWorldAsync(world, Path.GetFileNameWithoutExtension(level.Name), level.GetEntryBytes(entry)!);
+                last = (level, bytes, decoded);
+                _cutsceneLevel = last;
+            }
+
+            (data, geometry) = (last.World.Data, last.World.Geometry);
+        }
+
+        var elements = data?.WorldElements.Where(e => !e.IsDeleted).ToList();
+        return await Task.Run(() => CutsceneSet.Make(world, level, objects, elements, data, geometry));
+    }
+
     /// <summary>An entry editor changed its entry: update the title, tree markers and the Details text.</summary>
     private void OnEntryEdited(EntryEditorViewModel editor)
     {
@@ -1947,7 +1993,7 @@ public class MainWindowViewModel : ObservableObject
                 if (EngineVersion == EngineVersion.DarkAlliance && World != null)
                 {
                     CutsceneEditor = GetEntryEditor(lmpFile, lmpEntry.Label,
-                        changed => new CutsceneEditorViewModel(World, lmpFile, lmpEntry.Label, changed, CutsceneAnimationsOfFile));
+                        changed => new CutsceneEditorViewModel(World, lmpFile, lmpEntry.Label, changed, CutsceneAnimationsOfFile, () => CutsceneSetOf(lmpFile)));
                     ShowViews(ContentView.Cutscene, ContentView.Cutscene, ContentView.Details);
                 }
                 else

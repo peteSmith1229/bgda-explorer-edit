@@ -782,6 +782,35 @@ public sealed class AreaBuilderModel
         return text.ToString();
     }
 
+    // ── the pictures ──
+
+    /// <summary>Leaves out the parts of the level's pictures that no piece shows, so that the game has less to unpack.</summary>
+    public string LeaveOutUnseen(string level)
+    {
+        var area = Open(level, "the level being built");
+        var text = new StringBuilder();
+        try
+        {
+            var r = area.LeaveOutUnseen();
+            text.AppendLine(FormattableString.Invariant($"The pictures of {area.Name}: {r.Pictures:N0}, in {r.Blocks:N0} blocks of 16 x 16 pixels."));
+            if (r.Kept > 0) text.AppendLine(FormattableString.Invariant($"  {r.Kept:N0} are kept whole, as they repeat across a piece."));
+            if (r.LeftOut == 0)
+            {
+                text.AppendLine("  Every block shows on some piece; nothing was written.");
+                return text.ToString();
+            }
+
+            text.AppendLine(FormattableString.Invariant($"  {r.LeftOut:N0} blocks ({100.0 * r.LeftOut / r.Blocks:0} %) of {r.Trimmed:N0} pictures show on no piece and are left out."));
+            Save(area, text);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException)
+        {
+            throw new AreaBuilderException(ex.Message);
+        }
+
+        return text.ToString();
+    }
+
     // ── the floor ──
 
     public string RepaintFloor(string level, string floorFrom, bool paintOut, bool paintIn, bool newFloor, string period)
