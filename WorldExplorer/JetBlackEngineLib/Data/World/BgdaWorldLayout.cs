@@ -37,6 +37,12 @@ public static class BgdaWorldLayout
         /// <summary>True when the kd-tree was rebuilt.</summary>
         public bool TreeRebuilt { get; internal set; }
 
+        /// <summary>
+        /// Nodes of a kd-tree that wasn't rebuilt whose mark for water below was put right: a level an earlier
+        /// WorldExplorer saved has none (<see cref="BgdaWorldTree.MarkWater"/>).
+        /// </summary>
+        public int TreeNodesMarked { get; internal set; }
+
         /// <summary>Squares of water joined to one beside them, counted by the side they share.</summary>
         public int WaterJoined { get; internal set; }
 
@@ -46,8 +52,8 @@ public static class BgdaWorldLayout
         /// <summary>Elements in the level that are pieces with their own collision record.</summary>
         public int ElementsWithCollision { get; internal set; }
 
-        public bool Changed => BoundsMoved + RecordsMoved + RecordsAdded + RecordsSwitchedOff + ListsRewritten > 0 ||
-                               TreeRebuilt;
+        public bool Changed => BoundsMoved + RecordsMoved + RecordsAdded + RecordsSwitchedOff + ListsRewritten +
+                               TreeNodesMarked > 0 || TreeRebuilt;
     }
 
     /// <summary>
@@ -247,6 +253,8 @@ public static class BgdaWorldLayout
                 report.TreeRebuilt = true;
             }
         }
+
+        if (!report.TreeRebuilt) report.TreeNodesMarked = BgdaWorldTree.MarkWater(world);
 
         // ── Water: who is beside whom ────────────────────────────────────────────────────────────
         var water = BgdaWater.WriteRecords(original, world, elements, Append);

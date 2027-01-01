@@ -78,9 +78,10 @@ public class BgdaAreaTests
                 Is.EqualTo((parts.Doors[i].X, parts.Doors[i].Y, parts.Doors[i].Cos, parts.Doors[i].Sin)));
         }
 
-        // the Python writer has no doors: without them the two write the same bytes
+        // the Python writer has no doors, and didn't know that the tree says where there is water: without them the two
+        // write the same bytes
         parts.Doors.Clear();
-        var plain = parts.Write();
+        var plain = BgdaWaterTests.WithoutWaterMarks(parts.Write(), out _);
         Assert.That(plain, Has.Length.EqualTo(length));
         Assert.That(Md5(plain), Is.EqualTo(digest));
     }
