@@ -7,6 +7,11 @@ using System.Linq;
 
 namespace JetBlackEngineLib.Data.CutScenes;
 
+/// <summary>The sounds a movement carries with it.</summary>
+/// <param name="Archive">The archive it is in, where its sounds are looked for first.</param>
+/// <param name="Kind">Of the movements with the same number here, two at most are heard in a frame; 0 for as many as there are.</param>
+public sealed record MovementSounds(string Archive, int Kind, IReadOnlyList<AnimationSound> Sounds);
+
 /// <summary>
 /// The archives a cutscene's people come from: their files, and their movements, each read once. Where an archive is (in the level's GOB, or beside
 /// it, or in the game's data folder) is the caller's to say.
@@ -16,6 +21,7 @@ public sealed class CutsceneFiles
     private readonly Func<string, LmpFile?> _find;
     private readonly Dictionary<string, LmpFile?> _archives = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Archive, string Name), BgdaAnimation?> _movements = new();
+    private readonly Dictionary<BgdaAnimation, MovementSounds> _sounds = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<string, Dictionary<int, string>> _hashes = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="find">An archive by its name ("karne.lmp"), or null when there is none.</param>
@@ -50,7 +56,11 @@ public sealed class CutsceneFiles
         BgdaAnimation? movement = null;
         try
         {
-            if (Bytes(archive, name) is { } bytes) movement = BgdaAnimation.Read(bytes);
+            if (Bytes(archive, name) is { } bytes)
+            {
+                movement = BgdaAnimation.Read(bytes);
+                if (AnimationSounds.Read(bytes) is { Count: > 0 } sounds) _sounds[movement] = new MovementSounds(archive, bytes[0x3C], sounds);
+            }
         }
         catch (InvalidDataException)
         {
@@ -59,6 +69,9 @@ public sealed class CutsceneFiles
 
         return _movements[key] = movement;
     }
+
+    /// <summary>The sounds of a movement that was read here, or null when it has none.</summary>
+    public MovementSounds? SoundsOf(BgdaAnimation movement) => _sounds.GetValueOrDefault(movement);
 
     /// <summary>A movement by the number a "Play animation" keyframe has for it (<see cref="CutsceneAnimations.Hash"/>).</summary>
     public BgdaAnimation? Movement(string archive, int hash)

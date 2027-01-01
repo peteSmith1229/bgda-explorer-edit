@@ -387,9 +387,19 @@ Alliance II files are read with the Dark Alliance formats for now.
     - The characters come from the GOB, or from the `.lmp` files in its folder or in the game's data folder (Settings: Files). Players
       1, 2 and 3 are the human, the elf and the dwarf in a new hero's clothes.
     - Changes to the level that aren't saved yet are in it when the Level view has the level open.
-    - There is no sound. Flames are stand-ins, and spells, doors that open, the sky and the light on people aren't as in the game. A
-      scene that sets out from the game's own camera begins at its first keyframes instead. What isn't shown in a scene is listed under
-      the notes sign beside the time.
+    - **Sound**: voices, the scene's music or the level's ambience, the level's own background, and what each movement sounds like
+      (steps on the level's own floor, blows, a fall), from where it happens. The loudspeaker beside the slider turns it off and the
+      small slider sets how loud it is. It is read from the game's data folder (Settings: Files): the level's `.VAT` and `.VA1`, and
+      `FX.LMP`; the files beside the GOB come first. Voice lines you have brought in but not yet saved are heard too.
+    - **Light**: people take the level's light as the game gives it to them (`charAmbient`, `charDirectional` and its direction,
+      the shadows that lie on the floor, and the three nearest fires). The scene's own brightness for them is a setting of the scene:
+      **Light on people**, 100 per cent in most and 170 in the intro.
+    - **Fires** burn as they do in the game, with its own pictures when its executable is found (Item Properties finds it too).
+      People and things in the level that aren't in the cast go on with their movements, a RollDoor in the cast rolls away, and a
+      keyframe's view distance cuts off what lies beyond it.
+    - Not in it yet: spells and other effects, doors and things that the level's script moves, the shadows under people, the heat above
+      a fire, and the sky. A scene that sets out from the game's own camera begins at its first keyframes instead. What isn't shown or
+      heard in a scene is listed under the notes sign beside the time.
 - **Edit dialogue** (Dark Alliance): select a dialogue tree (`.dbin`, e.g. `drunk.dbin` in `TAVERN.GOB`'s
   `tavern.lmp`, Lortimer's) to open the Dialogue view. The tree is a graph: each line is a box (its number, text
   key and text), each reply a row in its box, and an arrow joins a reply to the line it leads to (dashed for an

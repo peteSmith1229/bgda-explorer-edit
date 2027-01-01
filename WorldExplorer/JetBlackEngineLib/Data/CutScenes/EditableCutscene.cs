@@ -231,8 +231,21 @@ public sealed class EditableCutscene
     /// <summary>How many keyframes' room the game's own scenes have behind the last one.</summary>
     private const int SpareKeyframes = 8;
 
-    /// <summary>The number stored before the music name (meaning not known; 10 or 17 in scenes with music).</summary>
-    public int AudioSetting => BitConverter.ToInt32(_prefix, 0x70);
+    /// <summary>
+    /// How many tenths of the level's directional light fall on people and things while the scene plays: 10 is as at other times, and the New Game intro has 17.
+    /// 0 is taken for 10 (FUN_00158848, FUN_001581F0, FUN_00106368).
+    /// </summary>
+    public int LightTenths => BitConverter.ToInt32(_prefix, LightField) is var tenths && tenths == 0 ? UsualLight : tenths;
+
+    public const int UsualLight = 10, MostLight = 50;
+
+    private const int LightField = 0x70;
+
+    public void SetLightTenths(int tenths)
+    {
+        if (tenths is < 1 or > MostLight) throw new ArgumentOutOfRangeException(nameof(tenths));
+        BitConverter.GetBytes(tenths).CopyTo(_prefix, LightField);
+    }
 
     /// <summary>A point in the level stored in the header (x, y, z).</summary>
     public float PositionX => BitConverter.ToSingle(_prefix, PositionField);

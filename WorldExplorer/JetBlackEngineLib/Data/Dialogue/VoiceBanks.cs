@@ -13,7 +13,8 @@
 // (0x001881E8-0x00188318) first in the speaker's own archive, then in the list; one that is in neither isn't played. Cutscenes play the
 // clips in the list's order from the one they name, so the order of what is there is never changed: new clips go at the end.
 //
-// The clips are the PlayStation's ADPCM, one channel at 22,050 a second, and the game's .anm files; they are carried over as they are.
+// The clips are the PlayStation's ADPCM (voices one channel, music and ambience two; 23,977 samples a second, see SoundClip), and the game's .anm
+// files; they are carried over as they are.
 // ═══════════════════════════════════════════════════════════════════════════════
 using System;
 using System.Collections.Generic;
@@ -127,6 +128,10 @@ public sealed class PendingVoices
         if (bytes.Length != clip.Length) throw new ArgumentException($"{clip.Name} is {bytes.Length:N0} bytes, not {clip.Length:N0}.");
         _clips[(extension, clip.Name, clip.Start)] = bytes;
     }
+
+    /// <summary>The bytes of a clip that was added here and isn't in its bank yet, or null.</summary>
+    public byte[]? Find(string extension, VoiceClip clip) =>
+        _clips.TryGetValue((extension, clip.Name, clip.Start), out var bytes) && bytes.Length == clip.Length ? bytes : null;
 
     /// <summary>The clips of <paramref name="list"/> that were added here.</summary>
     private List<(VoiceClip Clip, byte[] Bytes)> Of(string extension, VoiceList list) => list.Clips

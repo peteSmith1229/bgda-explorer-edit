@@ -4,7 +4,9 @@ using JetBlackEngineLib;
 using JetBlackEngineLib.Data.Animation;
 using JetBlackEngineLib.Data.CutScenes;
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Dialogue;
 using JetBlackEngineLib.Data.Models;
+using JetBlackEngineLib.Data.Sound;
 using JetBlackEngineLib.Data.Textures;
 using JetBlackEngineLib.Data.World;
 using System;
@@ -13,6 +15,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using WorldExplorer.Win3D;
 
@@ -34,22 +37,36 @@ public sealed class CutsceneSet
 
     private readonly Dictionary<string, (IReadOnlyList<Part> Parts, string? Problem)> _parts = new();
     private readonly Dictionary<string, Material> _materials = new();
-    private readonly Dictionary<(string Who, BgdaAnimation? Movement), Model3D> _still = new();
+    private readonly Dictionary<(string Who, BgdaAnimation? Movement, int Light), Model3D> _still = new();
     private readonly YakFile? _armour;
 
     /// <summary>The level as the scene is played in it.</summary>
     public CutsceneStage Stage { get; }
 
+    /// <summary>What is heard in the level's scenes.</summary>
+    public CutsceneSounds Sounds { get; private init; } = null!;
+
+    /// <summary>What there is to say about what isn't heard, or null.</summary>
+    public string? SoundNote { get; private init; }
+
     /// <summary>The level's pieces, and its water.</summary>
     public IReadOnlyList<Piece> Level { get; }
 
-    /// <summary>Flames for the level's open fires. They are WorldExplorer's own: the game makes its flames as it goes.</summary>
-    public IReadOnlyList<Piece> Fires { get; }
+    /// <summary>The level's open fires.</summary>
+    public IReadOnlyList<CutsceneFire> Fires { get; }
+
+    /// <summary>
+    /// One of the level's other people or things. Who has a movement of their own goes on with it; what hasn't stands there as a <see cref="Piece"/>.
+    /// </summary>
+    public sealed record Other(CutsceneMember Member, CutscenePlacing Placing, IReadOnlyList<Part> Parts, Piece Still)
+    {
+        public bool Moves => Placing.Movements.Length > 0 && Placing.Movements[0].Movement.Frames > 1;
+    }
 
     private CutsceneSet(CutsceneStage stage, IReadOnlyList<Piece> level, YakFile? armour)
     {
         (Stage, Level, _armour) = (stage, level, armour);
-        Fires = CutscenePlayback.Fires(stage).Select(Flame).ToList();
+        Fires = CutsceneFire.Of(stage);
     }
 
     /// <summary>
@@ -92,7 +109,43 @@ public sealed class CutsceneSet
             }
         }
 
-        return new CutsceneSet(stage, pieces, Armour(folders));
+        var (sounds, note) = SoundsOf(world, stage, folders);
+        return new CutsceneSet(stage, pieces, Armour(folders)) { Sounds = sounds, SoundNote = note, FireLook = FirePicturesOf(folders) };
+    }
+
+    /// <summary>The level's sounds: its voices and music (.VAT) and its background (.VA1), beside the GOB or in the data folder of the settings.</summary>
+    private static (CutsceneSounds Sounds, string? Note) SoundsOf(World world, CutsceneStage stage, IReadOnlyList<string?> folders)
+    {
+        var level = stage.Level.ToUpperInvariant();
+        var (_, extension, _) = VoiceList.Languages[0];
+        var bank = PendingVoices.BankBeside(world.FilePath, extension) ?? ItemEditorModel.FindGameFile(level + extension, folders);
+        SoundClip? background = null;
+        try
+        {
+            if ((PendingVoices.BankBeside(world.FilePath, ".VA1") ?? ItemEditorModel.FindGameFile(level + ".VA1", folders)) is { } path) background = SoundClip.TwoChannels(File.ReadAllBytes(path), SoundClip.BackgroundRate);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // the level is silent
+        }
+
+        byte[]? Clip(VoiceClip clip)
+        {
+            if (world.Voices.Find(extension, clip) is { } added) return added;
+            if (bank == null) return null;
+            using var file = File.OpenRead(bank);
+            if (clip.Start + clip.Length > file.Length) return null;
+            var bytes = new byte[clip.Length];
+            file.Position = clip.Start;
+            file.ReadExactly(bytes);
+            return bytes;
+        }
+
+        var missing = new[] { bank == null && stage.Voices is { Clips.Count: > 0 } ? level + extension : null, background == null ? level + ".VA1" : null,
+            stage.Files.Archive(CutsceneSounds.CommonArchive) == null ? "FX.LMP" : null }.Where(n => n != null).ToList();
+        return (new CutsceneSounds(stage, Clip, background), missing.Count == 0 ? null
+            : $"{string.Join(" and ", missing)} {(missing.Count == 1 ? "wasn't" : "weren't")} found, so not everything is heard. Keep {(missing.Count == 1 ? "it" : "them")} beside the GOB, " +
+              "or set the game's data folder in Settings (Files).");
     }
 
     /// <summary>An archive as the game finds it: in the GOB, else on the disc (the opened file's folder, then the data folder of the settings).</summary>
@@ -206,30 +259,62 @@ public sealed class CutsceneSet
     {
         var m = Matrix3D.Identity;
         m.Scale(new Vector3D(member.Scale / Units, member.Scale / Units, member.Scale / Units));
+        if (placing.Rolled != 0) m.Rotate(new Quaternion(new Vector3D(1, 0, 0), placing.Rolled));
         m.Rotate(new Quaternion(new Vector3D(0, 0, 1), member.DrawnTurn(placing.Facing)));
         m.Translate(new Vector3D(placing.Place.X / Units, placing.Place.Y / Units, placing.Place.Z / Units));
         return m;
     }
 
-    private IReadOnlyList<Piece> _others = Array.Empty<Piece>();
-
-    /// <summary>The level's other people and things, who stand still while the scene plays. The same list as before when nothing in it is another.</summary>
-    public IReadOnlyList<Piece> Others(EditableCutscene cutscene)
+    /// <summary>
+    /// A part's material in a light: how it takes the light all round, and the light from one side. What shows it has one light of each, both white.
+    /// </summary>
+    public static DiffuseMaterial Lit(Material material, (LightColor Around, LightColor Direct) light)
     {
-        var pieces = new List<Piece>();
+        var lit = new DiffuseMaterial((material as DiffuseMaterial)?.Brush);
+        SetLight(lit, light);
+        return lit;
+    }
+
+    public static void SetLight(DiffuseMaterial material, (LightColor Around, LightColor Direct) light) => (material.AmbientColor, material.Color) = (ColorOf(light.Around), ColorOf(light.Direct));
+
+    private static Color ColorOf(LightColor c)
+    {
+        static byte Part(double v) => (byte)Math.Clamp(v * 255, 0, 255);
+        return Color.FromRgb(Part(c.R), Part(c.G), Part(c.B));
+    }
+
+    /// <summary>Half way up somebody, which is where the game asks for their light.</summary>
+    public static CutscenePoint MiddleOf(CutsceneMember member, CutscenePlacing placing) => placing.Place with { Z = placing.Place.Z + (member.Character?.Height ?? 72) / 2 };
+
+    private IReadOnlyList<Other> _others = Array.Empty<Other>();
+
+    /// <summary>
+    /// The level's other people and things, as they are while the scene plays. The same list as before when nothing in it is another.
+    /// </summary>
+    public IReadOnlyList<Other> Others(EditableCutscene cutscene, CutsceneLight light)
+    {
+        var others = new List<Other>();
         foreach (var (member, placing) in CutscenePlayback.Others(cutscene, Stage))
         {
             var movement = placing.Movements.Length > 0 ? placing.Movements[0].Movement : null;
-            var key = (KeyOf(member), movement);
+
+            // those in nearly the same light share a look: there are steps of a sixteenth
+            var (around, direct) = light.On(MiddleOf(member, placing), 0);
+            static int Step(double v) => (int)Math.Clamp(Math.Round(v * 16), 0, 16);
+            static LightColor Stepped(LightColor c) => new(Step(c.R) / 16.0, Step(c.G) / 16.0, Step(c.B) / 16.0);
+            var steps = new[] { around.R, around.G, around.B, direct.R, direct.G, direct.B }.Aggregate(0, (all, v) => all * 17 + Step(v));
+            var key = (KeyOf(member), movement, steps);
+            var parts = PartsOf(member, out _);
             if (!_still.TryGetValue(key, out var look))
             {
                 var pose = AnimationLayers.World(placing.Movements);
                 var group = new Model3DGroup();
-                foreach (var part in PartsOf(member, out _))
+                foreach (var part in parts)
                 {
                     var (places, normals) = Shape(part, pose, movement);
                     group.Children.Add(new GeometryModel3D(
-                        new MeshGeometry3D { Positions = places, Normals = normals, TextureCoordinates = part.TextureAt, TriangleIndices = part.Corners }, part.Material));
+                        new MeshGeometry3D { Positions = places, Normals = normals, TextureCoordinates = part.TextureAt, TriangleIndices = part.Corners },
+                        Lit(part.Material, (Stepped(around), Stepped(direct)))));
                 }
 
                 group.Freeze();
@@ -237,50 +322,51 @@ public sealed class CutsceneSet
             }
 
             if (!look.Bounds.IsEmpty && LevelObjects.IsPlace(placing.Place.X, placing.Place.Y, placing.Place.Z))
-                pieces.Add(NewPiece(look, new MatrixTransform3D(Stand(member, placing))));
+                others.Add(new Other(member, placing, parts, NewPiece(look, new MatrixTransform3D(Stand(member, placing)))));
         }
 
-        if (pieces.Count == _others.Count && pieces.Zip(_others).All(p => ReferenceEquals(p.First.Look, p.Second.Look) && p.First.Place.Value == p.Second.Place.Value)) return _others;
-        return _others = pieces;
+        if (others.Count == _others.Count && others.Zip(_others).All(p => ReferenceEquals(p.First.Still.Look, p.Second.Still.Look) && p.First.Still.Place.Value == p.Second.Still.Place.Value))
+            return _others;
+        return _others = others;
     }
 
     // ───────────────────────────── fires ─────────────────────────────
 
-    private static readonly Lazy<Model3D> FlameLook = new(() =>
-    {
-        var glow = new RadialGradientBrush
-        {
-            Center = new Point(0.5, 0.72), GradientOrigin = new Point(0.5, 0.85), RadiusX = 0.42, RadiusY = 0.7,
-            GradientStops =
-            {
-                new GradientStop(Color.FromArgb(0xF0, 0xFF, 0xF4, 0xB0), 0), new GradientStop(Color.FromArgb(0xD0, 0xFF, 0xB4, 0x3C), 0.45),
-                new GradientStop(Color.FromArgb(0x70, 0xF0, 0x60, 0x10), 0.8), new GradientStop(Color.FromArgb(0, 0xC0, 0x30, 0), 1)
-            }
-        };
-        var mesh = new MeshGeometry3D();
-        foreach (var (x, y) in new[] { (0.5, 0.0), (0.0, 0.5) }) // two sheets, crossed
-        {
-            var first = mesh.Positions.Count;
-            foreach (var (side, z) in new[] { (-1, 1), (1, 1), (1, 0), (-1, 0) })
-            {
-                mesh.Positions.Add(new Point3D(side * x, side * y, z));
-                mesh.Normals.Add(new Vector3D(0, 0, 1));
-                mesh.TextureCoordinates.Add(new Point((side + 1) / 2.0, 1 - z));
-            }
+    /// <summary>
+    /// The pictures of a flame as it is let go of, at 16 ages side by side, and a fire's glow behind them. They are light: what shows them adds them to what
+    /// is there.
+    /// </summary>
+    public Material FireLook { get; private init; } = null!;
 
-            foreach (var corner in new[] { 0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2 }) mesh.TriangleIndices.Add(first + corner);
+    /// <summary>How many pictures <see cref="FireLook"/> has side by side: the flame's ages, and the glow.</summary>
+    public const int FireAges = 16, FirePictures = FireAges + 1;
+
+    /// <summary>The game's own pictures, from its executable, or round soft lights when that isn't at hand.</summary>
+    private static Material FirePicturesOf(IReadOnlyList<string?> folders)
+    {
+        byte[]? executable = null;
+        try
+        {
+            if (LevelItemPropCheck.FindExecutable(App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""), folders, out _) is { } path) executable = File.ReadAllBytes(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // the plain ones do
         }
 
-        var look = new GeometryModel3D(mesh, new DiffuseMaterial(glow));
+        const int side = 32;
+        var atlas = (executable == null ? null : CutsceneFire.Picture(executable, CutsceneFire.AtlasAt)) ?? CutsceneFire.PlainPicture(side);
+        var glow = (executable == null ? null : CutsceneFire.Picture(executable, CutsceneFire.GlowAt)) ?? CutsceneFire.PlainPicture(side);
+        var strip = new WriteableBitmap(FirePictures * side, side, 96, 96, PixelFormats.Bgr32, null);
+        for (var i = 0; i < FirePictures; i++)
+        {
+            var light = i < FireAges ? CutsceneFire.LightOf(atlas, 0, 0, side, CutsceneFire.ColorAt((i + 0.5) / FireAges)) : CutsceneFire.LightOf(glow, 0, 0, side, CutsceneFire.OfGlow);
+            strip.WritePixels(new Int32Rect(i * side, 0, side, side), light, side * 4, 0);
+        }
+
+        strip.Freeze();
+        var look = new EmissiveMaterial(new ImageBrush(strip) { ViewportUnits = BrushMappingMode.Absolute });
         look.Freeze();
         return look;
-    });
-
-    private static Piece Flame((CutscenePoint Place, double Width, double Height) fire)
-    {
-        var m = Matrix3D.Identity;
-        m.Scale(new Vector3D(fire.Width / Units, fire.Width / Units, fire.Height / Units));
-        m.Translate(new Vector3D(fire.Place.X / Units, fire.Place.Y / Units, fire.Place.Z / Units));
-        return NewPiece(FlameLook.Value, new MatrixTransform3D(m), true);
     }
 }

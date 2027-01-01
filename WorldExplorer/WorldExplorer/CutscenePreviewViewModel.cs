@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.CutScenes;
+using JetBlackEngineLib.Data.Sound;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -15,7 +16,10 @@ namespace WorldExplorer;
 /// </summary>
 public sealed class CutscenePreviewViewModel : ObservableObject
 {
-    public const string ShownSetting = "Cutscene.ShowPreview";
+    public const string ShownSetting = "Cutscene.ShowPreview", SoundSetting = "Cutscene.Sound", VolumeSetting = "Cutscene.Volume";
+
+    /// <summary>One for all cutscenes: only one is played at a time.</summary>
+    private static readonly SoundOutput Output = new();
 
     private readonly CutsceneEditorViewModel _editor;
     private readonly Func<Task<CutsceneSet>> _makeSet;
@@ -27,6 +31,9 @@ public sealed class CutscenePreviewViewModel : ObservableObject
     private string? _problem;
     private CutsceneKeyframe? _at;
     private IReadOnlyList<string> _notes = Array.Empty<string>();
+    private SoundMix? _sound;
+    private bool _hasSound = App.Settings.Get(SoundSetting, true), _soundIsOff = true;
+    private double _volume = Math.Clamp(App.Settings.Get(VolumeSetting, 0.8), 0, 1);
 
     /// <param name="makeSet">Makes the set of the level the cutscene is in, as it is now.</param>
     public CutscenePreviewViewModel(CutsceneEditorViewModel editor, Func<Task<CutsceneSet>> makeSet)
@@ -64,7 +71,10 @@ public sealed class CutscenePreviewViewModel : ObservableObject
     public IReadOnlyList<IReadOnlyList<CutsceneSet.Part>> Cast { get; private set; } = Array.Empty<IReadOnlyList<CutsceneSet.Part>>();
 
     /// <summary>The level's other people and things.</summary>
-    public IReadOnlyList<CutsceneSet.Piece> Others { get; private set; } = Array.Empty<CutsceneSet.Piece>();
+    public IReadOnlyList<CutsceneSet.Other> Others { get; private set; } = Array.Empty<CutsceneSet.Other>();
+
+    /// <summary>The light on them all.</summary>
+    public CutsceneLight? Light { get; private set; }
 
     public bool HasScene => Playback != null;
 
@@ -73,6 +83,38 @@ public sealed class CutscenePreviewViewModel : ObservableObject
 
     /// <summary>Another frame is to be shown.</summary>
     public event Action? FrameChanged;
+
+    /// <summary>The scene is heard while it plays (remembered in the settings).</summary>
+    public bool HasSound
+    {
+        get => _hasSound;
+        set
+        {
+            if (!SetProperty(ref _hasSound, value)) return;
+            App.Settings[SoundSetting] = value;
+            StopSound();
+        }
+    }
+
+    /// <summary>From 0 to 1, which is as loud as in the game with its options as they come.</summary>
+    public double Volume
+    {
+        get => _volume;
+        set
+        {
+            if (!SetProperty(ref _volume, Math.Clamp(value, 0, 1))) return;
+            App.Settings[VolumeSetting] = _volume;
+            Output.Volume = _volume;
+            if (!HasSound && _volume > 0) HasSound = true;
+        }
+    }
+
+    /// <summary>It is heard again, from where the scene is, when that next goes on.</summary>
+    private void StopSound()
+    {
+        _soundIsOff = true;
+        Output.Stop();
+    }
 
     public ICommand PlayCommand { get; }
     public ICommand StartCommand { get; }
@@ -149,11 +191,16 @@ public sealed class CutscenePreviewViewModel : ObservableObject
                         if (problem != null && !notes.Contains(problem)) notes.Add(problem);
                         return parts;
                     }).ToList();
-                    return (playback, notes, cast, Others: set.Others(cutscene));
+                    var (sound, silent) = set.Sounds.Of(playback);
+                    if (set.SoundNote != null) notes.Add(set.SoundNote);
+                    else if (silent.Count > 0) notes.Add($"{string.Join(", ", silent.Take(4))}{(silent.Count > 4 ? " and others" : "")} can't be heard: the game's files don't have {(silent.Count == 1 ? "it" : "them")}.");
+                    var light = new CutsceneLight(set.Stage, cutscene.LightTenths / (double)EditableCutscene.UsualLight);
+                    return (playback, notes, cast, Others: set.Others(cutscene, light), sound, light);
                 });
                 if (_again) continue; // it changed while this was worked out
 
-                (Playback, Cast, Others, _notes) = (made.playback, made.cast, made.Others, made.notes);
+                (Playback, Cast, Others, _notes, _sound, Light) = (made.playback, made.cast, made.Others, made.notes, made.sound, made.light);
+                StopSound();
                 Problem = null;
                 var at = _at == null ? -1 : _editor.Cutscene?.IndexOf(_at) ?? -1;
                 var (wanted, stays) = (at >= 0 ? Playback.FrameOf(at) : before.Playback != null ? Playback.FrameLike(before.Playback, before.Frame) : 0, _at);
@@ -183,7 +230,8 @@ public sealed class CutscenePreviewViewModel : ObservableObject
     private void Clear(string problem)
     {
         IsPlaying = false;
-        (Playback, Cast, Others, _notes) = (null, Array.Empty<IReadOnlyList<CutsceneSet.Part>>(), Array.Empty<CutsceneSet.Piece>(), Array.Empty<string>());
+        _sound = null;
+        (Playback, Cast, Others, _notes) = (null, Array.Empty<IReadOnlyList<CutsceneSet.Part>>(), Array.Empty<CutsceneSet.Other>(), Array.Empty<string>());
         _position = 0;
         Problem = problem;
         foreach (var name in new[] { nameof(HasScene), nameof(LastFrame), nameof(NotesText), nameof(NotesTitle), nameof(Frame), nameof(TimeText), nameof(ClockText) })
@@ -200,6 +248,7 @@ public sealed class CutscenePreviewViewModel : ObservableObject
         {
             if (!SetProperty(ref _isPlaying, value && HasScene)) return;
             if (_isPlaying) _at = null;
+            else StopSound();
         }
     }
 
@@ -214,6 +263,7 @@ public sealed class CutscenePreviewViewModel : ObservableObject
             if (Playback == null || value == Frame) return;
             _at = null;
             _position = value;
+            StopSound();
             ShowFrame();
         }
     }
@@ -228,6 +278,7 @@ public sealed class CutscenePreviewViewModel : ObservableObject
     {
         _at = null;
         _position = frame;
+        StopSound();
         ShowFrame();
     }
 
@@ -237,6 +288,7 @@ public sealed class CutscenePreviewViewModel : ObservableObject
         if (!IsPlaying || Playback == null) return;
         var before = Frame;
         _position += Math.Min(seconds, 0.5) * CutscenePlayback.FramesPerSecond;
+        if (HasSound && _sound != null) KeepWithSound();
         if (_position >= LastFrame)
         {
             _position = LastFrame;
@@ -244,6 +296,22 @@ public sealed class CutscenePreviewViewModel : ObservableObject
         }
 
         if (Frame != before) ShowFrame();
+    }
+
+    /// <summary>The picture goes by what is heard: a little faster or slower, or at once when the window was held up.</summary>
+    private void KeepWithSound()
+    {
+        if (_soundIsOff)
+        {
+            _soundIsOff = false;
+            Output.Volume = Volume;
+            Output.Play(_sound!, _position / CutscenePlayback.FramesPerSecond);
+        }
+        else if (Output.Position is { } heard)
+        {
+            var behind = heard * CutscenePlayback.FramesPerSecond - _position;
+            _position = Math.Max(0, Math.Abs(behind) > 10 ? _position + behind : _position + behind * 0.1);
+        }
     }
 
     /// <summary>Shows the moment a keyframe is done, and stays with it when it is changed.</summary>

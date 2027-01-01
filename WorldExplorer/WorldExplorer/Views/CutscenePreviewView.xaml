@@ -15,7 +15,7 @@
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,8,0">
                     <Button Command="{Binding StartCommand}" Style="{StaticResource Button.Subtle}"
                             controls:ControlAssist.Icon="{StaticResource Icon.ToStart}" ToolTip="Back to the start" />
-                    <Button Command="{Binding PlayCommand}" ToolTip="Play or pause the scene (there is no sound)">
+                    <Button Command="{Binding PlayCommand}" ToolTip="Play or pause the scene">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource Button.Subtle}">
                                 <Setter Property="controls:ControlAssist.Icon" Value="{StaticResource Icon.Play}" />
@@ -28,7 +28,21 @@
                         </Button.Style>
                     </Button>
                 </StackPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <ToggleButton IsChecked="{Binding HasSound}" ToolTip="Sound on or off: voices, music, the level's background, and the sounds of the movements">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton" BasedOn="{StaticResource ToggleButton.Subtle}">
+                                <Setter Property="controls:ControlAssist.Icon" Value="{StaticResource Icon.SoundOff}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasSound}" Value="True">
+                                        <Setter Property="controls:ControlAssist.Icon" Value="{StaticResource Icon.Sound}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ToggleButton.Style>
+                    </ToggleButton>
+                    <Slider Width="70" Minimum="0" Maximum="1" Value="{Binding Volume}" SmallChange="0.05" LargeChange="0.2" VerticalAlignment="Center"
+                            Margin="2,0,12,0" ToolTip="How loud it is" />
                     <TextBlock Text="{Binding TimeText}" FontFamily="{StaticResource Font.Mono}" FontSize="12"
                                VerticalAlignment="Center"
                                ToolTip="How long the scene has played, and how long it takes in all" />

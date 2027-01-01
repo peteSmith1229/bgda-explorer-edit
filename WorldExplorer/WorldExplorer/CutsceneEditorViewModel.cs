@@ -81,6 +81,18 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
                 "over. Left as they are: they go on fighting, so give the cast whoever could spoil the scene.")
         };
 
+        LightValue = new CutsceneValueViewModel(this, "Light on people, in per cent", () => "",
+            "How much of the level's directional light falls on people and things while the scene plays: 100 as at other times. The New Game intro has 170. " +
+            "In steps of ten, as the file holds tenths. The level itself doesn't change.", 90, null,
+            () => _cutscene == null ? "" : NumberText.Format(_cutscene.LightTenths * 10),
+            draft =>
+            {
+                if (!NumberText.TryParseDecimal(draft, out var value) || value is < 10 or > EditableCutscene.MostLight * 10) return $"Enter a number from 10 to {EditableCutscene.MostLight * 10}.";
+                var tenths = (int)Math.Round(value / 10);
+                if (tenths != _cutscene!.LightTenths) Apply(SettingsFocus, () => _cutscene.SetLightTenths(tenths));
+                return null;
+            });
+
         Initialize();
     }
 
@@ -119,10 +131,13 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
     /// <summary>The header's options: where the camera starts and ends, and what becomes of everybody who isn't in the cast.</summary>
     public IReadOnlyList<CutsceneValueViewModel> OptionValues { get; }
 
+    /// <summary>The header's brightness: how much light falls on people while the scene plays.</summary>
+    public CutsceneValueViewModel LightValue { get; }
+
     /// <summary>Header values whose meaning isn't known (shown, not edited).</summary>
     public string OtherInfo => _cutscene == null
         ? ""
-        : $"Other flags 0x{_cutscene.Flags & ~(int)EditableCutscene.KnownOptions:X4} · audio setting {_cutscene.AudioSetting}";
+        : $"Other flags 0x{_cutscene.Flags & ~(int)EditableCutscene.KnownOptions:X4}";
 
     public ObservableCollection<CutsceneActorViewModel> Cast { get; } = new();
 
@@ -196,7 +211,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
     protected override bool IsLoaded => _cutscene != null;
 
     protected override IEnumerable<EditValueViewModel> Values =>
-        TextValues.Concat(PositionValues).Concat(OptionValues)
+        TextValues.Concat(PositionValues).Concat(OptionValues).Append(LightValue)
             .Concat(Cast.SelectMany(a => a.Values))
             .Concat(Keyframes.SelectMany(k => k.Values));
 
@@ -642,7 +657,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
 
     protected override object? FirstChange()
     {
-        if (TextValues.Concat(PositionValues).Concat(OptionValues).Any(v => v.IsModified)) return SettingsFocus;
+        if (TextValues.Concat(PositionValues).Concat(OptionValues).Append(LightValue).Any(v => v.IsModified)) return SettingsFocus;
         if (Cast.SelectMany(a => a.Values).Any(v => v.IsModified)) return CastFocus;
         var row = Keyframes.FirstOrDefault(k => k.IsModified);
         return row != null ? Keyframes.IndexOf(row) : null;
@@ -715,7 +730,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
 
         if (firstLoad)
         {
-            foreach (var value in TextValues.Concat(PositionValues).Concat(OptionValues)) Track(value);
+            foreach (var value in TextValues.Concat(PositionValues).Concat(OptionValues).Append(LightValue)) Track(value);
         }
 
         RefreshAnimationLists();
@@ -828,6 +843,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
 
         for (var i = 0; i < TextValues.Count; i++) Mark(TextValues[i], _saved?.Texts[i]);
         for (var i = 0; i < PositionValues.Count; i++) Mark(PositionValues[i], _saved?.Position[i]);
+        Mark(LightValue, _saved == null ? null : NumberText.Format(_saved.LightTenths * 10));
         for (var i = 0; i < OptionValues.Count; i++) Mark(OptionValues[i], _saved == null ? null : OptionValues[i].Choices![(_saved.Options & OptionOrder[i]) != 0 ? 0 : 1].Text);
         for (var i = 0; i < Cast.Count; i++)
         {
@@ -889,6 +905,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
             Texts = new[] { CutsceneText.Subtitles, CutsceneText.Narration, CutsceneText.Music }.Select(saved.GetText).ToArray();
             Position = new[] { saved.PositionX, saved.PositionY, saved.PositionZ }.Select(v => NumberText.Format(v)).ToArray();
             Options = saved.Options;
+            LightTenths = saved.LightTenths;
             Cast = saved.Cast.Select(CutsceneActorViewModel.Format).ToList();
             Keyframes = saved.Keyframes.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.Count());
         }
@@ -896,6 +913,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
         public string[] Texts { get; }
         public string[] Position { get; }
         public CutsceneOptions Options { get; }
+        public int LightTenths { get; }
 
         /// <summary>Each cast member's values, as <see cref="CutsceneActorViewModel.Values"/> shows them.</summary>
         public List<string[]> Cast { get; }
