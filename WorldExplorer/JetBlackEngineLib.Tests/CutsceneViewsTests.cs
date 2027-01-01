@@ -231,7 +231,11 @@ public class CutsceneViewsTests
                     CutsceneViews.Store(cut, spot.Time, Flown, jumps);
                     cut = EditableCutscene.Load(cut.ToArray());
                     tried++;
-                    if (spot.LooksAt < 0) Assert.That(new CutsceneCamera(cut.Keyframes).Own(spot.Time), Is.EqualTo(Flown with { Place = new CutscenePoint(-311, 251, 133) }), $"{name} at {spot.Time}");
+
+                    // while a Look at turns the camera (melt.cut) only the place is stored, and Turn and Tilt are as they were
+                    var own = new CutsceneCamera(cut.Keyframes).Own(spot.Time);
+                    var there = spot.LooksAt < 0 ? Flown : before.Own(spot.Time);
+                    Assert.That(own, Is.EqualTo(there with { Place = new CutscenePoint(-311, 251, 133) }), $"{name} at {spot.Time}");
 
                     var from = cuts.Where(c => c <= spot.Time).DefaultIfEmpty(0).Max();
                     var to = cuts.Where(c => c > spot.Time).DefaultIfEmpty(float.PositiveInfinity).Min();
