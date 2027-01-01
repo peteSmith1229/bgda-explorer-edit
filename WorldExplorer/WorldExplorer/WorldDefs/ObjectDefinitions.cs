@@ -180,6 +180,7 @@ public class ObjectDefinitions
         var model = BgdaObjectModels.Find(obj.ObjectData.Name);
         if (model == null) return ParseMarker(obj);
 
+        obj.IsGameModel = true;
         obj.Model = new ModelVisual3D();
         obj.Model.Children.Add(FindLevelArchive(model.Archive) != null
             ? LoadModelFromOtherLmp(model.Archive, model.Model, model.Texture)
@@ -403,6 +404,7 @@ public class ObjectDefinitions
         var size = XantamDrawScale *
                    (LevelObjects.MiniBeholderScale(LevelObjects.BeholderScaleValue(obj.ObjectData.Properties)) ?? LevelObjects.XantamScale) /
                    LevelObjects.XantamScale;
+        obj.IsGameModel = true;
         var sized = new ModelVisual3D { Transform = new ScaleTransform3D(size, size, size) };
         sized.Children.Add(model);
         obj.Model = new ModelVisual3D();
@@ -634,6 +636,7 @@ public class ObjectDefinitions
         var texture = data?.GetProperty("texture")?.Trim();
         var animMask = LevelObjects.AnimMaskValue(data?.Properties ?? new List<string>()) ?? 0;
 
+        obj.IsGameModel = _manager.LevelViewModel.MainViewModel.EngineVersion == EngineVersion.DarkAlliance;
         obj.Model = new ModelVisual3D();
         if (string.IsNullOrEmpty(lump) || string.IsNullOrEmpty(model) || string.IsNullOrEmpty(texture))
         {

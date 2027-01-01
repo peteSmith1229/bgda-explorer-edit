@@ -35,6 +35,8 @@ Alliance II files are read with the Dark Alliance formats for now.
   file. To turn something, drag the gold ring round with the left or right mouse button: it follows the cursor round
   its centre from any view, zoomed in or out. An object faces one of 16 directions, 22.5° apart: the properties
   panel's Facing box picks one (or its two buttons turn it a step either way), and the object turns straight away.
+  Dark Alliance's models are shown the way round the game draws them: 0° looks along +x, 90° along +y (most are made a quarter turn off, which is
+  only a matter of drawing: the facing, and what is saved, is the object's own).
 - **Collision** (Dark Alliance): a level's collision is height maps inside its `.world`, not its meshes. In a
   level built from pieces (most dungeons, e.g. Cellar 1) each piece that can be bumped into has its own collision
   record, and it now follows the piece: move, turn, duplicate or delete a wall, pillar or crate pile and what the

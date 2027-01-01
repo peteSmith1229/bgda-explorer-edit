@@ -93,19 +93,9 @@ public sealed record CutsceneMember(int Index, string Name, CutsceneCharacter? C
     public uint Options => Name == LevelObjects.ModelPropClass ? unchecked((uint)LevelObjects.Atoi(Taken?.GetProperty("animMask") ?? "0")) : Character?.Options ?? 0;
 
     /// <summary>
-    /// How far round its model is drawn, in degrees anticlockwise seen from above. People and most things are made looking down -y and are turned a
-    /// quarter more than they face; scenery and doors aren't, and a few things don't turn at all.
+    /// How far round its model is drawn, in degrees anticlockwise seen from above: for most, a quarter more than they face.
     /// </summary>
-    public double DrawnTurn(ushort facing) =>
-        (Unturning.Contains(Name) ? 0 : facing * 360.0 / 65536) + (Character == null && AsTheyFace.Contains(Name) ? 0 : 90);
-
-    private static readonly HashSet<string> AsTheyFace = new(StringComparer.Ordinal)
-    {
-        "RollDoor", "Lever", "SaveCrystal", "Flag", "OnyxFlag1a", "OnyxFlag2a", "OnyxFlag3a", "OnyxFlag3b", "Bogtree", "Tree", "Hardwood", "EverSnw", "EverGrn",
-        "CemetaryBlock", "CemetaryCorner", "CemetaryGate", "CemetaryWall", "Bush", "HutCloth"
-    };
-
-    private static readonly HashSet<string> Unturning = new(StringComparer.Ordinal) { "CryptPall", "Orb", "BTube", "GTube" };
+    public double DrawnTurn(ushort facing) => BgdaObjectTurns.Drawn(Name, facing * 360.0 / 65536);
 }
 
 /// <summary>Where a member of the cast is in a frame.</summary>
