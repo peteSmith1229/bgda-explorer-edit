@@ -91,20 +91,44 @@ public sealed class AnimationLayers
 
     private static float StepFor(float seconds) => seconds < 0.02f ? 1 : 1 / (seconds * FramesPerSecond);
 
+    /// <summary>
+    /// What the last frame went over of the movement on top, whose sounds and steps are the ones that count: from this frame of it up to, and not
+    /// with, that one. Two when a movement went round, or when the one on top went away.
+    /// </summary>
+    public IReadOnlyList<(BgdaAnimation Movement, float From, float To)> Passed => _passed;
+
+    private readonly List<(BgdaAnimation, float, float)> _passed = new();
+
+    /// <summary>How far the movement on top is, and the one below it; below 0 for one that waits (<see cref="Queue"/>). Null when there is none.</summary>
+    public float? TopFrame => _layers.Count > 0 ? _layers[^1].Frame : null;
+
+    public float? SecondFrame => _layers.Count > 1 ? _layers[^2].Frame : null;
+
+    /// <summary>Moves all of them on, or back, by part of a frame, without what that would set off: how the game keeps a talking movement with its voice.</summary>
+    public void Shift(float frames)
+    {
+        foreach (var layer in _layers) layer.Frame += frames;
+    }
+
     /// <summary>Goes on a game frame.</summary>
     /// <param name="rate">How many times as fast as they were made.</param>
     public void Advance(double rate = 1)
     {
+        _passed.Clear();
         for (var i = _layers.Count - 1; i >= 0; i--)
         {
             var layer = _layers[i];
+            var from = layer.Frame;
             layer.Frame += Step * (float)rate;
             if (layer.Frame < 0) continue;
+            var onTop = i == _layers.Count - 1;
+            if (onTop) _passed.Add((layer.Movement, from, layer.Frame));
             float length = Math.Max(1, layer.Movement.Frames);
             if (layer.Frame >= length)
             {
                 if ((layer.Ways & Ways.Loop) != 0)
                 {
+                    if (onTop) _passed.Add((layer.Movement, 0, layer.Frame - length));
                     while (layer.Frame >= length) layer.Frame -= length;
                 }
                 else if ((layer.Ways & Ways.Hold) != 0)

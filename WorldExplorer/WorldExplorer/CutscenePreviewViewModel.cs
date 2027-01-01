@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.CutScenes;
+using JetBlackEngineLib.Data.Sound;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -15,7 +16,10 @@ namespace WorldExplorer;
 /// </summary>
 public sealed class CutscenePreviewViewModel : ObservableObject
 {
-    public const string ShownSetting = "Cutscene.ShowPreview";
+    public const string ShownSetting = "Cutscene.ShowPreview", SoundSetting = "Cutscene.Sound", VolumeSetting = "Cutscene.Volume";
+
+    /// <summary>One for all cutscenes: only one is played at a time.</summary>
+    private static readonly SoundOutput Output = new();
 
     private readonly CutsceneEditorViewModel _editor;
     private readonly Func<Task<CutsceneSet>> _makeSet;
@@ -27,6 +31,9 @@ public sealed class CutscenePreviewViewModel : ObservableObject
     private string? _problem;
     private CutsceneKeyframe? _at;
     private IReadOnlyList<string> _notes = Array.Empty<string>();
+    private SoundMix? _sound;
+    private bool _hasSound = App.Settings.Get(SoundSetting, true), _soundIsOff = true;
+    private double _volume = Math.Clamp(App.Settings.Get(VolumeSetting, 0.8), 0, 1);
 
     /// <param name="makeSet">Makes the set of the level the cutscene is in, as it is now.</param>
     public CutscenePreviewViewModel(CutsceneEditorViewModel editor, Func<Task<CutsceneSet>> makeSet)
@@ -35,6 +42,9 @@ public sealed class CutscenePreviewViewModel : ObservableObject
         _makeSet = makeSet;
         PlayCommand = new RelayCommand(TogglePlay, () => HasScene);
         StartCommand = new RelayCommand(() => GoTo(0), () => HasScene);
+        StoreCommand = new RelayCommand(() => Store(false), () => CanStore);
+        StoreEarlierCommand = new RelayCommand(() => Store(true), () => CanStore && _spot?.Earlier != null);
+        LandCommand = new RelayCommand(() => IsFlying = false);
         _editor.Edited += () =>
         {
             if (_isOpen && IsShown) Refresh();
@@ -49,7 +59,11 @@ public sealed class CutscenePreviewViewModel : ObservableObject
         {
             if (!SetProperty(ref _isShown, value)) return;
             App.Settings[ShownSetting] = value;
-            if (!value) IsPlaying = false;
+            if (!value)
+            {
+                IsPlaying = false;
+                EndFlight();
+            }
             else if (_isOpen) Refresh();
         }
     }
@@ -64,7 +78,10 @@ public sealed class CutscenePreviewViewModel : ObservableObject
     public IReadOnlyList<IReadOnlyList<CutsceneSet.Part>> Cast { get; private set; } = Array.Empty<IReadOnlyList<CutsceneSet.Part>>();
 
     /// <summary>The level's other people and things.</summary>
-    public IReadOnlyList<CutsceneSet.Piece> Others { get; private set; } = Array.Empty<CutsceneSet.Piece>();
+    public IReadOnlyList<CutsceneSet.Other> Others { get; private set; } = Array.Empty<CutsceneSet.Other>();
+
+    /// <summary>The light on them all.</summary>
+    public CutsceneLight? Light { get; private set; }
 
     public bool HasScene => Playback != null;
 
@@ -73,6 +90,38 @@ public sealed class CutscenePreviewViewModel : ObservableObject
 
     /// <summary>Another frame is to be shown.</summary>
     public event Action? FrameChanged;
+
+    /// <summary>The scene is heard while it plays (remembered in the settings).</summary>
+    public bool HasSound
+    {
+        get => _hasSound;
+        set
+        {
+            if (!SetProperty(ref _hasSound, value)) return;
+            App.Settings[SoundSetting] = value;
+            StopSound();
+        }
+    }
+
+    /// <summary>From 0 to 1, which is as loud as in the game with its options as they come.</summary>
+    public double Volume
+    {
+        get => _volume;
+        set
+        {
+            if (!SetProperty(ref _volume, Math.Clamp(value, 0, 1))) return;
+            App.Settings[VolumeSetting] = _volume;
+            Output.Volume = _volume;
+            if (!HasSound && _volume > 0) HasSound = true;
+        }
+    }
+
+    /// <summary>It is heard again, from where the scene is, when that next goes on.</summary>
+    private void StopSound()
+    {
+        _soundIsOff = true;
+        Output.Stop();
+    }
 
     public ICommand PlayCommand { get; }
     public ICommand StartCommand { get; }
@@ -110,6 +159,7 @@ public sealed class CutscenePreviewViewModel : ObservableObject
     {
         _isOpen = false;
         IsPlaying = false;
+        EndFlight();
     }
 
     /// <summary>Works the scene out again on another thread, and once more when it changed meanwhile.</summary>
@@ -149,11 +199,16 @@ public sealed class CutscenePreviewViewModel : ObservableObject
                         if (problem != null && !notes.Contains(problem)) notes.Add(problem);
                         return parts;
                     }).ToList();
-                    return (playback, notes, cast, Others: set.Others(cutscene));
+                    var (sound, silent) = set.Sounds.Of(playback);
+                    if (set.SoundNote != null) notes.Add(set.SoundNote);
+                    else if (silent.Count > 0) notes.Add($"{string.Join(", ", silent.Take(4))}{(silent.Count > 4 ? " and others" : "")} can't be heard: the game's files don't have {(silent.Count == 1 ? "it" : "them")}.");
+                    var light = new CutsceneLight(set.Stage, cutscene.LightTenths / (double)EditableCutscene.UsualLight);
+                    return (playback, notes, cast, Others: set.Others(cutscene, light), sound, light);
                 });
                 if (_again) continue; // it changed while this was worked out
 
-                (Playback, Cast, Others, _notes) = (made.playback, made.cast, made.Others, made.notes);
+                (Playback, Cast, Others, _notes, _sound, Light) = (made.playback, made.cast, made.Others, made.notes, made.sound, made.light);
+                StopSound();
                 Problem = null;
                 var at = _at == null ? -1 : _editor.Cutscene?.IndexOf(_at) ?? -1;
                 var (wanted, stays) = (at >= 0 ? Playback.FrameOf(at) : before.Playback != null ? Playback.FrameLike(before.Playback, before.Frame) : 0, _at);
@@ -163,9 +218,12 @@ public sealed class CutscenePreviewViewModel : ObservableObject
                 (_position, _at) = (wanted, stays); // (a slider that became shorter puts its own frame there)
                 OnPropertyChanged(nameof(NotesText));
                 OnPropertyChanged(nameof(NotesTitle));
+                var stored = _stored;
+                if (stored != null) EndFlight(); // what was flown to is in the scene now: that shows it
                 CommandManager.InvalidateRequerySuggested();
                 SceneChanged?.Invoke();
                 ShowFrame();
+                if (stored != null) CameraNote = stored;
             }
         }
         catch (Exception ex) // a file that can't be read, whatever is wrong with it, must not close WorldExplorer
@@ -183,7 +241,9 @@ public sealed class CutscenePreviewViewModel : ObservableObject
     private void Clear(string problem)
     {
         IsPlaying = false;
-        (Playback, Cast, Others, _notes) = (null, Array.Empty<IReadOnlyList<CutsceneSet.Part>>(), Array.Empty<CutsceneSet.Piece>(), Array.Empty<string>());
+        EndFlight();
+        _sound = null;
+        (Playback, Cast, Others, _notes) = (null, Array.Empty<IReadOnlyList<CutsceneSet.Part>>(), Array.Empty<CutsceneSet.Other>(), Array.Empty<string>());
         _position = 0;
         Problem = problem;
         foreach (var name in new[] { nameof(HasScene), nameof(LastFrame), nameof(NotesText), nameof(NotesTitle), nameof(Frame), nameof(TimeText), nameof(ClockText) })
@@ -200,6 +260,7 @@ public sealed class CutscenePreviewViewModel : ObservableObject
         {
             if (!SetProperty(ref _isPlaying, value && HasScene)) return;
             if (_isPlaying) _at = null;
+            else StopSound();
         }
     }
 
@@ -214,6 +275,7 @@ public sealed class CutscenePreviewViewModel : ObservableObject
             if (Playback == null || value == Frame) return;
             _at = null;
             _position = value;
+            StopSound();
             ShowFrame();
         }
     }
@@ -228,6 +290,7 @@ public sealed class CutscenePreviewViewModel : ObservableObject
     {
         _at = null;
         _position = frame;
+        StopSound();
         ShowFrame();
     }
 
@@ -237,6 +300,7 @@ public sealed class CutscenePreviewViewModel : ObservableObject
         if (!IsPlaying || Playback == null) return;
         var before = Frame;
         _position += Math.Min(seconds, 0.5) * CutscenePlayback.FramesPerSecond;
+        if (HasSound && _sound != null) KeepWithSound();
         if (_position >= LastFrame)
         {
             _position = LastFrame;
@@ -246,11 +310,28 @@ public sealed class CutscenePreviewViewModel : ObservableObject
         if (Frame != before) ShowFrame();
     }
 
+    /// <summary>The picture goes by what is heard: a little faster or slower, or at once when the window was held up.</summary>
+    private void KeepWithSound()
+    {
+        if (_soundIsOff)
+        {
+            _soundIsOff = false;
+            Output.Volume = Volume;
+            Output.Play(_sound!, _position / CutscenePlayback.FramesPerSecond);
+        }
+        else if (Output.Position is { } heard)
+        {
+            var behind = heard * CutscenePlayback.FramesPerSecond - _position;
+            _position = Math.Max(0, Math.Abs(behind) > 10 ? _position + behind : _position + behind * 0.1);
+        }
+    }
+
     /// <summary>Shows the moment a keyframe is done, and stays with it when it is changed.</summary>
     public void JumpTo(CutsceneKeyframe keyframe)
     {
         if (!IsShown) return;
         IsPlaying = false;
+        IsFlying = false;
         _at = keyframe;
         if (_isWorking || Playback == null) return; // it goes there when it is worked out
         var index = _editor.Cutscene?.IndexOf(keyframe) ?? -1;
@@ -264,7 +345,161 @@ public sealed class CutscenePreviewViewModel : ObservableObject
         OnPropertyChanged(nameof(Frame));
         OnPropertyChanged(nameof(TimeText));
         OnPropertyChanged(nameof(ClockText));
+        CameraNote = null;
+        if (IsFlying) FindSpot();
         FrameChanged?.Invoke();
+    }
+
+    // ───────────────────────────── flying the camera ─────────────────────────────
+
+    private CutsceneFlight? _flight;
+    private CutsceneViewSpot? _spot;
+    private bool _asCut;
+    private string? _cameraNote;
+
+    /// <summary>What to say about a view that was stored, until the scene is worked out with it.</summary>
+    private string? _stored;
+
+    /// <summary>
+    /// The camera is in the user's hands: it stays where it was flown to, whatever the scene's own camera does, until it is let go or its view is stored.
+    /// </summary>
+    public bool IsFlying
+    {
+        get => _flight != null;
+        set
+        {
+            if (value == IsFlying) return;
+            if (value && HasScene) BeginFlight();
+            else EndFlight();
+            OnPropertyChanged(); // (a button that was pressed in vain comes up again)
+            FrameChanged?.Invoke();
+        }
+    }
+
+    /// <summary>What the camera shows: the scene's own view of the frame, or where it was flown to.</summary>
+    public CutsceneView View => _flight?.View ?? (Playback == null ? default : Playback.Frames[Frame].View);
+
+    public ICommand StoreCommand { get; }
+
+    /// <summary>Stores it in the keyframes before this moment instead of new ones.</summary>
+    public ICommand StoreEarlierCommand { get; }
+
+    /// <summary>Back to the scene's own camera.</summary>
+    public ICommand LandCommand { get; }
+
+    private bool CanStore => IsFlying && _stored == null && !_editor.IsReadOnly;
+
+    /// <summary>"X 120  Y -340  Z 95" and "turn 45°  tilt 12°", as the keyframes will have them.</summary>
+    public string PlaceText => _flight is not { } f ? "" : string.Create(CultureInfo.InvariantCulture, $"X {f.View.Place.X:0}   Y {f.View.Place.Y:0}   Z {f.View.Place.Z:0}");
+
+    public string DirectionText => _flight is not { } f ? "" : string.Create(CultureInfo.InvariantCulture, $"turn {f.View.TurnDegrees:0.0}°   tilt {f.View.TiltDegrees:0.0}°");
+
+    public string StoreText => _spot == null ? "" : $"{(_spot.HasKeyframes ? "Change the view at" : "Store at")} {NumberText.Format(_spot.Time)} s";
+
+    public string StoreToolTip => _spot == null ? "" : _editor.ReadOnlyReason ?? (_spot.HasKeyframes
+        ? "Changes the camera's keyframes at this time to this view (Enter). Ctrl+Z undoes it."
+        : "Adds a Position, a Turn and a Tilt of the camera at this time (Enter). The camera goes over to this view from the keyframes before it, and on to the next ones. Ctrl+Z undoes it.");
+
+    /// <summary>"Change the view at 6.9 s instead", or null when that can't be done.</summary>
+    public string? EarlierText => _spot?.Earlier is { } earlier ? $"Change the view at {NumberText.Format(earlier)} s instead" : null;
+
+    /// <summary>A Cut can be added with the view: there is none at that time.</summary>
+    public bool CanCut => _spot is { HasCut: false, Time: > 0 };
+
+    /// <summary>The camera jumps to the stored view.</summary>
+    public bool AsCut
+    {
+        get => _asCut;
+        set => SetProperty(ref _asCut, value);
+    }
+
+    /// <summary>Why only the place will be stored, or null.</summary>
+    public string? FlightNote => _spot is { LooksAt: >= 0 and var member }
+        ? $"A Look at turns the camera to {_editor.CastName(member)} here, so only its place can be stored."
+        : null;
+
+    /// <summary>What was stored, until the scene goes on.</summary>
+    public string? CameraNote
+    {
+        get => _cameraNote;
+        private set => SetProperty(ref _cameraNote, value);
+    }
+
+    private void BeginFlight()
+    {
+        _flight = new CutsceneFlight(Playback!.Frames[Frame].View);
+        if (!Playback.HasCamera && Playback.Cast.Zip(Playback.Frames[Frame].Cast).FirstOrDefault(m => m.Second.Shown) is { First: { } member } first)
+            _flight = CutsceneFlight.Before(CutsceneSet.MiddleOf(member, first.Second), first.Second.FacingDegrees);
+        (_spot, _stored, AsCut, CameraNote) = (null, null, false, null);
+        OnPropertyChanged(nameof(IsFlying));
+        FindSpot();
+        Flown();
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void EndFlight()
+    {
+        _stored = null;
+        if (_flight == null) return;
+        (_flight, _spot) = (null, null);
+        OnPropertyChanged(nameof(IsFlying));
+        CommandManager.InvalidateRequerySuggested();
+    }
+
+    /// <summary>Turns and moves the camera, which the scene's own gives up to the user with that. It is for the caller to draw it.</summary>
+    /// <param name="right">How far to turn it to the right, in degrees.</param>
+    /// <param name="down">How far to tilt it down.</param>
+    /// <param name="by">How far it flies: ahead, to its right and up; then how far it slides to the right and up in its picture. In units.</param>
+    public void Fly(double right, double down, (double Ahead, double Right, double Up, double SlideRight, double SlideUp) by)
+    {
+        if (!HasScene || _stored != null) return;
+        if (!IsFlying) BeginFlight();
+        _flight!.Look(right, down);
+        _flight.Go(by.Ahead, by.Right, by.Up);
+        _flight.Slide(by.SlideRight, by.SlideUp);
+        Flown();
+    }
+
+    private void Flown()
+    {
+        OnPropertyChanged(nameof(PlaceText));
+        OnPropertyChanged(nameof(DirectionText));
+    }
+
+    /// <summary>Where the view goes when it is stored in this frame.</summary>
+    private void FindSpot()
+    {
+        var spot = _editor.Cutscene is { } cutscene && Playback != null ? CutsceneViews.Find(cutscene, Playback.Frames[Frame].Time) : null;
+        if (Equals(spot, _spot)) return;
+        _spot = spot;
+        foreach (var name in new[] { nameof(StoreText), nameof(StoreToolTip), nameof(EarlierText), nameof(CanCut), nameof(FlightNote) }) OnPropertyChanged(name);
+        if (!IsPlaying) CommandManager.InvalidateRequerySuggested();
+    }
+
+    private void Store(bool earlier)
+    {
+        if (!CanStore || _spot is not { } spot || (earlier && spot.Earlier == null)) return;
+        IsPlaying = false;
+        var (time, cut) = (earlier ? spot.Earlier!.Value : spot.Time, !earlier && AsCut && CanCut);
+        _stored = ""; // the flight ends when the scene is worked out with the view in it
+        try
+        {
+            if (_editor.StoreView(time, _flight!.View, cut) is not { } stored)
+            {
+                _stored = null;
+                return;
+            }
+
+            var next = !earlier && stored.HasDirection && spot.LooksNext >= 0
+                ? $" The camera is turning to {_editor.CastName(spot.LooksNext)} already (a Look at), so it looks a little further round than you left it." : "";
+            _stored = $"{(stored.HasDirection ? "View" : "Place")} stored at {NumberText.Format(time)} s{(cut ? ", as a cut" : "")}." + next +
+                      (stored.Kept > 0 ? $" {Plural.Of(stored.Kept, "more keyframe")} so that the rest stays as it was." : "");
+        }
+        catch (InvalidOperationException ex) // no room for more keyframes
+        {
+            _stored = null;
+            CameraNote = ex.Message;
+        }
     }
 
     /// <summary>"0:12.4 / 1:44.1": how long it has played, of how long it takes.</summary>

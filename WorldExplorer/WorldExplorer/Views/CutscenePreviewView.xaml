@@ -15,7 +15,7 @@
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,8,0">
                     <Button Command="{Binding StartCommand}" Style="{StaticResource Button.Subtle}"
                             controls:ControlAssist.Icon="{StaticResource Icon.ToStart}" ToolTip="Back to the start" />
-                    <Button Command="{Binding PlayCommand}" ToolTip="Play or pause the scene (there is no sound)">
+                    <Button Command="{Binding PlayCommand}" ToolTip="Play or pause the scene">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource Button.Subtle}">
                                 <Setter Property="controls:ControlAssist.Icon" Value="{StaticResource Icon.Play}" />
@@ -27,8 +27,25 @@
                             </Style>
                         </Button.Style>
                     </Button>
+                    <ToggleButton IsChecked="{Binding IsFlying}" IsEnabled="{Binding HasScene}" Style="{StaticResource ToggleButton.Subtle}"
+                                  controls:ControlAssist.Icon="{StaticResource Icon.Camera}" ToolTipService.ShowDuration="60000"
+                                  ToolTip="Fly the camera, and store what it shows in the camera's keyframes.&#x0a;Drag in the picture: look round. Middle drag: slide. Wheel: ahead and back.&#x0a;W A S D: fly. E and Q: up and down. Shift: faster. Enter: store. Esc: back to the scene's camera." />
                 </StackPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <ToggleButton IsChecked="{Binding HasSound}" ToolTip="Sound on or off: voices, music, the level's background, and the sounds of the movements">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton" BasedOn="{StaticResource ToggleButton.Subtle}">
+                                <Setter Property="controls:ControlAssist.Icon" Value="{StaticResource Icon.SoundOff}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasSound}" Value="True">
+                                        <Setter Property="controls:ControlAssist.Icon" Value="{StaticResource Icon.Sound}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ToggleButton.Style>
+                    </ToggleButton>
+                    <Slider Width="70" Minimum="0" Maximum="1" Value="{Binding Volume}" SmallChange="0.05" LargeChange="0.2" VerticalAlignment="Center"
+                            Margin="2,0,12,0" ToolTip="How loud it is" />
                     <TextBlock Text="{Binding TimeText}" FontFamily="{StaticResource Font.Mono}" FontSize="12"
                                VerticalAlignment="Center"
                                ToolTip="How long the scene has played, and how long it takes in all" />
@@ -48,7 +65,9 @@
             </DockPanel>
         </Border>
 
-        <Grid Background="Black" ClipToBounds="True">
+        <Grid x:Name="PictureArea" Background="Black" ClipToBounds="True" Focusable="True" FocusVisualStyle="{x:Null}" KeyboardNavigation.IsTabStop="False"
+              MouseDown="PictureArea_MouseDown" MouseMove="PictureArea_MouseMove" MouseUp="PictureArea_MouseUp"
+              LostMouseCapture="PictureArea_LostMouseCapture" MouseWheel="PictureArea_MouseWheel" KeyDown="PictureArea_KeyDown">
             <!-- The game's picture, 4 to 3. Its black bars are what the 3D view leaves free above and below: 58 of its 512 lines each. -->
             <Viewbox Stretch="Uniform">
                 <Grid Width="640" Height="480">
@@ -64,6 +83,37 @@
             <TextBlock Text="{Binding Problem}" Foreground="#E0B060" HorizontalAlignment="Center" VerticalAlignment="Center"
                        TextAlignment="Center" TextWrapping="Wrap" Margin="24"
                        Visibility="{Binding Problem, Converter={StaticResource NullToVisibility}}" />
+
+            <!-- The camera in the user's hands: where it is, and storing that. Beside the picture when there is room. Its buttons leave the keys to the camera. -->
+            <Border Style="{StaticResource OverlayPanel}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Padding="10,6,10,9" Width="222"
+                    Cursor="Arrow" MouseDown="FlightPanel_MouseDown" Visibility="{Binding IsFlying, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,3">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource Button.Subtle}" Command="{Binding LandCommand}" Focusable="False" Margin="0,0,-6,0"
+                                controls:ControlAssist.Icon="{StaticResource Icon.Close}" ToolTip="Back to the scene's own camera (Esc)" />
+                        <TextBlock Text="Free camera" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
+                    <TextBlock Text="{Binding PlaceText}" FontFamily="{StaticResource Font.Mono}" FontSize="12" />
+                    <TextBlock Text="{Binding DirectionText}" FontFamily="{StaticResource Font.Mono}" FontSize="12" Margin="0,2,0,7" />
+                    <TextBlock Text="{Binding FlightNote}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,7"
+                               Visibility="{Binding FlightNote, Converter={StaticResource NullToVisibility}}" />
+                    <Button Style="{StaticResource Button.Accent}" Command="{Binding StoreCommand}" Content="{Binding StoreText}" Focusable="False"
+                            ToolTip="{Binding StoreToolTip}" ToolTipService.ShowOnDisabled="True" />
+                    <CheckBox IsChecked="{Binding AsCut}" Content="Jump to it (a cut)" Focusable="False" Margin="0,7,0,0"
+                              Visibility="{Binding CanCut, Converter={StaticResource BoolToVisibility}}"
+                              ToolTip="Adds a Cut as well: the camera jumps to this view at that time. Without one it goes over to it from the view before." />
+                    <Button Style="{StaticResource Button.Link}" Command="{Binding StoreEarlierCommand}" Content="{Binding EarlierText}" Focusable="False"
+                            HorizontalAlignment="Left" FontSize="12" Margin="0,6,0,0"
+                            Visibility="{Binding EarlierText, Converter={StaticResource NullToVisibility}}"
+                            ToolTip="Changes the last camera keyframes before this moment, and adds none here. For a shot in which the camera stands still, this moves the whole shot." />
+                </StackPanel>
+            </Border>
+
+            <!-- What was stored -->
+            <Border Style="{StaticResource OverlayPanel}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Padding="10,6" MaxWidth="300"
+                    IsHitTestVisible="False" Visibility="{Binding CameraNote, Converter={StaticResource NullToVisibility}}">
+                <TextBlock Text="{Binding CameraNote}" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" />
+            </Border>
         </Grid>
     </DockPanel>
 </UserControl>

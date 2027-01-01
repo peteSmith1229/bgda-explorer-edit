@@ -11,6 +11,15 @@ namespace JetBlackEngineLib.Data.Animation;
 /// <param name="Group">0 for a sound that is always heard. Of those with the same number, the game picks one each time.</param>
 public sealed record AnimationSound(int Frame, string Name, int Loudness = 0, int Pitch = 0, int Group = 0)
 {
+    /// <summary>How many twelfths of an octave it can be higher or lower, picked anew each time.</summary>
+    public int PitchVaries => Record is { } r ? Math.Max(0, (int)(sbyte)r[11]) : 0;
+
+    /// <summary>How many decibels it can be louder or quieter, picked anew each time.</summary>
+    public int LoudnessVaries => Record is { } r ? Math.Max(0, (int)(sbyte)r[13]) : 0;
+
+    /// <summary>How many 60ths of a second later it can be, picked anew each time.</summary>
+    public int LateBy => Record is { } r ? Math.Max(0, (int)(sbyte)r[14]) : 0;
+
     /// <summary>The record it was read from, for what isn't known: those bytes stay as they are.</summary>
     internal byte[]? Record { get; init; }
 

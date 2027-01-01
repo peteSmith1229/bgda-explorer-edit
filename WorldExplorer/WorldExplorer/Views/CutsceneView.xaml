@@ -301,7 +301,10 @@
 
                         <TextBlock Text="CAMERA AND LEVEL" Style="{StaticResource Text.Section}" FontSize="11" Margin="2,22,0,8" />
                         <Border Style="{StaticResource Card}" Padding="18,12">
-                            <ItemsControl ItemsSource="{Binding OptionValues}" ItemTemplate="{StaticResource ValueTemplate}" />
+                            <StackPanel>
+                                <ItemsControl ItemsSource="{Binding OptionValues}" ItemTemplate="{StaticResource ValueTemplate}" />
+                                <ContentControl Content="{Binding LightValue}" ContentTemplate="{StaticResource ValueTemplate}" Focusable="False" />
+                            </StackPanel>
                         </Border>
 
                         <TextBlock Text="OTHER" Style="{StaticResource Text.Section}" FontSize="11" Margin="2,22,0,8" />

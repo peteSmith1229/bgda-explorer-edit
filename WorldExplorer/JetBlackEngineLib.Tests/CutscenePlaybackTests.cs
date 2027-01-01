@@ -253,7 +253,7 @@ public class CutscenePlaybackTests
 
     // ───────────────────────────── voices, subtitles, and the clock ─────────────────────────────
 
-    /// <summary>A level's voices, a second and a half each (33,075 samples are 18,900 bytes, and a clip is whole sectors: 20,480 bytes, 1.63 s).</summary>
+    /// <summary>A level's voices, a second and a half each (20,480 bytes are 35,840 samples of 23,977 a second, 1.49 s, in ten pieces).</summary>
     private static VoiceList Voices(params string[] names)
     {
         var list = VoiceList.Empty();
@@ -267,9 +267,8 @@ public class CutscenePlaybackTests
         var cut = Cut(0, "", "b.vag", new[] { new Member("Thief1") }, new(0, Camera, 0), new(0, 0, 0, 1000), new(1, Scene, 2), new(1.5f, Scene, 3),
             new(2, Scene, 2), new(2, Scene, 3), new(3, Scene, 1));
         var play = new CutscenePlayback(cut, new CutsceneStage { Voices = Voices("a.vag", "b.vag", "c.vag") });
-        var length = (int)Math.Ceiling(20480 / 16 * 28 / 22050.0 * 50);
+        const int length = 73; // the last of its ten pieces has gone to the sound chip: 5 frames until the first does, and 7.47 for each of the other nine
 
-        Assert.That(length, Is.EqualTo(82));
         Assert.That(play.Frames.First(f => f.Voice >= 0).Voice, Is.EqualTo(1), "the header's narration comes first");
         Assert.That(play.FrameOf(3) - play.FrameOf(2), Is.EqualTo(length));
         Assert.That(play.FrameOf(5) - play.FrameOf(4), Is.EqualTo(length));
@@ -282,6 +281,70 @@ public class CutscenePlaybackTests
         var silent = new CutscenePlayback(cut, new CutsceneStage());
         Assert.That(silent.Frames, Has.Count.EqualTo(151).Within(1), "without the level's voices there is nothing to wait for");
     }
+
+    [Test]
+    public void ALine_IsHeardTwoPiecesAfterItIsAskedFor_AndTheNextOneTakesItsPlace()
+    {
+        var cut = Cut(0, "", "b.vag", Nobody, new(0, Camera, 0), new(1, Scene, 2), new(1.5f, Scene, 2), new(3, Scene, 1));
+        var play = new CutscenePlayback(cut, new CutsceneStage { Voices = Voices("a.vag", "b.vag", "c.vag") });
+
+        Assert.That(play.Sounds.Select(s => s.Name), Is.EqualTo(new[] { "b.vag", "c.vag" }));
+        Assert.That(play.Sounds[0].From, Is.EqualTo(1 + 5 / 50.0 + 2048 / 16 * 28 / 23976.5625).Within(0.021));
+        Assert.That(play.Sounds[0].To, Is.EqualTo(play.Sounds[1].From));
+        Assert.That(play.Sounds[1].To, Is.EqualTo(double.PositiveInfinity));
+        Assert.That(play.Sounds.All(s => s is { Kind: CutsceneSoundKind.Voice, Left: 1, Right: 1, Pitch: 1 }));
+    }
+
+    [Test]
+    public void TheMusic_GoesOnToTheNextPart_AndKeepsTheAmbienceAway()
+    {
+        var voices = Voices("a.vag", "m1_l.vag", "m2_l.vag", "drip_l.vag", "drop_l.vag", "once_l.vag");
+        var ambience = new[]
+        {
+            new AmbientGroup("drips", 1, 2, 154, 5, new[] { "drip_l.vag", "drop_l.vag" }), new AmbientGroup("one", 1, 2, 154, 5, new[] { "once_l.vag" })
+        };
+        EditableCutscene With(params Key[] keys)
+        {
+            var cut = Cut(0, "", "", Nobody, keys);
+            cut.SetText(CutsceneText.Music, "m1_l.vag");
+            return cut;
+        }
+
+        var stage = new CutsceneStage { Voices = voices, Ambience = ambience };
+        var play = new CutscenePlayback(With(new(0, Camera, 0), new(1, Scene, 7), new(4, Scene, 7), new(20, Scene, 1)), stage);
+        Assert.That(play.Sounds.Select(s => (s.Kind, s.Name)), Is.EqualTo(new[] { (CutsceneSoundKind.Music, "m1_l.vag"), (CutsceneSoundKind.Music, "m2_l.vag") }));
+        Assert.That(play.Sounds[0].To, Is.EqualTo(play.Sounds[1].From));
+        Assert.That(play.Sounds[0].Left, Is.EqualTo(0.78125));
+
+        var quiet = new CutscenePlayback(With(new(0, Camera, 0), new(20, Scene, 1)), stage);
+        Assert.That(quiet.Sounds, Has.Count.GreaterThan(3), "every second or two, when the last one is over");
+        Assert.That(quiet.Sounds.All(s => s is { Kind: CutsceneSoundKind.Ambience, Left: > 0.55 and <= 1 }));
+        Assert.That(quiet.Sounds.Count(s => s.Name == "once_l.vag"), Is.EqualTo(1), "the game never comes back to the only clip of a group");
+        for (var i = 1; i < quiet.Sounds.Count; i++) Assert.That(quiet.Sounds[i].From - quiet.Sounds[i - 1].From, Is.GreaterThan(20480 / 32 * 28 / 23976.5625 - 0.2), "one at a time");
+        Assert.That(new CutscenePlayback(With(new(0, Camera, 0), new(20, Scene, 1)), stage).Sounds, Is.EqualTo(quiet.Sounds), "the same each time it is worked out");
+    }
+
+    /// <summary>Against the game's own FUN_001F3B98, for a camera at (100, 200, 50) whose right is (0.6, -0.8, 0).</summary>
+    [TestCase(100, 200, 50, 1, 1)]
+    [TestCase(300, 100, 50, 0.7619, 1.2381)]
+    [TestCase(-200, 500, 20, 1.2959, 0.4320)]
+    [TestCase(700, 300, 60, 0.3217, 0.6434)]
+    [TestCase(1000, 1000, 0, 0, 0)]
+    public void ASound_IsAsLoudAsInTheGame(double x, double y, double z, double left, double right)
+    {
+        var view = new CutsceneView(new CutscenePoint(100, 200, 50), (short)Math.Round(Math.Atan2(0.8, 0.6) * 32768 / Math.PI), 0);
+        var heard = CutsceneSounds.HeardAt(view, new CutscenePoint(x, y, z), 0.5);
+        Assert.That(heard.Left, Is.EqualTo(left / 2).Within(0.0005));
+        Assert.That(heard.Right, Is.EqualTo(right / 2).Within(0.0005));
+    }
+
+    [TestCase("tavern2", "fs_boot_wd")]
+    [TestCase("crypt1", "fs_boot_dirt")]
+    [TestCase("burneye1", "fs_boot_dirt")]
+    [TestCase("burneye3", "fs_boot_snow")]
+    [TestCase("icecave2", "fs_boot_ice")]
+    [TestCase("bthrone", "fs_boot_stone")]
+    public void Steps_SoundLikeTheLevelsFloor(string level, string step) => Assert.That(CutsceneSounds.StepOf(level), Is.EqualTo(step));
 
     [Test]
     public void Subtitles_AreTheHeadersAndThoseAfterIt()
@@ -340,7 +403,30 @@ public class CutscenePlaybackTests
         Assert.That(others.Select(o => o.Member.DrawnTurn(o.Placing.Facing)), Is.EqualTo(new[] { 90.0, 180, 90, 90 }), "scenery is drawn as it faces, the rest a quarter more");
         cut.SetOption(CutsceneOptions.OthersAway, true);
         Assert.That(CutscenePlayback.Others(cut, stage).Select(o => o.Member.Name), Has.None.EqualTo("Kobold"));
-        Assert.That(CutscenePlayback.Fires(stage).Single().Place, Is.EqualTo(new CutscenePoint(0, 50, 7)));
+        Assert.That(CutsceneFire.Of(stage).Single().Place, Is.EqualTo(new CutscenePoint(0, 50, 7)));
+    }
+
+    [Test]
+    public void ARoundDoor_RollsOutOfTheWay()
+    {
+        var cut = Cut(new[] { new Member("RollDoor", 100, 200, 0, 0x4000) }, new(0, Camera, 0), new(1, 0, 3), new(4.5f, Scene, 1));
+        var play = new CutscenePlayback(cut, new CutsceneStage());
+        CutscenePlacing At(int frame) => play.Frames[frame].Cast[0];
+
+        Assert.That(play.Notes.Any(n => n.Contains("Event 3")), Is.False, "it is shown");
+        Assert.That((At(50).Place, At(50).Rolled), Is.EqualTo((new CutscenePoint(100, 200, 0), 0.0)));
+        Assert.That(At(100).Place.X, Is.EqualTo(100 + 0.01 * 49 * 48 / 2).Within(0.6), "faster and faster, to the side");
+        Assert.That(At(100).Place.Y, Is.EqualTo(200).Within(0.01));
+        Assert.That(At(200).Place.X, Is.EqualTo(100 + 0.01 * 126 * 125 / 2).Within(0.1), "and then it stands still");
+        Assert.That(At(200).Rolled, Is.InRange(-87, -85));
+        Assert.That(At(220), Is.EqualTo(At(200)));
+    }
+
+    [Test]
+    public void TheViewDistance_IsTheScenes()
+    {
+        var play = new CutscenePlayback(Cut(Nobody, new(0, Camera, 0), new(1, Camera, 6, 77), new(2, Scene, 1)), new CutsceneStage());
+        Assert.That((play.Frames[10].Far, play.Frames[60].Far), Is.EqualTo((3000.0, 924.0)));
     }
 
     // ───────────────────────────── the game's own scenes ─────────────────────────────
@@ -370,9 +456,9 @@ public class CutscenePlaybackTests
         return (CutsceneStage.Of(level, files), EditableCutscene.Load(level.GetEntryBytes(cut)!));
     }
 
-    [TestCase("CUTTOWN.GOB", "intro.cut", 116.7)]
-    [TestCase("BTHRONE.GOB", "karne1.cut", 104.1)]
-    [TestCase("SEWER1.GOB", "bugbear.cut", 18.7)]
+    [TestCase("CUTTOWN.GOB", "intro.cut", 111.0)]
+    [TestCase("BTHRONE.GOB", "karne1.cut", 97.5)]
+    [TestCase("SEWER1.GOB", "bugbear.cut", 18.1)]
     [TestCase("CRYPT2.GOB", "orbroom.cut", 15.4)]
     public void TheGamesScenes_PlayToTheirEnd(string gob, string cut, double seconds)
     {
@@ -397,6 +483,29 @@ public class CutscenePlaybackTests
         var said = play.Frames.Where(f => f.Subtitle >= 0).Select(f => stage.Subtitles!.Subtitles[f.Subtitle].Key).Distinct().ToList();
         Assert.That(said[0], Is.EqualTo("introcut_text1"));
         Assert.That(said, Has.Count.EqualTo(14));
+    }
+
+    [Test]
+    public void TheIntro_SoundsLikeWhatHappens()
+    {
+        foreach (var name in new[] { "FX.LMP", "THIEF1.LMP", "THIEF2.LMP", "HUMAN.LMP" })
+        {
+            if (File(name) == null) Assert.Ignore($"Test_files/{name} was not found.");
+        }
+
+        var (stage, scene) = Stock("CUTTOWN.GOB", "intro.cut");
+        var play = new CutscenePlayback(scene, stage);
+        double At(string name) => play.Sounds.First(s => s.Name.StartsWith(name, StringComparison.Ordinal)).From;
+
+        Assert.That(play.Sounds.Where(s => s.Kind == CutsceneSoundKind.Music).Select(s => s.Name), Is.EqualTo(new[]
+            { "mx_cs_mugging_01_l.vag", "mx_cs_mugging_02_l.vag", "mx_cs_mugging_03_l.vag" }));
+        Assert.That(At("swshmedium"), Is.EqualTo(34.4).Within(0.1), "a thief swings his club, as the narration ends");
+        Assert.That(At("hitfleshbludg") - At("swshmedium"), Is.InRange(0.02, 0.2), "and hits");
+        Assert.That(At("arch_dha_death2a") - At("hitfleshbludg"), Is.InRange(0.1, 0.8), "the hero cries out");
+        Assert.That(play.Sounds.Count(s => s.Name.StartsWith("fs_ston", StringComparison.Ordinal)), Is.InRange(25, 45), "the others' steps; a hero's walk has none");
+        foreach (var sound in play.Sounds.Where(s => s.Kind == CutsceneSoundKind.Movement))
+            Assert.That(stage.Files.Bytes(sound.Archive!, sound.Name + (sound.Name.EndsWith(".vag", StringComparison.Ordinal) ? "" : ".vag")) ?? stage.Files.Bytes("fx.lmp", sound.Name),
+                Is.Not.Null, sound.Name);
     }
 
     [Test]

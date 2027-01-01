@@ -66,7 +66,9 @@ public sealed class CutsceneCamera
     /// <summary>The line a subtitle stands on, in the lower bar.</summary>
     public const int SubtitleLine = 464;
 
-    private const float Apart = 0.01f;
+    /// <summary>The game takes two keyframes of a track for different ones only when they are this far apart, in seconds.</summary>
+    internal const float Apart = 0.01f;
+
     private const float Never = 1000000f;
     private const short FirstTurn = -0x2000, FirstTilt = 10000;
 
@@ -102,17 +104,9 @@ public sealed class CutsceneCamera
     /// <param name="middle">Where the camera looks when it looks at a member of the cast (<see cref="CutscenePlayback"/>), or null when they aren't there.</param>
     public CutsceneView At(float time, Func<int, CutscenePoint?> middle)
     {
-        var place = Along(_places, time) ?? new double[3];
-        var at = new CutscenePoint(place[0], place[1], place[2]);
-        var turn = Along(_turns, time, true) is { } t ? Short(t[0]) : FirstTurn;
-        var tilt = Along(_tilts, time) is { } u ? Short(u[0]) : FirstTilt;
-
-        // before the first Look at it looks at nobody, from the scene's start
+        var (at, turn, tilt) = Own(time);
         if (_looks.Count == 0) return new CutsceneView(at, turn, tilt);
-        var (since, who) = (0f, -1);
-        for (var i = 0; i < _looks.Count && _looks[i].Time <= time; i++) (since, who) = _looks[i];
-        var (until, then) = (Never, -1);
-        for (var i = _looks.Count - 1; i >= 0 && _looks[i].Time >= since + Apart; i--) (until, then) = _looks[i];
+        var (since, who, until, then) = Looks(time);
         var (fromTurn, fromTilt) = Towards(who);
         var (toTurn, toTilt) = Towards(then);
         var gone = Curve((time - since) / (until - since), 0, 1, 0, 0);
@@ -124,6 +118,34 @@ public sealed class CutsceneCamera
             double dx = m.X - at.X, dy = m.Y - at.Y, dz = m.Z - at.Z;
             return (Short(16384 - Angle(dy, dx)), Short(-Angle(dz, Math.Sqrt(dx * dx + dy * dy))));
         }
+    }
+
+    /// <summary>Where its Position, Turn and Tilt keyframes put it, whoever it looks at.</summary>
+    public CutsceneView Own(float time)
+    {
+        var place = Along(_places, time) ?? new double[3];
+        return new CutsceneView(new CutscenePoint(place[0], place[1], place[2]), Along(_turns, time, true) is { } turn ? Short(turn[0]) : FirstTurn,
+            Along(_tilts, time) is { } tilt ? Short(tilt[0]) : FirstTilt);
+    }
+
+    /// <summary>
+    /// The member of the cast it looks at, and the one it is going over to, both by position in the cast and -1 for nobody. It goes its own way, by its Turn and
+    /// Tilt, as long as both are nobody.
+    /// </summary>
+    public (int Member, int Next) LooksAt(float time)
+    {
+        var (_, who, _, then) = Looks(time);
+        return (who, then);
+    }
+
+    /// <summary>The Look at in force, and the next one. Before the first it looks at nobody, from the scene's start.</summary>
+    private (float Since, int Who, float Until, int Then) Looks(float time)
+    {
+        var (since, who) = (0f, -1);
+        for (var i = 0; i < _looks.Count && _looks[i].Time <= time; i++) (since, who) = _looks[i];
+        var (until, then) = (Never, -1);
+        for (var i = _looks.Count - 1; i >= 0 && _looks[i].Time >= since + Apart; i--) (until, then) = _looks[i];
+        return (since, who, until, then);
     }
 
     /// <summary>A track's value at a time, or null when it has no keyframes.</summary>
