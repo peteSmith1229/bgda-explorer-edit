@@ -376,6 +376,18 @@ Alliance II files are read with the Dark Alliance formats for now.
   archive is in the level: a ghost, a tube of light), or is an object that already stands in the level, within 12 units of the start
   position. Settings also says whether the camera sets out from the game's own camera and goes back to it, and whether everybody who
   isn't in the cast is put away until the end.
+  - **Preview** (the button at the top right of the Cutscene view) plays the scene above its keyframes, in its level, through the
+    game's camera, with its black bars and subtitles. Play and pause it, or drag the slider. It follows every change as you make it
+    and keeps its place; a click on a keyframe goes to the moment that keyframe is done, and stays with it while you change it.
+    - The camera, the walks and the way one animation goes over into another are the game's own sums, checked against its code. The
+      scene waits for voice lines as the game does (their lengths are in the level's `dialog.bin`), so it has two times: how long it
+      has played, and the time the keyframes go by.
+    - The characters come from the GOB, or from the `.lmp` files in its folder or in the game's data folder (Settings: Files). Players
+      1, 2 and 3 are the human, the elf and the dwarf in a new hero's clothes.
+    - Changes to the level that aren't saved yet are in it when the Level view has the level open.
+    - There is no sound. Flames are stand-ins, and spells, doors that open, the sky and the light on people aren't as in the game. A
+      scene that sets out from the game's own camera begins at its first keyframes instead. What isn't shown in a scene is listed under
+      the notes sign beside the time.
 - **Edit dialogue** (Dark Alliance): select a dialogue tree (`.dbin`, e.g. `drunk.dbin` in `TAVERN.GOB`'s
   `tavern.lmp`, Lortimer's) to open the Dialogue view. The tree is a graph: each line is a box (its number, text
   key and text), each reply a row in its box, and an arrow joins a reply to the line it leads to (dashed for an

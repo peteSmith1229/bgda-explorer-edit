@@ -5,6 +5,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="clr-namespace:WorldExplorer.Controls"
              xmlns:local="clr-namespace:WorldExplorer"
+             xmlns:views="clr-namespace:WorldExplorer.Views"
              mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="600"
              d:DataContext="{d:DesignInstance Type=local:CutsceneEditorViewModel}">
     <!-- A cutscene's settings, cast and keyframes, with editable values. DataContext: CutsceneEditorViewModel. -->
@@ -153,6 +154,11 @@
                     </Grid>
                     <Separator Width="1" Height="20" Margin="8,0,6,0"
                                Visibility="{Binding ShowKeyframes, Converter={StaticResource BoolToVisibility}}" />
+                    <ToggleButton Style="{StaticResource ToggleButton.Subtle}" Content="Preview"
+                                  IsChecked="{Binding Preview.IsShown}"
+                                  controls:ControlAssist.Icon="{StaticResource Icon.Camera}"
+                                  Visibility="{Binding Preview, Converter={StaticResource NullToVisibility}}"
+                                  ToolTip="Show the scene as the game plays it, in its level. It follows every change, and a click on a keyframe goes to its moment." />
                     <Button Style="{StaticResource Button.Subtle}" Command="{Binding RevertCommand}" Content="Revert"
                             controls:ControlAssist.Icon="{StaticResource Icon.History}"
                             ToolTip="Put back the cutscene as it was last saved (Ctrl+Z undoes this)" />
@@ -243,8 +249,20 @@
                           ResizeBehavior="PreviousAndNext" />
 
             <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition x:Name="PreviewRow" Height="0" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" MinHeight="120" />
+                </Grid.RowDefinitions>
+
+                <!-- The scene, played -->
+                <views:CutscenePreviewView x:Name="PreviewView" DataContext="{Binding Preview}" Visibility="Collapsed" />
+                <GridSplitter x:Name="PreviewSplitter" Grid.Row="1" Height="5" HorizontalAlignment="Stretch"
+                              VerticalAlignment="Center" ResizeBehavior="PreviousAndNext" ResizeDirection="Rows"
+                              DragCompleted="PreviewSplitter_DragCompleted" Visibility="Collapsed" />
+
                 <!-- Settings -->
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                               Visibility="{Binding ShowSettings, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel Margin="24,16,24,24" MaxWidth="760" HorizontalAlignment="Left">
                         <TextBlock Text="SOUND AND SUBTITLES" Style="{StaticResource Text.Section}" FontSize="11"
@@ -298,7 +316,7 @@
                 </ScrollViewer>
 
                 <!-- Cast -->
-                <DockPanel Visibility="{Binding ShowCast, Converter={StaticResource BoolToVisibility}}">
+                <DockPanel Grid.Row="2" Visibility="{Binding ShowCast, Converter={StaticResource BoolToVisibility}}">
                     <controls:HelpText DockPanel.Dock="Top" Margin="16,12,16,4" MaxWidth="760" HorizontalAlignment="Left" Text="The characters in the scene. Player, Player2 and Player3 are the heroes."
                                        More="Keyframes refer to cast members by their number. A copy goes at the end of the cast, with copies of the member's keyframes, so nothing else changes. Removing a member removes its keyframes and renumbers the members after it. Player and Player2 are players 1 and 2, and Player3 is player 3 (three-player games, ADRIANNA23 or later). Any other name is a character class: pick one from the name's list to make a copy someone else." />
                     <ListBox ItemsSource="{Binding Cast}" Padding="6" ItemContainerStyle="{StaticResource RowItem}"
@@ -337,11 +355,13 @@
                 </DockPanel>
 
                 <!-- Keyframes -->
-                <Grid Visibility="{Binding ShowKeyframes, Converter={StaticResource BoolToVisibility}}">
+                <Grid Grid.Row="2" Visibility="{Binding ShowKeyframes, Converter={StaticResource BoolToVisibility}}">
                     <ListBox x:Name="KeyframeList" ItemsSource="{Binding KeyframesView}" Padding="6"
                              ItemContainerStyle="{StaticResource RowItem}" KeyboardNavigation.TabNavigation="Continue"
                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                             VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True">
+                             VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True"
+                             PreviewMouseLeftButtonDown="KeyframeList_PreviewMouseLeftButtonDown"
+                             GotKeyboardFocus="KeyframeList_GotKeyboardFocus">
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type local:CutsceneKeyframeViewModel}">
                                 <Grid>

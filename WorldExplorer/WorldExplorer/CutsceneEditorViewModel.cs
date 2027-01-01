@@ -8,6 +8,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Data;
 using System.Windows.Input;
 using WorldExplorer.Infrastructure;
@@ -36,11 +37,13 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
 
     /// <param name="changed">Called after the entry's bytes change (title, tree markers, disassembly).</param>
     /// <param name="animations">Reads the animations the cast can use (called once, when first needed); none when null.</param>
+    /// <param name="makeSet">Makes what the preview draws: the level, as it is now. No preview when null.</param>
     public CutsceneEditorViewModel(World world, LmpFile archive, string entryName, Action changed,
-        Func<CutsceneAnimationCatalog>? animations = null)
+        Func<CutsceneAnimationCatalog>? animations = null, Func<Task<CutsceneSet>>? makeSet = null)
         : base(world, archive, entryName, "cutscene", changed)
     {
         _readAnimations = animations;
+        Preview = makeSet == null ? null : new CutscenePreviewViewModel(this, makeSet);
         _keyframesView = new ListCollectionView(Keyframes) { Filter = item => IsShown((CutsceneKeyframeViewModel)item) };
         _sectionsView = new ListCollectionView(Sections);
         _sectionsView.GroupDescriptions.Add(new PropertyGroupDescription(nameof(CutsceneSection.Group)));
@@ -207,6 +210,12 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
     }
 
     internal EditableCutscene? Cutscene => _cutscene;
+
+    /// <summary>The scene as the game plays it.</summary>
+    public CutscenePreviewViewModel? Preview { get; }
+
+    /// <summary>The scene is another than before: a value was changed, or a change was undone.</summary>
+    internal event Action? Edited;
 
     // ─────────────────────────────────────────────────────────────────────────
     // Animations
@@ -599,6 +608,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
         UpdateSections();
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(TargetWarningSummary));
+        Edited?.Invoke();
     }
 
     /// <summary>One row per cast member after a member was copied or removed; true when the number changed.</summary>
@@ -677,6 +687,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
             RefreshView();
             OnPropertyChanged(nameof(Summary));
             OnPropertyChanged(nameof(TargetWarningSummary));
+            Edited?.Invoke();
             return;
         }
 
@@ -716,6 +727,7 @@ public sealed class CutsceneEditorViewModel : EntryEditorViewModel
         OnPropertyChanged(nameof(Summary));
         OnPropertyChanged(nameof(TargetWarningSummary));
         RefreshView();
+        Edited?.Invoke();
     }
 
     private CutsceneKeyframeViewModel NewRow(CutsceneKeyframe keyframe)
