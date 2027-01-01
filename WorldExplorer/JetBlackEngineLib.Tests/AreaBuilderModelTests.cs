@@ -58,6 +58,7 @@ public class AreaBuilderModelTests
         Assert.That(_model.Find("inn2")!.Value.Gob, Does.StartWith(_work));
         Assert.That(_model.Find("tavern")!.Value.Gob, Does.StartWith(game));
         Assert.That(Built("inn2").World.Elements, Has.Count.EqualTo(152));
+        Assert.That(_model.LeaveOutUnseen("inn2"), Does.Contain("Every block shows on some piece; nothing was written."));
         Assert.That(() => _model.NewCopy("inn2", "tavern", false), Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("already"));
         Assert.That(() => _model.NewCopy("tavern", "tavern", false), Throws.InstanceOf<AreaBuilderException>());
         Assert.That(() => _model.NewCopy("inn3", "nosuch", false), Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("NOSUCH.GOB"));

@@ -952,6 +952,12 @@ public partial class AreaBuilderWindow : Window
         await Run($"draw {level}'s automap", () => _model.RedrawMap(level), $"{level}'s automap is drawn.");
     }
 
+    private async void Unseen_Click(object sender, RoutedEventArgs e)
+    {
+        var level = Level;
+        await Run($"look through {level}'s pictures", () => _model.LeaveOutUnseen(level), $"{level}'s pictures have only what shows.");
+    }
+
     // ═══════════════════════════════ running a step ═══════════════════════════════
 
     private void UpdateButtons()
@@ -1007,7 +1013,7 @@ public partial class AreaBuilderWindow : Window
         joinButton.IsEnabled = level.Length > 0 && to.Length > 0 && !same && _here.Missing == null && _there.Missing == null;
 
         floorButton.IsEnabled = level.Length > 0 && NameIn(floorSourceBox) is { Length: > 0 } origin && origin != level;
-        mapButton.IsEnabled = level.Length > 0;
+        mapButton.IsEnabled = unseenButton.IsEnabled = level.Length > 0;
 
         undoButton.IsEnabled = !_busy && _model.UndoName != null;
         undoButton.ToolTip = _model.UndoName is { } undo ? $"Undo: {undo}" : "Nothing to undo";

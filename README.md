@@ -896,6 +896,9 @@ Alliance II files are read with the Dark Alliance formats for now.
     pieces. It works from the pictures of the level the floor came from, so it can be run again.
   - **Automap**, on the same page: draws the map (L1) from the floor the heroes can walk to from the level's start points. A
     copied level keeps the map of the one it came from until this is done.
+  - **Pictures**, on the same page: *Leave Out What Nobody Sees* takes the parts of the level's pictures that no piece shows out of
+    the `.TEX`. The game unpacks a level's pictures while you play and draws a piece only when all of its picture is there, so
+    such parts make pieces appear late. The game's own levels have none. What can be seen stays the same to the bit.
 
   A new level's two files must also be added to the disc image's folder listing. The Tavern's upper floor (`tavern2`) and the
   shipping docks (`docks1`) were built with the steps above, by the scripts they come from, and played in the game; a name with
