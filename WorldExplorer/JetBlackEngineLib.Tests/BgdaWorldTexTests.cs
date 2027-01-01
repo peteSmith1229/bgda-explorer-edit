@@ -93,6 +93,25 @@ public class BgdaWorldTexTests
         Assert.That(BgdaWorldTex.PoolNeeded(_cells), Is.EqualTo(65), "the stock level sets aside exactly what its worst neighbourhood needs");
     }
 
+    /// <summary>The table runs from the first cell's number to the last's, so a cell past the last one's column is in it too.</summary>
+    [TestCase("TOWN", 25, 3)]
+    [TestCase("CUTTOWN", 17, 2)]
+    public void CellsPastTheLastColumn_AreInTheTable_AndKept(string level, int cells, int past)
+    {
+        var dir = BgdaWorldCollisionTests.TestFiles();
+        var texPath = Path.Combine(dir, level + ".TEX");
+        if (!File.Exists(texPath)) Assert.Ignore($"{level}.TEX is not in Test_files.");
+        var world = BgdaWorldCollisionTests.World(dir, level + ".GOB");
+        var tex = File.ReadAllBytes(texPath);
+        var all = BgdaWorldTex.Cells(world);
+        Assert.That(all.Count, Is.EqualTo(cells));
+        Assert.That(all.Count(c => c.X > BitConverter.ToInt32(world, 0x5C) % 100), Is.EqualTo(past));
+
+        var rebuilt = BgdaWorldTex.Rebuild(tex, all, new Dictionary<(int, int), byte[]>(), world, out var newWorld, out _);
+        Assert.That(rebuilt.AsSpan().SequenceEqual(tex), Is.True);
+        Assert.That(newWorld.AsSpan().SequenceEqual(world), Is.True);
+    }
+
     [Test]
     public void SamePicture_ChangesNothing()
     {

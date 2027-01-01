@@ -820,6 +820,7 @@ public partial class MainWindow : Window
         var previousWorldLight = App.WorldLightSetting;
         var previousHexDumpLength = App.HexDumpLengthSetting;
         var previousRenderMode = WorldDefs.ObjectMarkers.RenderMode;
+        var previousWater = Win3D.WaterVisuals.Show;
 
         var window = new SettingsWindow { Owner = this };
         if (window.ShowDialog() != true) return;
@@ -861,6 +862,14 @@ public partial class MainWindow : Window
             ViewModel.TheLevelViewModel.WorldData != null)
         {
             ViewModel.TheLevelViewModel.RefreshObjectVisuals();
+        }
+        else if (!reloading && Win3D.WaterVisuals.Show != previousWater && ViewModel.TheLevelViewModel.WorldData != null)
+        {
+            ViewModel.TheLevelViewModel.RebuildScene();     // the same scene with or without the water
+        }
+        else if (!reloading)
+        {
+            LevelView.AttachGizmos();       // one showing takes the size chosen
         }
     }
 

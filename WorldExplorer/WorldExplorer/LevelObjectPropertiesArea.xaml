@@ -102,6 +102,47 @@
             </Border>
         </StackPanel>
 
+        <!-- ── Water: a square of it or its whole pool (BgdaWater), in the game's units like the coordinates below the view ── -->
+        <StackPanel x:Name="editor_WaterGrid">
+            <TextBlock x:Name="editor_WaterText" TextWrapping="Wrap" Margin="0,10,0,0" />
+            <TextBlock x:Name="editor_WaterDepth" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap" Margin="0,6,0,0" />
+            <StackPanel x:Name="editor_WaterWhich">
+                <TextBlock Text="CHANGE" Style="{StaticResource SectionLabel}" />
+                <RadioButton x:Name="editor_WaterPoolRadio" GroupName="WaterWhich" Content="The whole pool" Checked="WaterWhich_Checked"
+                             ToolTip="Moving, copying and deleting take every square of water that touches this one at the same height." />
+                <RadioButton x:Name="editor_WaterSquareRadio" GroupName="WaterWhich" Content="This square only" Margin="0,8,0,0" Checked="WaterWhich_Checked"
+                             ToolTip="Moving, copying and deleting take this square alone." />
+            </StackPanel>
+
+            <TextBlock Text="MIDDLE AND HEIGHT" Style="{StaticResource SectionLabel}" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="8" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="X" Style="{StaticResource FieldLabel}" />
+                    <TextBox x:Name="editor_WaterXBox" />
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Y" Style="{StaticResource FieldLabel}" />
+                    <TextBox x:Name="editor_WaterYBox" />
+                </StackPanel>
+                <StackPanel Grid.Column="4">
+                    <TextBlock Text="Height" Style="{StaticResource FieldLabel}" />
+                    <TextBox x:Name="editor_WaterZBox" />
+                </StackPanel>
+            </Grid>
+
+            <Border Style="{StaticResource Callout}" Margin="0,16,0,0">
+                <controls:HelpText Text="Water shows where the ground is lower than it, and stops no one."
+                                   More="Each square is a flat sheet: the ground around it makes the shore. Whether the heroes can walk in is up to the floor under it (the collision map), which stays as it is when water is moved, copied or deleted. Duplicate lays the copy right beside the water copied. Squares of one size that share a side at one height are joined, so ripples cross from one to the next. The colour is the whole level's: its waterenv.lmp and the level's settings in the executable." />
+            </Border>
+        </StackPanel>
+
         <!-- ── Level object ── -->
         <StackPanel x:Name="editor_ObjectGrid">
             <TextBlock Text="OBJECT" Style="{StaticResource SectionLabel}" />

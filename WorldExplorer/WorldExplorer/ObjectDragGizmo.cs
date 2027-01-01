@@ -95,13 +95,7 @@ internal sealed class ObjectDragGizmo
         _lastOffset = new Vector3D(_startPos.X, _startPos.Y, _startPos.Z);
 
         // Size the gizmo relative to the level so it's grabbable but not huge.
-        var scale = App.Settings.Get("Editor.GizmoScale", 1.0);
-        var size = 10.0;
-        if (lvm.PieceSpan > 0)
-        {
-            size = Math.Max(2.0, lvm.PieceSpan * 0.08);
-        }
-        size *= scale / 2;
+        var size = GizmoSize.Arrow(lvm.PieceSize, App.Settings.Get(GizmoSize.Setting, 1.0));
  
         // Translate-only gizmo whose arrow length scales with the level and the
         // Editor.GizmoScale setting. (CombinedManipulator can't size its arrows.)

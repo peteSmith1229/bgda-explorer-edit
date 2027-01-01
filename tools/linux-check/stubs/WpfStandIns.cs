@@ -18,6 +18,8 @@ namespace System.Windows.Media.Media3D
         public double X { get; set; } public double Y { get; set; } public double Z { get; set; }
         public double SizeX { get; set; } public double SizeY { get; set; } public double SizeZ { get; set; }
         public Rect3D(double x, double y, double z, double sx, double sy, double sz) { X = x; Y = y; Z = z; SizeX = sx; SizeY = sy; SizeZ = sz; }
+        public static Rect3D Empty { get; } = new(double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity, double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity);
+        public bool IsEmpty => SizeX < 0;
     }
 }
 namespace System.Windows { public struct Int32Rect { public int X, Y, Width, Height; public Int32Rect(int x, int y, int w, int h) { X = x; Y = y; Width = w; Height = h; } } }

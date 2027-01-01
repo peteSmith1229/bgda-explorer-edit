@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -44,11 +45,122 @@ public partial class LevelObjectPropertiesArea : UserControl
         InitializeComponent();
         ElementSelected(null);
         PreviewKeyDown += OnPreviewKeyDown;
+        DataContextChanged += (_, e) =>
+        {
+            if (e.OldValue is LevelViewModel was) was.PropertyChanged -= Level_PropertyChanged;
+            if (e.NewValue is LevelViewModel now) now.PropertyChanged += Level_PropertyChanged;
+        };
         editor_Obj_NameBox.TextChanged += (_, _) => UpdateItemPropNote();
         editor_Obj_PropertiesBox.TextChanged += (_, _) => UpdateItemPropNote();
         editor_Obj_FacingBox.ItemsSource = Enumerable.Range(0, 16)
             .Select(i => (i * LevelObjects.FacingStep).ToString("0.#", CultureInfo.InvariantCulture) + "°")
             .ToList();
+    }
+
+    private void Level_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        // More or less water goes with the same square now, or it was moved: the panel follows.
+        if (e.PropertyName is nameof(LevelViewModel.SelectedWater) or nameof(LevelViewModel.Scene)) ShowWater();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Water
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /// <summary>The game's units are 4 to one of the Level view's.</summary>
+    private const double GameUnits = 4;
+
+    private bool _syncingWater;     // the radio buttons are being set to match
+    private int _depthAsked;        // so that only the last answer is shown
+
+    /// <summary>Shows the water selected: how much there is, where it lies and how deep it is. Nothing while none is.</summary>
+    private void ShowWater()
+    {
+        _depthAsked++;
+        if (SelectedElement?.WorldElement is not { IsWater: true } square || DataContext is not LevelViewModel level || level.SelectedWater.Count == 0) return;
+
+        var water = level.SelectedWater;
+        var box = BgdaWater.Box(water);
+        var sides = water.Select(s => Math.Round(BgdaWater.Sheet(s).SizeX * GameUnits)).Distinct().OrderBy(s => s).ToList();
+        var kind = BgdaWater.IsFilm(square) ? "film of water" : "water";
+        editor_KindText.Text = water.Count == 1 ? $"A square of {kind}" : $"A pool: {LevelSummary.WaterCount(water.Count)}";
+        editor_WaterText.Text = water.Count == 1
+            ? $"{sides[0]:0} × {sides[0]:0}."
+            : $"{box.SizeX * GameUnits:0} × {box.SizeY * GameUnits:0} from end to end. " +
+              (sides.Count == 1 ? $"Each square is {sides[0]:0} × {sides[0]:0}." : $"The squares are {sides[0]:0} to {sides[^1]:0} wide.");
+        if (BgdaWater.IsFilm(square)) editor_WaterText.Text += " A film: its surface stays flat, and it has a colour of its own.";
+
+        _syncingWater = true;
+        editor_WaterPoolRadio.IsChecked = level.WholePool;
+        editor_WaterSquareRadio.IsChecked = !level.WholePool;
+        _syncingWater = false;
+        editor_WaterWhich.Visibility = level.WholePool && water.Count == 1 ? Visibility.Collapsed : Visibility.Visible;
+        RefreshWaterFields();
+        ShowWaterDepth(level, water.Select(BgdaWater.Sheet).ToList());
+    }
+
+    /// <summary>Puts where the selected water lies into the fields (also while it is dragged).</summary>
+    public void RefreshWaterFields()
+    {
+        if (DataContext is not LevelViewModel level || level.SelectedWater.Count == 0) return;
+        var (x, y, z) = MiddleOf(level.SelectedWater);
+        editor_WaterXBox.Text = Say(x);
+        editor_WaterYBox.Text = Say(y);
+        editor_WaterZBox.Text = Say(z);
+
+        static string Say(double value) => (Math.Round(value, 2) + 0.0).ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>The middle of some water and its height, in the game's units.</summary>
+    private static (double X, double Y, double Z) MiddleOf(IReadOnlyList<WorldElement> water)
+    {
+        var box = BgdaWater.Box(water);
+        return ((box.X + (box.SizeX / 2)) * GameUnits, (box.Y + (box.SizeY / 2)) * GameUnits, box.Z * GameUnits);
+    }
+
+    /// <summary>Says how deep the water is, from the level's collision: worked out beside the editor, as a large level's takes a moment.</summary>
+    private async void ShowWaterDepth(LevelViewModel level, List<Rect3D> sheets)
+    {
+        var asked = _depthAsked;
+        editor_WaterDepth.Text = "Depth: …";
+        string said;
+        try
+        {
+            await Task.Delay(100);      // selecting and saving ask several times over: only the last counts
+            if (asked != _depthAsked) return;
+            var world = ((ICollisionLevel)level).CollisionWorld;
+            var ground = world == null ? null : await Task.Run(() =>
+                BgdaCollisionMap.Build(world) is { } map ? BgdaWater.Depth(map, sheets) : (BgdaWater.Ground?)null);
+            said = ground switch
+            {
+                null => "",
+                { Floor: 0 } => "There is no floor under it to stand on: no one can get in.",
+                { } g => $"Up to {g.Deepest:0.#} deep, with a floor to stand on under {(g.Floor < 0.01 ? "less than 1" : (g.Floor * 100).ToString("0", CultureInfo.InvariantCulture))}% of it."
+            };
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            said = "";      // a collision that can't be read: the rest of the panel still works
+        }
+
+        if (asked == _depthAsked) editor_WaterDepth.Text = said;
+    }
+
+    /// <summary>The whole pool or this square: what moving, copying and deleting take.</summary>
+    private void WaterWhich_Checked(object sender, RoutedEventArgs e)
+    {
+        if (!_syncingWater && DataContext is LevelViewModel level) level.WholePool = editor_WaterPoolRadio.IsChecked == true;
+    }
+
+    /// <summary>Apply Changes for water: moves what is selected so that its middle and height are as typed.</summary>
+    private void ApplyWater(LevelViewModel level)
+    {
+        var (x, y, z) = MiddleOf(level.SelectedWater);
+        // A field left as it was shown doesn't move anything by what its two decimals left out.
+        double By(TextBox box, double now) => GetDouble(box.Text, out var typed) && Math.Abs(typed - now) > 0.006 ? (typed - now) / GameUnits : 0;
+        level.MoveSelectedWater(new Vector3D(By(editor_WaterXBox, x), By(editor_WaterYBox, y), By(editor_WaterZBox, z)));
+        RefreshWaterFields();
+        ChangesApplied?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>True while the facing box is being set to match I6 (so it doesn't turn the object).</summary>
@@ -337,6 +449,7 @@ public partial class LevelObjectPropertiesArea : UserControl
     private void UpdateEmptyState()
     {
         var hasSelection = editor_ElementGrid.Visibility == Visibility.Visible ||
+                           editor_WaterGrid.Visibility == Visibility.Visible ||
                            editor_ObjectGrid.Visibility == Visibility.Visible;
         editor_EmptyText.Visibility = hasSelection ? Visibility.Collapsed : Visibility.Visible;
         editor_ApplyChangesButton.Visibility = hasSelection ? Visibility.Visible : Visibility.Collapsed;
@@ -404,6 +517,12 @@ public partial class LevelObjectPropertiesArea : UserControl
         int tempIntValue;
         double tempDoubleValue;
         var levelViewModel = (LevelViewModel)DataContext;
+        if (SelectedElement?.WorldElement.IsWater == true)
+        {
+            ApplyWater(levelViewModel);
+            return;
+        }
+
         levelViewModel.PushUndoSnapshot();   // ← ADD (capture state before edit)
         ObjectData? appliedObject = null;     // the object whose changes are applied (a cat gets Friendly Cats below)
 
@@ -544,6 +663,7 @@ public partial class LevelObjectPropertiesArea : UserControl
             ResetValues();
 
             editor_ElementGrid.Visibility = Visibility.Collapsed;
+            editor_WaterGrid.Visibility = Visibility.Collapsed;
             editor_ObjectGrid.Visibility = Visibility.Collapsed;
             ShowTextureChoices(null);
             UpdateEmptyState();
@@ -562,9 +682,11 @@ public partial class LevelObjectPropertiesArea : UserControl
         editor_PosYBox.Text = ele.WorldElement.Position.Y.ToString(CultureInfo.InvariantCulture);
         editor_PosZBox.Text = ele.WorldElement.Position.Z.ToString(CultureInfo.InvariantCulture);
 
-        editor_ElementGrid.Visibility = Visibility.Visible;
+        editor_ElementGrid.Visibility = ele.WorldElement.IsWater ? Visibility.Collapsed : Visibility.Visible;
+        editor_WaterGrid.Visibility = ele.WorldElement.IsWater ? Visibility.Visible : Visibility.Collapsed;
         editor_ObjectGrid.Visibility = Visibility.Collapsed;
         UpdateEmptyState();
+        ShowWater();
     }
 
     private void ObjectSelected(VisualObjectData? obj)
@@ -574,6 +696,7 @@ public partial class LevelObjectPropertiesArea : UserControl
             ResetValues();
 
             editor_ElementGrid.Visibility = Visibility.Collapsed;
+            editor_WaterGrid.Visibility = Visibility.Collapsed;
             editor_ObjectGrid.Visibility = Visibility.Collapsed;
             UpdateEmptyState();
 
@@ -596,6 +719,7 @@ public partial class LevelObjectPropertiesArea : UserControl
             : null;
 
         editor_ElementGrid.Visibility = Visibility.Collapsed;
+        editor_WaterGrid.Visibility = Visibility.Collapsed;
         editor_ObjectGrid.Visibility = Visibility.Visible;
         UpdateEmptyState();
         UpdateItemPropNote();

@@ -114,6 +114,12 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         /// texture are in the level's files), so it can only be pasted there, and is kept with it.
         /// </summary>
         public WorldElement? CopiedElement { get; set; }
+
+        /// <summary>The squares of water Copy took instead (one, or a pool), as they stood then.</summary>
+        public List<WorldElement>? CopiedWater { get; set; }
+
+        /// <summary>What the level's water is drawn with; null until it is first drawn.</summary>
+        public WaterVisuals? Water { get; set; }
     }
 
     private LmpFile? _domeLmp;
@@ -123,22 +129,24 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     private WorldElementTreeViewModel? _selectedElement;
     private VisualObjectData? _selectedObject;
     private Rect3D _worldBounds = Rect3D.Empty;
-    private double _pieceSpan;
+    private double _pieceSize;
     private WorldData? _worldData;
     private WorldFileTreeViewModel? _worldNode;
     private LevelSession _session = new();
     private readonly Dictionary<WorldElement, ModelVisual3D> _elementVisuals = new();
     private readonly Dictionary<ModelVisual3D, WorldElement> _visualElements = new();
     private readonly List<WorldElement> _outOfViewElements = new();
+    private IReadOnlyList<WorldElement> _selectedWater = Array.Empty<WorldElement>();
+    private bool _wholePool = true;
     private string? _outOfViewText;
 
     /// <summary>
-    /// The size of the level's pieces: the longest side of the box around all their meshes, each at the origin. The
-    /// gizmos are sized from this, so they suit the pieces however far the level spreads.
+    /// The size of the level's larger pieces (<see cref="GizmoSize.OfPieces"/>). The gizmos are sized from this, so they
+    /// suit the pieces however far the level spreads.
     /// </summary>
-    public double PieceSpan => _pieceSpan;
+    public double PieceSize => _pieceSize;
 
-    /// <summary>The box around the level's elements where they stand (the sky dome and the objects aren't counted).</summary>
+    /// <summary>The box around the level's pieces where they stand (water, the sky dome and the objects aren't counted).</summary>
     public Rect3D WorldBounds
     {
         get => _worldBounds;
@@ -242,10 +250,57 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         get => _selectedElement;
         set
         {
-            _selectedElement = value;
-            OnPropertyChanged(nameof(SelectedElement));
-            OnPropertyChanged(nameof(HasSelection));
+            // The same square again (its node was made anew, or a binding says it back): the water selected with it stays.
+            var water = value?.WorldElement is not { IsWater: true } square ? Array.Empty<WorldElement>()
+                : ReferenceEquals(square, _selectedElement?.WorldElement) && _selectedWater.Count > 0 ? _selectedWater
+                : WaterWith(square);
+            SelectWater(value, water);
         }
+    }
+
+    /// <summary>
+    /// The squares of water a move, copy or deletion takes: the pool the selected square is part of, or that square alone
+    /// (<see cref="WholePool"/>); after a copy, the copies. Empty while no water is selected.
+    /// </summary>
+    public IReadOnlyList<WorldElement> SelectedWater => _selectedWater;
+
+    /// <summary>Whether selecting a square of water selects all of its pool (it does until the user says otherwise).</summary>
+    public bool WholePool
+    {
+        get => _wholePool;
+        set
+        {
+            if (_wholePool == value) return;
+            _wholePool = value;
+            OnPropertyChanged(nameof(WholePool));
+            if (_selectedElement?.WorldElement is { IsWater: true } square) SelectWater(_selectedElement, WaterWith(square));
+        }
+    }
+
+    private IReadOnlyList<WorldElement> WaterWith(WorldElement square) =>
+        _wholePool && _worldData != null ? BgdaWater.Pool(_worldData.WorldElements, square) : new[] { square };
+
+    /// <summary>Selects an element, and with a square of water the ones that go with it.</summary>
+    private void SelectWater(WorldElementTreeViewModel? element, IReadOnlyList<WorldElement> water)
+    {
+        var before = _selectedWater;
+        _selectedElement = element;
+        _selectedWater = water;
+        if (!ReferenceEquals(before, water))
+        {
+            var now = new HashSet<WorldElement>(water, ReferenceEqualityComparer.Instance);
+            foreach (var square in before.Where(s => !now.Contains(s))) ShowWaterSelected(square, false);
+            foreach (var square in water) ShowWaterSelected(square, true);
+        }
+
+        OnPropertyChanged(nameof(SelectedElement));
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(SelectedWater));
+    }
+
+    private void ShowWaterSelected(WorldElement square, bool selected)
+    {
+        if (_session.Water is { } water && GetElementVisual(square) is { } visual) visual.Content = water.Get(square, selected);
     }
 
     public bool HasSelection => _selectedObject != null || _selectedElement != null;
@@ -283,14 +338,21 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         AddLights(EnableLevelSpecifiedLights, scene);
 
         var worldBounds = Rect3D.Empty;
-        var pieceBounds = Rect3D.Empty;
+        var pieceSizes = new List<double>();
         var elementCount = 0;
+        var waterCount = 0;
 
         if (_worldData != null)
         {
             foreach (var element in _worldData.WorldElements)
             {
                 if (element.IsDeleted) continue;
+                if (element.IsWater)
+                {
+                    waterCount++;
+                    continue;               // see-through: after everything solid
+                }
+
                 var elementModel = _worldData.GetElementModel(element);
                 if (elementModel == null) continue;
 
@@ -311,7 +373,8 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
                     continue;
                 }
 
-                pieceBounds.Union(model3D.Bounds);
+                var own = model3D.Bounds;
+                if (!own.IsEmpty) pieceSizes.Add(Math.Max(own.SizeX, Math.Max(own.SizeY, own.SizeZ)));
                 worldBounds.Union(placed);
                 _elementVisuals[element] = mv3d;
                 _visualElements[mv3d] = element;
@@ -323,17 +386,44 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
 
         AddSkyDomeModels(scene);
 
+        if (waterCount > 0) AddWater(scene);
+
         ObjectManager.AddObjectsToScene(scene, seeThrough: true);
 
-        _pieceSpan = pieceBounds.IsEmpty ? 0 : Math.Max(pieceBounds.SizeX, Math.Max(pieceBounds.SizeY, pieceBounds.SizeZ));
+        _pieceSize = GizmoSize.OfPieces(pieceSizes);
         WorldBounds = worldBounds;
         Scene = scene;
         OutOfViewText = DescribeOutOfView(ObjectManager.OutOfView.Count(), _outOfViewElements.Count);
 
         InfoText = _worldData == null
             ? null
-            : $"{Plural.Of(elementCount, "element")} · {Plural.Of(ObjectManager.Objects.Count, "object")}" +
+            : $"{Plural.Of(elementCount, "element")} · {(waterCount > 0 ? $"{LevelSummary.WaterCount(waterCount)} · " : "")}{Plural.Of(ObjectManager.Objects.Count, "object")}" +
               SlotSummary() + (IsEditable ? "" : " · read-only preview");
+    }
+
+    /// <summary>The level's water, unless Settings hides it: a sheet for each square, which can be picked like any element.</summary>
+    private void AddWater(List<ModelVisual3D> scene)
+    {
+        if (_worldData == null) return;
+        _session.Water ??= WaterVisuals.For(Path.GetFileNameWithoutExtension(WorldNode?.LmpFileProperty.Name ?? MainViewModel.World?.Name ?? ""),
+            MainViewModel.World?.WorldGob, App.Settings.Get(LevelItemPropCheck.ExecutableSetting, ""),
+            new[] { MainViewModel.World?.DataPath, App.Settings.Get("Files.DataPath", "") });
+        var selected = new HashSet<WorldElement>(_selectedWater, ReferenceEqualityComparer.Instance);
+        foreach (var square in _worldData.WorldElements)
+        {
+            if (!square.IsWater || square.IsDeleted) continue;
+            if (!SceneTransforms.IsInReach(BgdaWater.Sheet(square)))
+            {
+                _outOfViewElements.Add(square);
+                continue;
+            }
+
+            if (!WaterVisuals.Show) continue;
+            ModelVisual3D visual = new() { Content = _session.Water.Get(square, selected.Contains(square)), Transform = WaterVisuals.Place(square) };
+            _elementVisuals[square] = visual;
+            _visualElements[visual] = square;
+            scene.Add(visual);
+        }
     }
 
     private static string? DescribeOutOfView(int objects, int elements)
@@ -383,6 +473,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         }
 
         if (geometry != null) _session.Geometry = geometry;
+        _session.Water = null;      // the executable that says its colour may be another one now
 
         SelectedObject = null;
         SelectedElement = null;
@@ -672,34 +763,62 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     }
 
     /// <summary>
-    /// Duplicates the selected world element in place (small offset), sharing the
+    /// Duplicates the selected world element in place (small offset; water beside itself, so that the pool grows), sharing the
     /// source's geometry, then selects the copy. Changes the element count, so the
     /// .world is re-serialised with a relocated element array on commit.
     /// </summary>
     public void DuplicateSelectedElement()
     {
-        if (SelectedElement?.WorldElement is { } src)
+        if (_selectedWater.Count > 0 && _worldData != null)
+            AddWaterCopies(_selectedWater, BgdaWater.Beside(_worldData.WorldElements, _selectedWater));
+        else if (SelectedElement?.WorldElement is { } src)
             AddElementCopy(src, new Vector3D(src.Position.X + 2.0, src.Position.Y + 2.0, src.Position.Z));
     }
 
     /// <summary>True when an element of this level has been copied, so it can be pasted.</summary>
-    public bool CanPasteElement => IsEditable && _worldData != null && _session.CopiedElement != null;
+    public bool CanPasteElement => IsEditable && _worldData != null && (_session.CopiedElement != null || _session.CopiedWater != null);
+
+    /// <summary>What <see cref="PasteElement"/> pastes: "Element", "Water" or "Pool".</summary>
+    public string CopiedKind => _session.CopiedWater is { } water ? KindOf(water) : "Element";
+
+    /// <summary>What is selected of the level's elements: "Element", "Water" (one square) or "Pool".</summary>
+    public string SelectedKind => _selectedWater.Count > 0 ? KindOf(_selectedWater) : "Element";
+
+    private static string KindOf(IReadOnlyCollection<WorldElement> water) => water.Count == 1 ? "Water" : "Pool";
 
     /// <summary>Remembers the selected element as it stands now, to be pasted in this level.</summary>
     public bool CopySelectedElement()
     {
         if (SelectedElement?.WorldElement is not { } src || WorldNode == null) return false;
-        _session.CopiedElement = src.Clone();
+        _session.CopiedWater = _selectedWater.Count > 0 ? _selectedWater.Select(s => s.Clone()).ToList() : null;
+        _session.CopiedElement = _session.CopiedWater == null ? src.Clone() : null;
         return true;
     }
 
     /// <summary>
     /// Adds a copy of the copied element and selects it: standing on <paramref name="at"/> (scene units, the middle of
-    /// its underside there), or a little beside where it was copied from when that is null.
+    /// its underside there), or a little beside where it was copied from when that is null. Water is laid around that
+    /// point: at the height of water already there, or just above the ground; at its own height where
+    /// <paramref name="onLevel"/> says there is neither.
     /// </summary>
-    public bool PasteElement(Point3D? at)
+    public bool PasteElement(Point3D? at, bool onLevel = true)
     {
-        if (!CanPasteElement || _session.CopiedElement is not { } src) return false;
+        if (!CanPasteElement) return false;
+        if (_session.CopiedWater is { } water)
+        {
+            var step = BgdaWater.Beside(_worldData!.WorldElements, water);
+            if (at is { } middle)
+            {
+                var box = BgdaWater.Box(water);
+                step = BgdaWater.Step(water, new Vector3D(middle.X - (box.X + (box.SizeX / 2)), middle.Y - (box.Y + (box.SizeY / 2)),
+                    onLevel ? WaterHeightAt(middle) - box.Z : 0));
+            }
+
+            AddWaterCopies(water, step);
+            return true;
+        }
+
+        if (_session.CopiedElement is not { } src) return false;
 
         var position = new Vector3D(src.Position.X + 2.0, src.Position.Y + 2.0, src.Position.Z);
         if (at is { } target && _worldData!.GetElementModel(src) is { } model)
@@ -720,6 +839,71 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         return true;
     }
 
+    /// <summary>How high water laid at a point of the level goes: level with the water that is there, or a film's 2 units above the ground.</summary>
+    private double WaterHeightAt(Point3D at)
+    {
+        foreach (var square in _worldData!.WorldElements)
+        {
+            if (!square.IsWater || square.IsDeleted) continue;
+            var sheet = BgdaWater.Sheet(square);
+            if (Math.Abs(sheet.Z - at.Z) < 0.1 && at.X >= sheet.X && at.X <= sheet.X + sheet.SizeX && at.Y >= sheet.Y && at.Y <= sheet.Y + sheet.SizeY)
+                return sheet.Z;
+        }
+
+        return at.Z + 0.5;
+    }
+
+    /// <summary>Adds copies of squares of water, <paramref name="step"/> away from them, and selects the copies: one undoable edit.</summary>
+    private void AddWaterCopies(IReadOnlyList<WorldElement> squares, Vector3D step)
+    {
+        if (_worldData == null || WorldNode == null || !IsEditable || squares.Count == 0) return;
+        if (_worldData.WorldElements.Count + squares.Count > short.MaxValue)
+        {
+            MainViewModel.Notifications.Warning("That is too much water",
+                $"A square of water names the ones beside it by number, up to {short.MaxValue:N0}: the level has {_worldData.WorldElements.Count:N0} elements already.");
+            return;
+        }
+
+        PushUndoSnapshot();
+        var copies = new List<WorldElement>(squares.Count);
+        foreach (var square in squares)
+        {
+            var copy = square.Clone();
+            BgdaWater.Move(copy, step);
+            copy.ElementIndex = _worldData.WorldElements.Count;     // always a new slot: a deleted one may still be named by others
+            _worldData.WorldElements.Add(copy);
+            copies.Add(copy);
+        }
+
+        _session.ElementsDirty = true;
+        FinalizeEdit();
+        ReloadElementNodes();
+        var node = NodeOf(copies[0]);
+        if (node == null) return;
+        node.IsSelected = true;
+        SelectedObject = null;
+        SelectWater(node, copies);
+    }
+
+    /// <summary>
+    /// Moves the selected water by <paramref name="move"/> (the Level view's units, to the nearest place the file can hold):
+    /// one undoable edit. Returns false when that is where it already lies.
+    /// </summary>
+    public bool MoveSelectedWater(Vector3D move)
+    {
+        if (!IsEditable || _selectedWater.Count == 0) return false;
+        var step = BgdaWater.Step(_selectedWater, move);
+        if (step.X == 0 && step.Y == 0 && step.Z == 0) return false;
+        PushUndoSnapshot();
+        foreach (var square in _selectedWater) BgdaWater.Move(square, step);
+        FinalizeEdit();
+        return true;
+    }
+
+    private WorldElementTreeViewModel? NodeOf(WorldElement element) => WorldNode?.Children
+        .OfType<WorldElementTreeViewModel>()
+        .FirstOrDefault(n => ReferenceEquals(n.WorldElement, element));
+
     private void AddElementCopy(WorldElement src, Vector3D position)
     {
         if (_worldData == null || WorldNode == null || !IsEditable) return;
@@ -728,14 +912,15 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
 
         var clone = src.Clone();
         clone.Position = position;
-        // Prefer a freed (deleted) slot: the file keeps its shape. A stock element
-        // with no mesh also reads as deleted, but it is water (flag 0x80, the pools
-        // heroes splash in), so it is not free to take.
+        // Prefer a freed (deleted) slot: the file keeps its shape. A stock element that
+        // stands for a model from another archive (flag 0x800: the burnt forest's trees)
+        // has no mesh and also reads as deleted, but it is not free to take; nor is water
+        // deleted since the level was opened, which others may still name (flag 0x80).
         var freeIdx = -1;
         for (var i = 0; i < _worldData.WorldElements.Count; i++)
         {
             var slot = _worldData.WorldElements[i];
-            if (slot.IsDeleted && (slot.RawFlags & 0x80) == 0) { freeIdx = i; break; }
+            if (slot.IsDeleted && (slot.RawFlags & 0x880) == 0) { freeIdx = i; break; }
         }
 
         if (freeIdx >= 0)
@@ -758,9 +943,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         // Rebuild the tree nodes (now renumbered) and select the new element so
         // its gizmo appears immediately.
         ReloadElementNodes();
-        var cloneNode = WorldNode.Children
-            .OfType<WorldElementTreeViewModel>()
-            .FirstOrDefault(n => ReferenceEquals(n.WorldElement, clone));
+        var cloneNode = NodeOf(clone);
         if (cloneNode == null) return;
         cloneNode.IsSelected = true;
         // The explorer only passes that on while it shows the node (the level opened, no filter hiding it).
@@ -774,12 +957,11 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
     {
         if (WorldNode == null || _worldData == null) return;
         WorldNode.ReloadChildren();
-        MainViewModel.MainWindow.SetViewportText(ContentView.Level, WorldNode.Label,
-            Plural.Of(_worldData.WorldElements.Count(e => !e.IsDeleted), "element"));
+        MainViewModel.MainWindow.SetViewportText(ContentView.Level, WorldNode.Label, LevelSummary.Count(_worldData));
     }
 
     /// <summary>
-    /// Deletes the selected world element. Changes the element count, so the
+    /// Deletes the selected world element (or water: the square or the pool). Changes the element count, so the
     /// .world is re-serialised with a relocated element array on commit.
     /// </summary>
     public void DeleteSelectedElement()
@@ -790,6 +972,7 @@ public class LevelViewModel : BaseViewModel, ICollisionLevel
         PushUndoSnapshot();
 
         target.IsDeleted = true;   // keep as a dead slot — no renumber/reorder
+        foreach (var square in _selectedWater) square.IsDeleted = true;
         SelectedElement = null;     // detaches the gizmo via the LevelView observer
 
         _session.ElementsDirty = true;

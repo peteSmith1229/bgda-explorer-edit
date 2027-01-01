@@ -84,7 +84,7 @@ public sealed class BgdaWorldParts
     /// south, north, west and east (i16 each, -1 for none: ripples cross to them), +0x08 a word the game fills in with
     /// the square's state while it is on screen, +0x10 a bit for each of its 32 × 32 points. The square is drawn over
     /// the element's bounds, and its sides are the level's south, north, west and east, whatever the element's turn says
-    /// (so in all 8,320 squares of the stock levels).
+    /// (so in all 8,336 squares of the stock levels).
     /// </summary>
     public sealed class Water
     {
@@ -456,12 +456,11 @@ public sealed class BgdaWorldParts
             parts.Automap = BgdaAutomapTex.For(world.AsSpan(h.Automap, length).ToArray(), 0);
         }
 
-        int x1 = h.TexLow % 100, y1 = h.TexLow / 100, x2 = h.TexHigh % 100, y2 = h.TexHigh / 100;
-        for (var y = y1; y <= y2; y++)
-        for (var x = x1; x <= x2; x++)
+        foreach (var (x, y, at) in BgdaWorldTex.TableCells(h.TexLow, h.TexHigh, h.TexTable, world.Length))
         {
-            var at = h.TexTable + ((((y - y1) * 100) + x - x1) * 8);
-            if (at >= 0 && at + 8 <= world.Length) parts.Tex[(x, y)] = (BitConverter.ToInt32(world, at), BitConverter.ToInt32(world, at + 4));
+            int offset = BitConverter.ToInt32(world, at), size = BitConverter.ToInt32(world, at + 4);
+            var within = x >= h.TexLow % 100 && x <= h.TexHigh % 100;   // the cells between, with or without a chunk; past them only those with one
+            if (within || size > 0) parts.Tex[(x, y)] = (offset, size);
         }
 
         return parts;

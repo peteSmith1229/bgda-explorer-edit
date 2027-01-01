@@ -76,7 +76,7 @@ internal sealed class ObjectRotateGizmo
             target.ObjectData.Floats[1] / 4.0,
             target.ObjectData.Floats[2] / 4.0);
 
-        var size = GizmoSize(lvm);
+        var size = GizmoSize.Ring(lvm.PieceSize, App.Settings.Get(GizmoSize.Setting, 1.0));
         _manip = new RotateGizmoVisual(
             diameter: size * 2.0, innerDiameter: size * 1.8, length: size * 0.08, position: startPos);
 
@@ -133,16 +133,5 @@ internal sealed class ObjectRotateGizmo
 
         ObjectRotated?.Invoke();
         _lvm.FinalizeEdit();
-    }
-
-    private static double GizmoSize(LevelViewModel lvm)
-    {
-        var scale = App.Settings.Get("Editor.GizmoScale", 1.0);
-        var size = 10.0;
-        if (lvm.PieceSpan > 0)
-        {
-            size = Math.Max(2.0, lvm.PieceSpan * 0.08);
-        }
-        return size * scale;
     }
 }
