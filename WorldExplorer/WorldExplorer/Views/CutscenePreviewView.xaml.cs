@@ -224,6 +224,10 @@ public partial class CutscenePreviewView : UserControl
     {
         if (_model == null || !PictureArea.IsKeyboardFocused || (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) return;
         if (IsFlightKey(e.Key) && _model.HasScene) Tick();
+        else if (e.Key == Key.Space && _model.HasScene)
+        {
+            if (!e.IsRepeat) _model.PlayCommand.Execute(null);
+        }
         else if (e.Key == Key.Escape && _model.IsFlying) _model.IsFlying = false;
         else if (e.Key == Key.Enter && _model.IsFlying)
         {

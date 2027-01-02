@@ -1,4 +1,5 @@
 using JetBlackEngineLib.Data.DataContainers;
+using JetBlackEngineLib.Data.Dialogue;
 using JetBlackEngineLib.Data.Scripting;
 using JetBlackEngineLib.Data.World;
 using System;
@@ -90,6 +91,25 @@ public class BgdaLevelCheckTests
         Assert.That(far.Select(i => i.Text.Split(' ')[0]), Is.EquivalentTo(new[] { "Trigger", "Chest" }));
         Assert.That(far.All(i => i.Kind == BgdaLevelIssueKind.Warning && !i.HasPlace), Is.True);
         Assert.That(far[0].Text.Length, Is.LessThan(200), "no 23-digit numbers");
+    }
+
+    [Test]
+    public void SoundsHeardOnce_AndClipsTheLevelDoesntHave_AreWarnings()
+    {
+        var list = VoiceList.Empty();
+        foreach (var clip in new[] { "a.vag", "b.vag" }) list.Add(clip, VoiceList.Sector);
+        List<BgdaLevelIssue> Check(byte[]? voices, params AmbientGroup[] groups) => BgdaLevelCheck.Run(new BgdaLevelCheckInput
+        {
+            Objects = new[] { new ObjectData("Player1", 0, new float[] { 0, 0, 0 }, new List<string>()) },
+            EntryNames = voices == null ? new[] { "ambient.bin" } : new[] { "ambient.bin", "dialog.bin" },
+            Entry = name => name == "ambient.bin" ? AmbientSounds.Write("inn", groups) : name == "dialog.bin" ? voices : null,
+        }).Where(i => i.Topic == "Sounds").ToList();
+
+        var song = new AmbientGroup("song", 1, 30, 0, 5, new[] { "a.vag", "b.vag" });
+        Assert.That(Check(list.ToArray(), song), Is.Empty);
+        Assert.That(Check(list.ToArray(), song with { Clips = new[] { "b.vag" } }).Single().Text, Does.Contain("heard once"));
+        Assert.That(Check(list.ToArray(), song with { Clips = new[] { "a.vag", "c.vag" } }).Single().Text, Does.Contain("c.vag, which isn't in the level's voice list"));
+        Assert.That(Check(null, song), Is.Empty, "no list: the clips can't be looked up");
     }
 
     [Test]

@@ -93,6 +93,42 @@ public class AmbientSoundsTests
         Assert.That(AmbientSounds.Take(null, home, song).Notes.Single(), Does.Contain("elfsong_walla1_l.vag"));
     }
 
+    [Test]
+    public void TheSameSoundsAgain_ChangeNothing()
+    {
+        var level = new ConversationLevel("tavern", new[] { (AmbientSounds.FileName, Encoding.Latin1.GetBytes(TavernText)) }, _ => null);
+        var groups = AmbientSounds.Read(level.File(AmbientSounds.FileName)).ToList();
+        Assert.That(AmbientSounds.Take(null, level, groups).Files, Is.Empty, "the game's own text stays as it is, comments and all");
+        Assert.That(AmbientSounds.Take(null, level, groups.Select(g => g with { To = g.To + 1 }).ToList()).Files.Count, Is.EqualTo(1));
+        Assert.That(AmbientSounds.Take(null, level, groups.Take(1).ToList()).Files.Count, Is.EqualTo(1));
+        Assert.That(AmbientSounds.Take(null, new ConversationLevel("inn", Array.Empty<(string, byte[])>(), _ => null), Array.Empty<AmbientGroup>()).Files, Is.Empty);
+    }
+
+    [Test]
+    public void AGroupWithOneClip_IsHeardOnce()
+    {
+        var two = new AmbientGroup("song", 1, 30, 0, 5, new[] { "a.vag", "b.vag" });
+        var one = two with { Title = "bell", Clips = new[] { "a.vag" } };
+        var twice = two with { Title = "drip", Clips = new[] { "a.vag", "a.vag" } };
+        Assert.That(AmbientSounds.HeardOnce(new[] { two, one, twice }).Select(g => g.Title), Is.EqualTo(new[] { "bell", "drip" }));
+        Assert.That(AmbientSounds.NameOf(one), Does.Contain("bell"));
+        Assert.That(AmbientSounds.NameOf(one with { Title = "" }), Does.Contain("a.vag"));
+    }
+
+    [Test]
+    public void AClipIsListenedTo_FromTheBank_OrFromWhatWaitsToBeSaved()
+    {
+        var list = List(("a.vag", 1), ("b.vag", 2));
+        var bank = Bank(0, 3);
+        var level = new ConversationLevel("inn", new[] { ("dialog.bin", list.ToArray()) }, e => e == ".VAT" ? new MemoryStream(bank) : null);
+        Assert.That(AmbientSounds.Clip(level, "b.vag"), Is.EqualTo(bank.Skip(VoiceList.Sector).ToArray()));
+        Assert.That(AmbientSounds.Clip(level, "b.vag", (_, clip) => clip.Name == "b.vag" ? new byte[] { 7 } : null), Is.EqualTo(new byte[] { 7 }));
+        Assert.That(AmbientSounds.Clip(level, "c.vag"), Is.Null, "not in the list");
+        Assert.That(AmbientSounds.Clip(new ConversationLevel("inn", level.Files, _ => null), "a.vag"), Is.Null, "no bank");
+        Assert.That(AmbientSounds.Clip(new ConversationLevel("inn", level.Files, _ => new MemoryStream(bank, 0, 100)), "a.vag"), Is.Null, "another level's bank");
+        Assert.That(AmbientSounds.Clip(new ConversationLevel("inn", Array.Empty<(string, byte[])>(), _ => null), "a.vag"), Is.Null, "no list");
+    }
+
     /// <summary>Every level of the disc that is in Test_files: read, written and read again.</summary>
     [Test]
     public void TheDiscsLevelsReadBack()
@@ -110,6 +146,7 @@ public class AmbientSoundsTests
             if (!lmp.HasEntry(AmbientSounds.FileName)) continue;
             var groups = AmbientSounds.Read(lmp.GetEntryBytes(AmbientSounds.FileName));
             Assert.That(AmbientSounds.Problem(groups), Is.Null, name);
+            Assert.That(AmbientSounds.HeardOnce(groups), Is.Empty, name);
             var again = AmbientSounds.Read(AmbientSounds.Write(name, groups));
             Assert.That(again.Count, Is.EqualTo(groups.Count), name);
             for (var i = 0; i < groups.Count; i++) Assert.That(again[i].SameAs(groups[i]), Is.True, $"{name}: {groups[i].Title}");

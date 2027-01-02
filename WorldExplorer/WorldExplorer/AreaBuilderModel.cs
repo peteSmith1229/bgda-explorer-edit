@@ -792,16 +792,13 @@ public sealed class AreaBuilderModel
         try
         {
             var r = area.LeaveOutUnseen();
-            text.AppendLine(FormattableString.Invariant($"The pictures of {area.Name}: {r.Pictures:N0}, in {r.Blocks:N0} blocks of 16 x 16 pixels."));
+            // the first line is what the window says when it is done
+            text.AppendLine(r.LeftOut == 0
+                ? $"The pictures of {area.Name} have nothing to leave out. Every block shows on some piece; nothing was written."
+                : FormattableString.Invariant($"Left out {r.LeftOut:N0} blocks ({100.0 * r.LeftOut / r.Blocks:0} %) of {r.Trimmed:N0} of {area.Name}'s pictures, which no piece shows."));
+            text.AppendLine(FormattableString.Invariant($"  The level has {r.Pictures:N0} pictures, of {r.Blocks:N0} blocks of 16 x 16 pixels."));
             if (r.Kept > 0) text.AppendLine(FormattableString.Invariant($"  {r.Kept:N0} are kept whole, as they repeat across a piece."));
-            if (r.LeftOut == 0)
-            {
-                text.AppendLine("  Every block shows on some piece; nothing was written.");
-                return text.ToString();
-            }
-
-            text.AppendLine(FormattableString.Invariant($"  {r.LeftOut:N0} blocks ({100.0 * r.LeftOut / r.Blocks:0} %) of {r.Trimmed:N0} pictures show on no piece and are left out."));
-            Save(area, text);
+            if (r.LeftOut > 0) Save(area, text);
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException)
         {

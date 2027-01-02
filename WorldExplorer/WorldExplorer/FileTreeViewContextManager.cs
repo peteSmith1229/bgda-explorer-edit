@@ -226,7 +226,7 @@ internal partial class FileTreeViewContextManager
                 if (inGob && ReferenceEquals(lmp, LevelArchive()))
                 {
                     Add("Copy a Conversation from Another Level…", "Icon.Kind.Dialog", () => CopyConversations(lmp));
-                    Add("Ambient Sounds…", "Icon.Play", () => EditAmbientSounds(lmp));
+                    Add("Ambient Sounds…", "Icon.Sound", () => EditAmbientSounds(lmp));
                 }
             }
 
@@ -797,8 +797,9 @@ internal partial class FileTreeViewContextManager
     private void EditAmbientSounds(LmpFile lmpFile)
     {
         if (ViewModel.World is not { WorldGob: { } gob } world) return;
-        var window = new AmbientSoundsWindow(ConversationCopyModel.Open(gob, world.FilePath), world.DataPath) { Owner = _window };
+        var window = new AmbientSoundsWindow(ConversationCopyModel.Open(gob, world.FilePath), world.DataPath, world.Voices.Find) { Owner = _window };
         if (window.ShowDialog() != true || window.Result is not { } take) return;
+        if (take.Files.Count == 0) return; // the level's own, as they were
 
         foreach (var (extension, clip, bytes) in take.Clips) world.Voices.Add(extension, clip, bytes);
         foreach (var (entry, bytes) in take.Files)

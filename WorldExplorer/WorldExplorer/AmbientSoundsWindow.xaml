@@ -35,6 +35,11 @@
                         ToolTip="The selected sounds aren't heard in this level any more. Their clips stay in its voice banks." />
                 <Button Content="From Another Level…" Style="{StaticResource Button.Subtle}" Margin="8,0,0,0" Click="Other_Click"
                         ToolTip="Shows what is heard in another level, to take from." />
+                <Button x:Name="listenButton" Content="Listen" Style="{StaticResource Button.Subtle}" Margin="8,0,0,0" Click="Listen_Click" IsEnabled="False"
+                        controls:ControlAssist.Icon="{StaticResource Icon.Sound}"
+                        ToolTip="Plays a clip of the selected sounds, of this level or the other, and the next one each time. It needs the level's .VAT beside its GOB." />
+                <TextBlock x:Name="heardText" Style="{StaticResource Text.Caption}" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="250"
+                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
             </StackPanel>
         </DockPanel>
 
@@ -42,9 +47,10 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <DataGrid x:Name="grid" AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False" CanUserSortColumns="False"
-                      HeadersVisibility="Column" SelectionUnit="FullRow">
+                      HeadersVisibility="Column" SelectionUnit="FullRow" SelectionChanged="Grid_SelectionChanged">
                 <DataGrid.Columns>
                     <DataGridTemplateColumn Header="Sounds" Width="*">
                         <DataGridTemplateColumn.CellTemplate>
@@ -85,12 +91,13 @@
             </DataGrid>
             <TextBlock x:Name="emptyText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
                        Style="{StaticResource Text.Secondary}" Text="Nothing is heard here by itself yet." />
-            <StackPanel x:Name="otherPanel" Grid.Row="1" Margin="0,14,0,0" Visibility="Collapsed">
+            <TextBlock x:Name="onceText" Grid.Row="1" Style="{StaticResource Text.Caption}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="Collapsed" />
+            <StackPanel x:Name="otherPanel" Grid.Row="2" Margin="0,14,0,0" Visibility="Collapsed">
                 <DockPanel Margin="0,0,0,6">
                     <Button DockPanel.Dock="Right" Content="Take" MinWidth="90" Click="Take_Click" ToolTip="Adds the selected ones to this level." />
                     <TextBlock x:Name="otherText" VerticalAlignment="Center" Style="{StaticResource Text.Subtitle}" />
                 </DockPanel>
-                <ListBox x:Name="otherList" Height="130" SelectionMode="Extended" DisplayMemberPath="Line" />
+                <ListBox x:Name="otherList" Height="130" SelectionMode="Extended" DisplayMemberPath="Line" SelectionChanged="OtherList_SelectionChanged" />
             </StackPanel>
         </Grid>
     </DockPanel>

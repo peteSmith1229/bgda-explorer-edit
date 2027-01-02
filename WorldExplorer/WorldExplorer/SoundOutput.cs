@@ -16,6 +16,9 @@ internal sealed class SoundOutput : IDisposable
 
     private const uint AnyDevice = 0xFFFFFFFF, CallbackEvent = 0x00050000, TimeInSamples = 2, TimeInBytes = 4, InQueue = 0x10;
 
+    /// <summary>A device whose count hasn't gone on for this long has gone, in milliseconds.</summary>
+    private const int StandsStill = 1500;
+
     private readonly object _gate = new();
     private readonly AutoResetEvent _wake = new(false);
     private readonly IntPtr[] _headers = new IntPtr[Pieces];
@@ -24,13 +27,14 @@ internal sealed class SoundOutput : IDisposable
 
     private IntPtr _device;
     private Thread? _thread;
-    private bool _plays, _closed;
+    private bool _plays, _closed, _lost;
     private int _next;
     private long _from, _rendered;
+    private long _heard, _heardAt; // the device's own count of samples, and when that last went on
     private SoundMix? _mix;
     private double _volume = 1;
 
-    /// <summary>False once the computer turned out to have no sound device.</summary>
+    /// <summary>False when the last <see cref="Play"/> found no sound device. The next one looks again.</summary>
     public bool Works { get; private set; } = true;
 
     /// <summary>How loud it is, 1 as the game has it.</summary>
@@ -47,18 +51,15 @@ internal sealed class SoundOutput : IDisposable
     {
         lock (_gate)
         {
-            if (_closed || !Open()) return;
+            if (_closed) return;
+            if (_lost) CloseDevice(); // it was unplugged: there may be another one now
+            if (!Open()) return;
             waveOutReset(_device);
             (_mix, _plays, _next) = (mix, true, 0);
+            (_heard, _heardAt) = (-1, Environment.TickCount64);
             _from = _rendered = (long)(Math.Max(0, from) * SoundMix.Rate);
             Feed();
         }
-    }
-
-    /// <summary>Goes on with another mix where this one is: the same scene, changed.</summary>
-    public void Change(SoundMix mix)
-    {
-        lock (_gate) _mix = mix;
     }
 
     public void Stop()
@@ -78,11 +79,22 @@ internal sealed class SoundOutput : IDisposable
         {
             lock (_gate)
             {
-                if (!_plays) return null;
+                if (!_plays || _lost) return null;
                 var time = new MmTime { Type = TimeInSamples };
                 if (waveOutGetPosition(_device, ref time, (uint)Marshal.SizeOf<MmTime>()) != 0) return null;
                 var samples = time.Type switch { TimeInSamples => time.Value, TimeInBytes => time.Value / 4, _ => (long?)null };
-                return samples == null ? null : (_from + samples.Value) / (double)SoundMix.Rate;
+                if (samples is not { } heard) return null;
+
+                // one that is gone without saying so stands still, and would hold up the picture, which goes by it
+                var now = Environment.TickCount64;
+                if (heard != _heard) (_heard, _heardAt) = (heard, now);
+                else if (now - _heardAt > StandsStill)
+                {
+                    _lost = true;
+                    return null;
+                }
+
+                return (_from + heard) / (double)SoundMix.Rate;
             }
         }
     }
@@ -90,7 +102,6 @@ internal sealed class SoundOutput : IDisposable
     private bool Open()
     {
         if (_device != IntPtr.Zero) return true;
-        if (!Works) return false;
         var format = new WaveFormat
         {
             Tag = 1, Channels = 2, SamplesPerSecond = SoundMix.Rate, BytesPerSecond = SoundMix.Rate * 4, BlockAlign = 4, BitsPerSample = 16
@@ -110,9 +121,27 @@ internal sealed class SoundOutput : IDisposable
             waveOutPrepareHeader(_device, _headers[i], (uint)Marshal.SizeOf<WaveHeader>());
         }
 
-        _thread = new Thread(KeepInSound) { IsBackground = true, Name = "Cutscene sound", Priority = ThreadPriority.AboveNormal };
+        Works = true;
+        if (_thread != null) return true;
+        _thread = new Thread(KeepInSound) { IsBackground = true, Name = "Sound", Priority = ThreadPriority.AboveNormal };
         _thread.Start();
         return true;
+    }
+
+    private void CloseDevice()
+    {
+        _lost = false;
+        if (_device == IntPtr.Zero) return;
+        waveOutReset(_device);
+        for (var i = 0; i < Pieces; i++)
+        {
+            waveOutUnprepareHeader(_device, _headers[i], (uint)Marshal.SizeOf<WaveHeader>());
+            Marshal.FreeHGlobal(_headers[i]);
+            Marshal.FreeHGlobal(_data[i]);
+        }
+
+        waveOutClose(_device);
+        _device = IntPtr.Zero;
     }
 
     private void KeepInSound()
@@ -123,7 +152,7 @@ internal sealed class SoundOutput : IDisposable
             lock (_gate)
             {
                 if (_closed) return;
-                if (_plays) Feed();
+                if (_plays && !_lost) Feed();
             }
         }
     }
@@ -137,7 +166,12 @@ internal sealed class SoundOutput : IDisposable
             if ((Marshal.ReadInt32(header, FlagsAt) & InQueue) != 0) return;
             _mix!.Render(_rendered, _samples, _volume);
             Marshal.Copy(_samples, 0, _data[_next], _samples.Length);
-            if (waveOutWrite(_device, header, (uint)Marshal.SizeOf<WaveHeader>()) != 0) return; // the device has gone: the picture goes on by itself
+            if (waveOutWrite(_device, header, (uint)Marshal.SizeOf<WaveHeader>()) != 0)
+            {
+                _lost = true; // the device has gone: the picture goes on by itself
+                return;
+            }
+
             _rendered += PieceSamples;
             _next = (_next + 1) % Pieces;
         }
@@ -150,17 +184,7 @@ internal sealed class SoundOutput : IDisposable
             if (_closed) return;
             (_closed, _plays) = (true, false);
             _wake.Set();
-            if (_device == IntPtr.Zero) return;
-            waveOutReset(_device);
-            for (var i = 0; i < Pieces; i++)
-            {
-                waveOutUnprepareHeader(_device, _headers[i], (uint)Marshal.SizeOf<WaveHeader>());
-                Marshal.FreeHGlobal(_headers[i]);
-                Marshal.FreeHGlobal(_data[i]);
-            }
-
-            waveOutClose(_device);
-            _device = IntPtr.Zero;
+            CloseDevice();
         }
     }
 

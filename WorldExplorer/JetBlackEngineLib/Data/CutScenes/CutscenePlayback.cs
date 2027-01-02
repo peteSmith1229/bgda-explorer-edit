@@ -499,11 +499,7 @@ public sealed class CutscenePlayback
             if (character == null) continue;
             if (character.Strolls) Note($"{name} goes for a walk when nobody tells them anything, and the game decides where to. That isn't shown.");
             var files = stage.Files;
-            if (files.Archive(character.Archive) == null)
-            {
-                Note($"{character.Archive.ToUpperInvariant()} wasn't found, so {name} stands still.");
-                continue;
-            }
+            if (files.Archive(character.Archive) == null) continue; // (CutsceneModels.MissingNote says so: the model is in it too)
 
             actor.Stand = files.Movement(character.Archive, character.Stand);
             actor.Walk = files.Movement(character.Archive, character.Walk);

@@ -1,5 +1,7 @@
+using JetBlackEngineLib.Core;
 using JetBlackEngineLib.Data.DataContainers;
 using JetBlackEngineLib.Data.Dialogue;
+using JetBlackEngineLib.Data.Sound;
 using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
@@ -7,6 +9,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using WorldExplorer.Themes;
 
 namespace WorldExplorer;
@@ -23,14 +26,23 @@ public partial class AmbientSoundsWindow : Window
     private ConversationLevel? _other;
     private ConversationLevel? _takenFrom;
 
+    private readonly Func<string, VoiceClip, byte[]?> _pending;
+    private readonly SoundOutput _output = new();
+    private readonly Dictionary<AmbientRow, int> _heard = new();   // how many of a row's clips have been listened to
+    private AmbientRow? _chosen;
+
     /// <summary>What to do to the level, when the window closes with Apply.</summary>
     public AmbientTake? Result { get; private set; }
 
     /// <param name="folder">Where the other levels' GOBs are looked for first.</param>
-    public AmbientSoundsWindow(ConversationLevel level, string? folder)
+    /// <param name="pending">The level's clips that wait to be saved, to listen to.</param>
+    public AmbientSoundsWindow(ConversationLevel level, string? folder, Func<string, VoiceClip, byte[]?> pending)
     {
         InitializeComponent();
         ThemeManager.Attach(this);
+        _pending = pending;
+        _output.Volume = Math.Clamp(App.Settings.Get(CutscenePreviewViewModel.VolumeSetting, 0.8), 0, 1);
+        Closed += (_, _) => _output.Dispose();
         _level = level;
         _folder = folder;
         headerText.Text = $"Heard in {level.Name}";
@@ -40,11 +52,61 @@ public partial class AmbientSoundsWindow : Window
         ShowEmpty();
     }
 
-    private void ShowEmpty() => emptyText.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    private void ShowEmpty()
+    {
+        emptyText.Visibility = _rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var once = AmbientSounds.HeardOnce(_rows.Select(r => r.Sounds).ToList());
+        onceText.Text = once.Count == 0 ? "" : $"{Wording.List(once.Select(AmbientSounds.NameOf).ToList(), 3)} {(once.Count == 1 ? "has a single clip, so the game plays it" : "have a single clip each, so the game plays them")} once and never again in the level. A group needs two clips.";
+        onceText.Visibility = once.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    // ───────────────────────────── listening ─────────────────────────────
+
+    private void Grid_SelectionChanged(object sender, SelectionChangedEventArgs e) => Choose(grid.SelectedItem as AmbientRow);
+    private void OtherList_SelectionChanged(object sender, SelectionChangedEventArgs e) => Choose(otherList.SelectedItem as AmbientRow);
+
+    private void Choose(AmbientRow? row)
+    {
+        if (row != null) _chosen = row;
+        listenButton.IsEnabled = _chosen != null;
+    }
+
+    /// <summary>Plays one of the chosen row's clips, the next of them each time.</summary>
+    private void Listen_Click(object sender, RoutedEventArgs e)
+    {
+        if (_chosen is not { } row) return;
+        var level = row.Origin ?? _level;
+        var clips = row.Sounds.Clips;
+        if (clips.Count == 0) return;
+        var name = clips[_heard.GetValueOrDefault(row) % clips.Count];
+        _heard[row] = _heard.GetValueOrDefault(row) + 1;
+        try
+        {
+            if (AmbientSounds.Clip(level, name, ReferenceEquals(level, _level) ? _pending : null) is not { } bytes)
+            {
+                heardText.Text = $"{name} isn't in {level.Name.ToUpperInvariant()}{VoiceList.Languages[0].Extension} beside the level's GOB.";
+                return;
+            }
+
+            var clip = SoundClip.TwoChannels(bytes, SoundClip.BankRate);
+            _output.Play(new SoundMix(new[] { new MixedSound(clip, 0, clip.Seconds, 1, 1) }), 0);
+            heardText.Text = _output.Works ? $"{name}, {clip.Seconds:0.0} s ({(_heard[row] - 1) % clips.Count + 1} of {clips.Count})" : "This computer has no sound device to play it on.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            heardText.Text = $"{name} can't be played: {ex.Message}";
+        }
+    }
 
     private void Remove_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var row in grid.SelectedItems.OfType<AmbientRow>().ToList()) _rows.Remove(row);
+        foreach (var row in grid.SelectedItems.OfType<AmbientRow>().ToList())
+        {
+            _rows.Remove(row);
+            if (ReferenceEquals(row, _chosen)) _chosen = null;
+        }
+
+        Choose(null);
         if (_takenFrom != null && _rows.All(r => r.Origin != _takenFrom)) _takenFrom = null;
     }
 
@@ -118,6 +180,9 @@ public sealed class AmbientRow
         To = group.To.ToString();
         Quieter = group.Quieter.ToString();
     }
+
+    /// <summary>The group as it was read, whatever is typed in the row.</summary>
+    public AmbientGroup Sounds => _group with { Title = Title.Trim() };
 
     /// <summary>The level whose banks have the clips; null for this one's own.</summary>
     public ConversationLevel? Origin { get; }

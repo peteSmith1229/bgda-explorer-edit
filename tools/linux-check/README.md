@@ -211,7 +211,8 @@ What is different from Windows:
   `HKLM\Software\Microsoft\Windows NT\CurrentVersion\Fonts`; a file merely copied into `C:\windows\Fonts` is not
   seen (Wine's DirectWrite lists the registry). Without one the app stops as it lays out its first text box:
   *FailFast in FontFamily.get_FirstFontFamily*. The script renames Liberation Sans, Serif and Mono to those names.
-- **wineserver needs `XDG_RUNTIME_DIR`**: without it, it was seen to crash at start (*free(): invalid pointer*).
+- **wineserver needs the folder `/run/user/<uid>`**, whatever `XDG_RUNTIME_DIR` says: Debian's and Ubuntu's keeps its socket there, and where
+  the folder is missing, as in a bare container, it crashes at start (*free(): invalid pointer*) and no prefix is made. The script makes it.
 - **Publish to a folder, not a single file.** `PublishSingleFile` doesn't start under Wine 9.0: *Failed to load
   System.Private.CoreLib.dll ... Incorrect alignment (0x8007046C)*.
 

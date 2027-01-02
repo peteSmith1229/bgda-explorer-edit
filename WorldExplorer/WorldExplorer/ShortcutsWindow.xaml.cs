@@ -63,6 +63,7 @@ public partial class ShortcutsWindow : Window
             }),
             new ShortcutGroup("CUTSCENE PREVIEW", new[]
             {
+                new Shortcut("Space", "Play or pause"),
                 new Shortcut("Left or right drag", "Take the camera and look round"),
                 new Shortcut("Middle drag", "Slide the camera"),
                 new Shortcut("W A S D · E / Q", "Fly the camera; up / down. Shift is faster"),

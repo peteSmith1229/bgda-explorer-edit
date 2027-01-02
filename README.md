@@ -102,7 +102,7 @@ Alliance II files are read with the Dark Alliance formats for now.
     64 callNames. Warnings: a monster or animal whose own archive in the GOB lacks animations the disc's has (the game stops for
     good the first time it plays one: put the whole archive in; for someone who only stands and talks it's a note); flags that aren't among the game's 115 story
     flags, text keys the level's text and GTEXT don't have, callNames nobody has, class names the game makes
-    nothing of, objects far outside the level (a damaged position), places the heroes can fall into and not get out of, prompts (`message=`, `lockMessage=`) whose English
+    nothing of, objects far outside the level (a damaged position), ambient sounds that are heard only once or whose clips the level doesn't have, places the heroes can fall into and not get out of, prompts (`message=`, `lockMessage=`) whose English
     text is too long for its line, a `deathScript=` on a Lizardman or Bulette (which never run it), one that several
     thieves share, and a monster with `wait=` that nothing wakes. Notes: dialogue files nothing starts, prompts too long only in other languages, thieves with a
     `deathScript=` of their own, and chests, save crystals, PushTriggers and characters out of the heroes' reach. Only
@@ -379,7 +379,7 @@ Alliance II files are read with the Dark Alliance formats for now.
   position. Settings also says whether the camera sets out from the game's own camera and goes back to it, and whether everybody who
   isn't in the cast is put away until the end.
   - **Preview** (the button at the top right of the Cutscene view) plays the scene above its keyframes, in its level, through the
-    game's camera, with its black bars and subtitles. Play and pause it, or drag the slider. It follows every change as you make it
+    game's camera, with its black bars and subtitles. Play and pause it (Space, after a click in the picture), or drag the slider. It follows every change as you make it
     and keeps its place; a click on a keyframe goes to the moment that keyframe is done, and stays with it while you change it.
     - The camera, the walks and the way one animation goes over into another are the game's own sums, checked against its code. The
       scene waits for voice lines as the game does (their lengths are in the level's `dialog.bin`), so it has two times: how long it
@@ -449,7 +449,8 @@ Alliance II files are read with the Dark Alliance formats for now.
 - **Ambient sounds** (Dark Alliance): what is heard in a level by itself, such as the Tavern's chatter, the elfsong lady or the Town's
   cats. Right-click the level's archive and choose Ambient Sounds… to see them, change how many seconds pass between two, or take them out.
   From Another Level… shows another level's, to take from; their clips come along in all five languages, in the level's voice banks beside
-  the GOB when you save, as with a conversation.
+  the GOB when you save, as with a conversation. Listen plays the selected sounds' clips, one each time, when the level's `.VAT` is beside
+  its GOB. A group with a single clip is heard once and never again in the level, so the window and Check the Level say when there is one.
 - **Edit the game's text: the Quest Log and messages** (Dark Alliance): open `GTEXT.LMP` (in the game's data
   folder) and select `gtext.uni` (or any of its languages) for the Text view: every key with its text in English,
   French, German, Italian and Spanish side by side. GTEXT holds the texts every level has: the Quest Log's

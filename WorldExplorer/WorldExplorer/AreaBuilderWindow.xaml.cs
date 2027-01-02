@@ -955,13 +955,13 @@ public partial class AreaBuilderWindow : Window
     private async void Unseen_Click(object sender, RoutedEventArgs e)
     {
         var level = Level;
-        await Run($"look through {level}'s pictures", () => _model.LeaveOutUnseen(level), $"{level}'s pictures have only what shows.");
+        await Run($"look through {level}'s pictures", () => _model.LeaveOutUnseen(level), FirstLine);
     }
 
     private async void Closer_Click(object sender, RoutedEventArgs e)
     {
         var level = Level;
-        await Run($"lay {level}'s pictures closer", () => _model.LayCloser(level), $"{level}'s pictures need as little memory as they can.");
+        await Run($"lay {level}'s pictures closer", () => _model.LayCloser(level), FirstLine);
     }
 
     // ═══════════════════════════════ running a step ═══════════════════════════════
@@ -1038,7 +1038,13 @@ public partial class AreaBuilderWindow : Window
     private void Warn(string text) => MessageBox.Show(this, text, Title0, MessageBoxButton.OK, MessageBoxImage.Warning);
 
     /// <summary>Runs one step of the model, logs what it reports and says <paramref name="done"/>; false when it wasn't done.</summary>
-    private async Task<bool> Run(string what, Func<string> step, string done, bool undo = false)
+    private Task<bool> Run(string what, Func<string> step, string done, bool undo = false) => Run(what, step, _ => done, undo);
+
+    /// <summary>What a step did, when its report begins with that.</summary>
+    private static string FirstLine(string report) => report.Split('\n')[0].Trim();
+
+    /// <param name="done">What to say when it is done, from the step's report.</param>
+    private async Task<bool> Run(string what, Func<string> step, Func<string, string> done, bool undo = false)
     {
         if (_busy) return false;
         _busy = true;
@@ -1051,7 +1057,7 @@ public partial class AreaBuilderWindow : Window
         {
             var text = await Task.Run(() => undo ? step() : _model.Do(what, step));
             Log(text);
-            statusText.Text = done;
+            statusText.Text = done(text);
             return true;
         }
         catch (AreaBuilderException ex)

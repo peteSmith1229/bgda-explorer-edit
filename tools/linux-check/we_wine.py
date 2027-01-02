@@ -75,9 +75,19 @@ def wine_env(args, overrides=RUN_OVERRIDES):
     env = dict(os.environ)
     env.update(WINEPREFIX=str(paths["prefix"]), WINEARCH="win64", WINEDEBUG=os.environ.get("WINEDEBUG", "-all"),
                WINEDLLOVERRIDES=overrides, DISPLAY=display(args),
-               # Without its own runtime folder wineserver can crash at start ("free(): invalid pointer").
                XDG_RUNTIME_DIR=str(paths["xdg"]))
+    make_server_folder()
     return env
+
+
+def make_server_folder():
+    """Debian's and Ubuntu's wineserver keeps its socket in /run/user/<uid>, whatever XDG_RUNTIME_DIR says. In a container
+    that has no such folder it crashes at start ("free(): invalid pointer") and wineboot makes no prefix."""
+    folder = Path("/run/user") / str(os.geteuid())
+    try:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError as error:
+        say(f"{folder} isn't there and can't be made ({error.strerror}): if Wine stops with \"free(): invalid pointer\", make it.")
 
 
 def missing_tools():
