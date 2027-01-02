@@ -35,6 +35,8 @@ Alliance II files are read with the Dark Alliance formats for now.
   file. To turn something, drag the gold ring round with the left or right mouse button: it follows the cursor round
   its centre from any view, zoomed in or out. An object faces one of 16 directions, 22.5° apart: the properties
   panel's Facing box picks one (or its two buttons turn it a step either way), and the object turns straight away.
+  Dark Alliance's models are shown the way round the game draws them: 0° looks along +x, 90° along +y (most are made a quarter turn off, which is
+  only a matter of drawing: the facing, and what is saved, is the object's own).
 - **Collision** (Dark Alliance): a level's collision is height maps inside its `.world`, not its meshes. In a
   level built from pieces (most dungeons, e.g. Cellar 1) each piece that can be bumped into has its own collision
   record, and it now follows the piece: move, turn, duplicate or delete a wall, pillar or crate pile and what the
@@ -385,9 +387,31 @@ Alliance II files are read with the Dark Alliance formats for now.
     - The characters come from the GOB, or from the `.lmp` files in its folder or in the game's data folder (Settings: Files). Players
       1, 2 and 3 are the human, the elf and the dwarf in a new hero's clothes.
     - Changes to the level that aren't saved yet are in it when the Level view has the level open.
-    - There is no sound. Flames are stand-ins, and spells, doors that open, the sky and the light on people aren't as in the game. A
-      scene that sets out from the game's own camera begins at its first keyframes instead. What isn't shown in a scene is listed under
-      the notes sign beside the time.
+    - **Fly the camera** and store what it shows: drag in the picture to look round, or press the camera button beside Play. W A S D fly,
+      E and Q go up and down, the wheel goes ahead and back, a middle drag slides, and Shift is faster. A panel shows where the camera is, in
+      the keyframes' own numbers.
+      - **Store** (or Enter) puts the view in the camera's Position, Turn and Tilt at that moment: the keyframes that are there are changed,
+        and missing ones are added. Click a camera keyframe first to change that one's view. Ctrl+Z undoes it in one step.
+      - New keyframes in the middle of a shot make the camera go over to the view from the one before. Tick **Jump to it (a cut)** to have
+        it jump, or use **Change the view at … s instead**, which changes the last keyframes before that moment: for a shot in which the
+        camera stands still, that moves the whole shot.
+      - The shots before and after stay as they are. Where one has no Turn, Tilt or Position of its own, it is given one with what it had.
+      - While a Look at turns the camera to somebody, only its place can be stored; the panel says so.
+      - The camera stays where you flew it while you play the scene or drag the slider, so you can look for the moment to store it at. Esc, or
+        a click on a keyframe, goes back to the scene's own camera.
+    - **Sound**: voices, the scene's music or the level's ambience, the level's own background, and what each movement sounds like
+      (steps on the level's own floor, blows, a fall), from where it happens. The loudspeaker beside the slider turns it off and the
+      small slider sets how loud it is. It is read from the game's data folder (Settings: Files): the level's `.VAT` and `.VA1`, and
+      `FX.LMP`; the files beside the GOB come first. Voice lines you have brought in but not yet saved are heard too.
+    - **Light**: people take the level's light as the game gives it to them (`charAmbient`, `charDirectional` and its direction,
+      the shadows that lie on the floor, and the three nearest fires). The scene's own brightness for them is a setting of the scene:
+      **Light on people**, 100 per cent in most and 170 in the intro.
+    - **Fires** burn as they do in the game, with its own pictures when its executable is found (Item Properties finds it too).
+      People and things in the level that aren't in the cast go on with their movements, a RollDoor in the cast rolls away, and a
+      keyframe's view distance cuts off what lies beyond it.
+    - Not in it yet: spells and other effects, doors and things that the level's script moves, the shadows under people, the heat above
+      a fire, and the sky. A scene that sets out from the game's own camera begins at its first keyframes instead. What isn't shown or
+      heard in a scene is listed under the notes sign beside the time.
 - **Edit dialogue** (Dark Alliance): select a dialogue tree (`.dbin`, e.g. `drunk.dbin` in `TAVERN.GOB`'s
   `tavern.lmp`, Lortimer's) to open the Dialogue view. The tree is a graph: each line is a box (its number, text
   key and text), each reply a row in its box, and an arrow joins a reply to the line it leads to (dashed for an
@@ -911,6 +935,10 @@ Alliance II files are read with the Dark Alliance formats for now.
   - **Pictures**, on the same page: *Leave Out What Nobody Sees* takes the parts of the level's pictures that no piece shows out of
     the `.TEX`. The game unpacks a level's pictures while you play and draws a piece only when all of its picture is there, so
     such parts make pieces appear late. The game's own levels have none. What can be seen stays the same to the bit.
+    *Lay Pictures Closer* gives the level more memory for people and things. The game keeps the pictures round the heroes in pieces
+    of 128 KB, each cell of the level in pieces of its own, and the last piece of each is mostly half empty. At the level's edges
+    pictures can be kept with those of the next cell inwards, which is always in memory when they are needed. The mining camp
+    gains 512 KB, the Tavern 256 KB. Do it last, when the pieces are finished.
 
   A new level's two files must also be added to the disc image's folder listing. The Tavern's upper floor (`tavern2`) and the
   shipping docks (`docks1`) were built with the steps above, by the scripts they come from, and played in the game; a name with

@@ -231,8 +231,21 @@ public sealed class EditableCutscene
     /// <summary>How many keyframes' room the game's own scenes have behind the last one.</summary>
     private const int SpareKeyframes = 8;
 
-    /// <summary>The number stored before the music name (meaning not known; 10 or 17 in scenes with music).</summary>
-    public int AudioSetting => BitConverter.ToInt32(_prefix, 0x70);
+    /// <summary>
+    /// How many tenths of the level's directional light fall on people and things while the scene plays: 10 is as at other times, and the New Game intro has 17.
+    /// 0 is taken for 10 (FUN_00158848, FUN_001581F0, FUN_00106368).
+    /// </summary>
+    public int LightTenths => BitConverter.ToInt32(_prefix, LightField) is var tenths && tenths == 0 ? UsualLight : tenths;
+
+    public const int UsualLight = 10, MostLight = 50;
+
+    private const int LightField = 0x70;
+
+    public void SetLightTenths(int tenths)
+    {
+        if (tenths is < 1 or > MostLight) throw new ArgumentOutOfRangeException(nameof(tenths));
+        BitConverter.GetBytes(tenths).CopyTo(_prefix, LightField);
+    }
 
     /// <summary>A point in the level stored in the header (x, y, z).</summary>
     public float PositionX => BitConverter.ToSingle(_prefix, PositionField);
@@ -514,10 +527,28 @@ public sealed class EditableCutscene
     public CutsceneKeyframe Duplicate(CutsceneKeyframe keyframe)
     {
         var index = RequireIndex(keyframe);
-        if (_keyframes.Count >= 0xFFFF) throw new InvalidOperationException("The cutscene can't have more keyframes.");
+        RequireRoom(1);
         var copy = keyframe.Clone();
         _keyframes.Insert(index + 1, copy);
         return copy;
+    }
+
+    /// <summary>Adds a keyframe of the camera's, after the others at its time.</summary>
+    internal CutsceneKeyframe AddCamera(float time, short action, params int[] values)
+    {
+        Require(CheckTime(time));
+        RequireRoom(1);
+        var parameters = new int[3];
+        values.CopyTo(parameters, 0);
+        var added = new CutsceneKeyframe(time, CutsceneActions.CameraActor, action, parameters);
+        _keyframes.Insert(_keyframes.FindLastIndex(k => k.Time <= time) + 1, added);
+        return added;
+    }
+
+    /// <summary>Throws when <paramref name="more"/> keyframes don't fit.</summary>
+    internal void RequireRoom(int more)
+    {
+        if (_keyframes.Count + more > 0xFFFF) throw new InvalidOperationException("The cutscene can't have more keyframes.");
     }
 
     public void Remove(CutsceneKeyframe keyframe)

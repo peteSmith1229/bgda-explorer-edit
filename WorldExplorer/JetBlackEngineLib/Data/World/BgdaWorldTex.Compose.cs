@@ -115,6 +115,15 @@ public static partial class BgdaWorldTex
         return result;
     }
 
+    /// <summary>The bytes each of a texture's pixel blocks takes in its chunk, by where it is: what <see cref="Compose"/> copies.</summary>
+    internal static IEnumerable<(int At, int Length)> BlockLengths(Chunk chunk, Texture texture)
+    {
+        var tables = Tables.Read(chunk.Data, texture.PaletteAt);
+        var pixels = new byte[256];
+        foreach (var at in texture.Blocks.Select(b => b.At).Distinct())
+            yield return (at, Math.Min(BlockBytes(DecodeBlock(chunk.Data, at, tables, pixels)), chunk.Data.Length - at));
+    }
+
     /// <summary>
     /// A level's <c>.TEX</c> from its chunks, written in row order as the stock files are: sector 0 empty, every
     /// chunk on a sector start.

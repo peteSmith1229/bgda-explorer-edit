@@ -96,6 +96,8 @@ public class AreaBuilderModelTests
         Assert.That(() => _model.Join("inn2", here, "tavern", there), Throws.InstanceOf<AreaBuilderException>().With.Message.Contains("already has a way"));
         here.ArriveX = "5000";
         Assert.That(() => _model.Join("inn2", here, "cellar9", there), Throws.InstanceOf<AreaBuilderException>());
+        Assert.That(_model.LayCloser("inn2"), Does.Contain("The pictures of inn2 needed").And.Contain("128 KB of memory").Or.Contain("256 KB of memory"));
+        Assert.That(_model.LayCloser("inn2"), Does.Contain("can't be laid any closer; nothing was written."));
 
         // everything written is listed, each file once
         Assert.That(_model.Written.Select(Path.GetFileName), Is.EquivalentTo(new[] { "INN2.GOB", "INN2.TEX", "TAVERN.GOB", "TAVERN.TEX" }));

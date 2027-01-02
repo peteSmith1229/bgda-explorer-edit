@@ -8,11 +8,17 @@
 // camera is put where it is at that time. "Wait for the voice line" stops the clock while a line is heard, and a Gesture stops it until its line has
 // begun; everybody goes on all the same. So a scene takes longer than its last keyframe says, and the times of the two aren't the same.
 //
-// Left out: getting round what is in the way, the heads that turn by themselves, and keeping a talking movement in step with its voice.
+// The voices, the music and the sounds of the movements are in Sounds: CutsceneSounds finds them and puts them together.
+//
+// How a line is played: it comes from the disc in pieces of 2,048 bytes, and a piece goes to the sound chip while the one before it is heard. So a line
+// is heard two pieces after it is asked for, and is over for the game when its last piece has gone there, which is before it has been heard to the end.
+//
+// Left out: getting round what is in the way, and the heads that turn by themselves.
 // ═══════════════════════════════════════════════════════════════════════════════
 using JetBlackEngineLib.Data.Animation;
 using JetBlackEngineLib.Data.DataContainers;
 using JetBlackEngineLib.Data.Dialogue;
+using JetBlackEngineLib.Data.Sound;
 using JetBlackEngineLib.Data.World;
 using System;
 using System.Collections.Generic;
@@ -40,6 +46,12 @@ public sealed record CutsceneStage
 
     public CutsceneSubtitles? Subtitles { get; init; }
 
+    /// <summary>Where the level is in the light and where in the shade, or null when that isn't known.</summary>
+    public BgdaLitGrid? Lit { get; init; }
+
+    /// <summary>What is heard in the level by itself now and then.</summary>
+    public IReadOnlyList<AmbientGroup>? Ambience { get; init; }
+
     /// <summary>The heroes of players 1, 2 and 3: 0 the human, 1 the elf, 2 the dwarf.</summary>
     public IReadOnlyList<int> Heroes { get; init; } = new[] { 0, 1, 2 };
 
@@ -64,13 +76,15 @@ public sealed record CutsceneStage
         }
 
         string? Named(Func<string, bool> where) => names.FirstOrDefault(where);
-        var world = Read(Named(n => n.EndsWith(".world", StringComparison.OrdinalIgnoreCase)), BgdaWorldParts.Read);
+        var worldName = Named(n => n.EndsWith(".world", StringComparison.OrdinalIgnoreCase));
+        var world = Read(worldName, BgdaWorldParts.Read);
         return new CutsceneStage
         {
-            Level = Path.GetFileNameWithoutExtension(level.Name), Files = files,
+            Level = Path.GetFileNameWithoutExtension(level.Name), Files = files, Lit = Read(worldName, b => BgdaLitGrid.Read(b)!),
             Objects = Read(Named(n => n.Equals("objects.ob", StringComparison.OrdinalIgnoreCase)), b => ObDecoder.Decode(b, 0, b.Length)),
             Floor = world == null ? null : (x, y, z, radius) => world.Floor(x, y, z, radius) is var floor && floor > BgdaWorldParts.NoFloorHere ? floor : null,
             Voices = Read(Named(n => n == VoiceList.Languages[0].Entry), VoiceList.Read),
+            Ambience = Read(Named(n => n.Equals(AmbientSounds.FileName, StringComparison.OrdinalIgnoreCase)), AmbientSounds.Read),
             Subtitles = Read(Named(n => n.Contains("_cut", StringComparison.Ordinal) && n.EndsWith(".uni", StringComparison.Ordinal) && CutsceneSubtitles.LanguageOf(n) == "English"),
                 CutsceneSubtitles.Read)
         };
@@ -93,26 +107,17 @@ public sealed record CutsceneMember(int Index, string Name, CutsceneCharacter? C
     public uint Options => Name == LevelObjects.ModelPropClass ? unchecked((uint)LevelObjects.Atoi(Taken?.GetProperty("animMask") ?? "0")) : Character?.Options ?? 0;
 
     /// <summary>
-    /// How far round its model is drawn, in degrees anticlockwise seen from above. People and most things are made looking down -y and are turned a
-    /// quarter more than they face; scenery and doors aren't, and a few things don't turn at all.
+    /// How far round its model is drawn, in degrees anticlockwise seen from above: for most, a quarter more than they face.
     /// </summary>
-    public double DrawnTurn(ushort facing) =>
-        (Unturning.Contains(Name) ? 0 : facing * 360.0 / 65536) + (Character == null && AsTheyFace.Contains(Name) ? 0 : 90);
-
-    private static readonly HashSet<string> AsTheyFace = new(StringComparer.Ordinal)
-    {
-        "RollDoor", "Lever", "SaveCrystal", "Flag", "OnyxFlag1a", "OnyxFlag2a", "OnyxFlag3a", "OnyxFlag3b", "Bogtree", "Tree", "Hardwood", "EverSnw", "EverGrn",
-        "CemetaryBlock", "CemetaryCorner", "CemetaryGate", "CemetaryWall", "Bush", "HutCloth"
-    };
-
-    private static readonly HashSet<string> Unturning = new(StringComparer.Ordinal) { "CryptPall", "Orb", "BTube", "GTube" };
+    public double DrawnTurn(ushort facing) => BgdaObjectTurns.Drawn(Name, facing * 360.0 / 65536);
 }
 
 /// <summary>Where a member of the cast is in a frame.</summary>
 /// <param name="Shown">False when they aren't there.</param>
 /// <param name="Facing">The game's angle, 65536 to the whole circle: 0 is +x, a quarter +y.</param>
 /// <param name="Movements">What they are in, from the top down; none for a thing.</param>
-public readonly record struct CutscenePlacing(bool Shown, CutscenePoint Place, ushort Facing, AnimationLayer[] Movements)
+/// <param name="Rolled">How far a round door has rolled, in degrees about its own x.</param>
+public readonly record struct CutscenePlacing(bool Shown, CutscenePoint Place, ushort Facing, AnimationLayer[] Movements, double Rolled = 0)
 {
     public double FacingDegrees => Facing * 360.0 / 65536;
 }
@@ -122,22 +127,37 @@ public readonly record struct CutscenePlacing(bool Shown, CutscenePoint Place, u
 /// <param name="Subtitle">Which of the level's subtitles shows, or -1.</param>
 /// <param name="Voice">Which of the level's voices is heard, or -1.</param>
 /// <param name="Waits">True while the clock stands still for a voice.</param>
-public sealed record CutsceneMoment(float Time, CutsceneView View, int Subtitle, int Voice, bool Waits, CutscenePlacing[] Cast);
+/// <param name="Far">How far the level is drawn, in units from the camera.</param>
+public sealed record CutsceneMoment(float Time, CutsceneView View, int Subtitle, int Voice, bool Waits, CutscenePlacing[] Cast, double Far = CutscenePlayback.UsualFar);
 
 public sealed class CutscenePlayback
 {
     public const int FramesPerSecond = AnimationLayers.FramesPerSecond;
 
+    /// <summary>How far the game draws a level, in units; a scene's "View distance" is in twelves of them.</summary>
+    public const double UsualFar = 3000;
+
+    private const int FarUnit = 12;
+
     /// <summary>The longest scene that is played: ten minutes.</summary>
     private const int MostFrames = 10 * 60 * FramesPerSecond;
 
-    /// <summary>How long a Gesture stops the clock for its line to begin, in frames: the first 2,048 bytes of it have to have been heard.</summary>
-    private const int LineBegins = 8;
+    /// <summary>A piece of a line, as it is brought from the disc, and how many frames it lasts.</summary>
+    private const int Piece = 0x800;
+    private const double PieceFrames = Piece / 16 * 28 / SoundClip.BankRate * FramesPerSecond;
+
+    /// <summary>
+    /// How many frames go by before the first piece of a line goes to the sound chip, which is as long as a Gesture stops the clock. It is different each
+    /// time in the game, from 1 to 11: the streams are looked after in every fourth frame, and the chip takes a piece when it is through with another.
+    /// </summary>
+    private const int LineBegins = 5;
 
     /// <summary>How tall the game takes most things to be.</summary>
     private const double UsualHeight = 72;
 
     private readonly int[] _frameOfKeyframe;
+    private readonly List<CutsceneSound> _sounds = new();
+    private readonly List<(BgdaAnimation Movement, float From, float To, CutscenePoint Place, int Who)> _passed = new();
     private readonly List<string> _notes = new();
 
     /// <summary>The frames, 50 a second. There is always one.</summary>
@@ -145,10 +165,16 @@ public sealed class CutscenePlayback
 
     public IReadOnlyList<CutsceneMember> Cast { get; }
 
+    /// <summary>What is heard, in the order it begins.</summary>
+    public IReadOnlyList<CutsceneSound> Sounds => _sounds;
+
     /// <summary>What isn't shown as it will be in the game, and why.</summary>
     public IReadOnlyList<string> Notes => _notes;
 
     public double Seconds => Frames.Count / (double)FramesPerSecond;
+
+    /// <summary>False when no keyframe says where the camera is.</summary>
+    public bool HasCamera { get; }
 
     /// <summary>The frame in which a keyframe is done: the one to look at for what it does.</summary>
     public int FrameOf(int keyframe) => keyframe >= 0 && keyframe < _frameOfKeyframe.Length ? _frameOfKeyframe[keyframe] : 0;
@@ -181,6 +207,11 @@ public sealed class CutscenePlayback
         public float ToX, ToY;
         public int Faces = -1;
         public BgdaAnimation? Stand, Walk;
+
+        /// <summary>For a round door that rolls away: for how many frames it has, how fast it rolls, and how far round it is.</summary>
+        public int Rolling = -1;
+        public float RollSpeed;
+        public int Rolled;
         public readonly AnimationLayers Movements = new();
     }
 
@@ -200,10 +231,18 @@ public sealed class CutscenePlayback
         var hasVoices = line >= -1;
         var firstSubtitle = stage.Subtitles?.IndexOf(cutscene.GetText(CutsceneText.Subtitles)) ?? -1;
         var nextSubtitle = firstSubtitle;
-        int subtitle = -1, heard = -1, lineEnds = 0, gesture = -1, gestureBegan = 0;
+        int subtitle = -1, heard = -1, lineEnds = 0, lineBegan = 0, pieces = 0, gesture = -1, voiceSound = -1;
+        Actor? talker = null;
+        var (heardBefore, drift) = (0, 0f);
+
+        // the music: a part is got ready as the scene begins, and played by the scene's first "Next music part"; then the next one on the list is got ready
+        var music = voices != null && keyframes.Any(k => k is { Actor: CutsceneActions.SceneActor, Action: 7 })
+            ? Math.Max(0, Index(voices, v => v.Name == cutscene.GetText(CutsceneText.Music))) : -1;
+        var musicSound = -1;
 
         var frames = new List<CutsceneMoment>();
         int clock = 0, done = 0;
+        var far = UsualFar;
         for (var frame = 0; frame < MostFrames; frame++)
         {
             foreach (var actor in actors) GoOn(actor, actors, stage);
@@ -218,35 +257,47 @@ public sealed class CutscenePlayback
                 {
                     if (gesture < done)
                     {
-                        (gesture, gestureBegan) = (done, frame);
+                        (gesture, drift) = (done, 0);
                         NextLine(frame);
                     }
 
-                    if (frame < gestureBegan + LineBegins) waits = true;
+                    heardBefore = PiecesAt(frame);
+                    if (heardBefore < 1 && pieces > 0) waits = true;
                 }
 
                 if (waits) break;
                 _frameOfKeyframe[done] = frame;
+                if (k is { Actor: CutsceneActions.CameraActor, Action: 6 }) far = k.Parameters[0] * FarUnit;
                 if (k is { Actor: CutsceneActions.SceneActor })
                 {
                     if (k.Action == 0 && nextSubtitle >= 0) subtitle = Math.Min(nextSubtitle++, stage.Subtitles!.Subtitles.Count - 1);
                     else if (k.Action == 1) subtitle = -1;
                     else if (k.Action == 2 && hasVoices) NextLine(frame);
+                    else if (k.Action == 7 && music >= 0) NextMusic(frame);
                 }
                 else if (k.ActorKind == CutsceneActorKind.Cast)
                 {
                     Do(k, actors[k.Actor], cutscene, stage);
+                    if (k.AnimationMode == 4) talker = actors[k.Actor];
                 }
             }
 
+            KeepWithVoice(frame);
+
             if (!waits) clock++;
-            frames.Add(new CutsceneMoment(time, camera.At(time, Middle), subtitle, frame < lineEnds ? heard : -1, waits,
-                actors.Select(a => new CutscenePlacing(a.Shown, new CutscenePoint(a.X, a.Y, a.Z), a.Facing, a.Shown ? a.Movements.Showing() : Array.Empty<AnimationLayer>())).ToArray()));
+            var view = camera.At(time, Middle);
+            HearPassed(frame, view, stage);
+            frames.Add(new CutsceneMoment(time, view, subtitle, frame < lineEnds ? heard : -1, waits,
+                actors.Select(a => new CutscenePlacing(a.Shown, new CutscenePoint(a.X, a.Y, a.Z), a.Facing, a.Shown ? a.Movements.Showing() : Array.Empty<AnimationLayer>(),
+                    a.Rolled * 360.0 / 65536)).ToArray(), far));
             if (done == keyframes.Count) break;
         }
 
         Frames = frames;
-        if (!camera.HasPlace) _notes.Add("The scene has no camera Position: the game shows it from where its own camera is, which the preview doesn't know.");
+        HasCamera = camera.HasPlace;
+        if (music < 0) AddAmbience(stage, frames.Count);
+        _sounds.Sort((a, b) => a.From.CompareTo(b.From));
+        if (!HasCamera) _notes.Add("The scene has no camera Position: the game shows it from where its own camera is, which the preview doesn't know.");
         else if (cutscene.Options.HasFlag(CutsceneOptions.StartFromPlay))
             _notes.Add("The camera sets out from where the game's own camera is. The preview doesn't know that, and begins at the scene's first camera keyframes.");
 
@@ -254,12 +305,151 @@ public sealed class CutscenePlayback
         {
             line++;
             heard = line < voices!.Count ? line : -1;
-            lineEnds = frame + (heard < 0 ? 0 : (int)Math.Ceiling(SecondsOf(voices[heard]) * FramesPerSecond));
+            (lineBegan, pieces) = (frame, heard < 0 ? 0 : voices[heard].Length / Piece);
+            lineEnds = pieces == 0 ? frame : frame + LineBegins + (int)Math.Ceiling((pieces - 1) * PieceFrames);
+            voiceSound = Begin(CutsceneSoundKind.Voice, heard, voiceSound, frame, PieceFrames, 1);
+        }
+
+        void NextMusic(int frame)
+        {
+            if (music >= voices!.Count) return;
+            musicSound = Begin(CutsceneSoundKind.Music, music++, musicSound, frame, PieceFrames / 2, CutsceneSounds.StreamVolume); // (two channels: a piece lasts half as long)
+        }
+
+        // a clip of the level's bank, in place of the one its stream plays
+        int Begin(CutsceneSoundKind kind, int clip, int before, int frame, double piece, double volume)
+        {
+            var from = (frame + LineBegins + piece) / FramesPerSecond;
+            if (before >= 0) _sounds[before] = _sounds[before] with { To = Math.Min(_sounds[before].To, from) };
+            if (clip < 0) return -1;
+            _sounds.Add(new CutsceneSound(kind, voices![clip].Name, voices[clip], null, from, double.PositiveInfinity, volume, volume));
+            return _sounds.Count - 1;
+        }
+
+        // how many pieces of the line have gone to the sound chip
+        int PiecesAt(int frame) => frame < lineBegan + LineBegins ? 0 : Math.Min(pieces, 1 + (int)((frame - lineBegan - LineBegins) / PieceFrames));
+
+        // who talks is kept in step with the voice: a tenth of a frame more or less a frame, until they are within a fiftieth of a second (the end of FUN_00157E60)
+        void KeepWithVoice(int frame)
+        {
+            if (talker?.Movements is not { TopFrame: < 0, SecondFrame: { } at } movements) return;
+            var now = PiecesAt(frame);
+            if (now != heardBefore)
+            {
+                heardBefore = now;
+                var ahead = at / 60 - 0.07 - (now - 2) * PieceFrames / FramesPerSecond;
+                drift = Math.Abs(ahead) < 0.02 ? 0 : ahead > 0 ? -0.1f : 0.1f;
+            }
+
+            if (drift != 0) movements.Shift(drift);
         }
     }
 
-    /// <summary>How long a voice line takes: 16 bytes are 28 samples, 22,050 of them a second.</summary>
-    public static double SecondsOf(VoiceClip clip) => clip.Length / 16 * 28 / 22050.0;
+    /// <summary>How long a voice line takes: 16 bytes are 28 samples, 23,977 of them a second.</summary>
+    public static double SecondsOf(VoiceClip clip) => clip.Length / 16 * 28 / SoundClip.BankRate;
+
+    // ───────────────────────────── what else is heard ─────────────────────────────
+
+    /// <summary>The game's random numbers. Ours begin from where and when they are used, so that a scene sounds the same each time it is worked out.</summary>
+    private struct Chance
+    {
+        private uint _state;
+
+        public Chance(int who, int frame) => _state = unchecked((uint)(who * 7919 + frame * 104729 + 1));
+
+        /// <summary>A number from 0 to one less than <paramref name="of"/>.</summary>
+        public int Next(int of)
+        {
+            _state = unchecked(_state * 0x19660D + 0x3C6EF35F);
+            return (int)(_state >> 16) % Math.Max(1, of);
+        }
+    }
+
+    /// <summary>The sounds and steps of what the movements went over in this frame, from where the camera is now (FUN_001366F8, FUN_001364D0, FUN_00186E10).</summary>
+    private void HearPassed(int frame, CutsceneView view, CutsceneStage stage)
+    {
+        var ofKind = new Dictionary<int, List<int>>();
+        foreach (var (movement, from, to, place, who) in _passed)
+        {
+            if (stage.Files.SoundsOf(movement) is not { } carried) continue;
+            if (carried.Kind != 0)
+            {
+                // of those in a movement of this kind, the first two are heard, and the others aren't
+                if (!ofKind.TryGetValue(carried.Kind, out var heardOf)) ofKind[carried.Kind] = heardOf = new List<int>();
+                if (!heardOf.Contains(who))
+                {
+                    if (heardOf.Count >= 2) continue;
+                    heardOf.Add(who);
+                }
+            }
+
+            var chance = new Chance(who, frame);
+            var passed = carried.Sounds.Where(s => s.Frame >= from && s.Frame < to).ToList();
+            foreach (var together in passed.GroupBy(s => s.Frame))
+            {
+                var after = to == float.MaxValue ? together.Key / 60.0 : 0; // (played for its sounds alone: all of them, each at its time)
+                foreach (var choice in together.GroupBy(s => s.Group is > 0 and < 7 ? s.Group : 0))
+                {
+                    var heard = choice.Key == 0 ? choice.ToList() : new List<AnimationSound> { choice.ElementAt(chance.Next(choice.Count())) };
+                    foreach (var sound in heard)
+                    {
+                        if (sound.Name != AnimationSounds.Step)
+                        {
+                            Hear(sound, carried.Archive, after, ref chance);
+                            continue;
+                        }
+
+                        var step = stage.Files.Movement(CutsceneSounds.CommonArchive, $"{CutsceneSounds.StepOf(stage.Level)}{chance.Next(4) + 1}.anm");
+                        foreach (var part in step == null ? Array.Empty<AnimationSound>() : stage.Files.SoundsOf(step)?.Sounds ?? Array.Empty<AnimationSound>())
+                            Hear(part, CutsceneSounds.CommonArchive, part.Frame / 60.0, ref chance);
+                    }
+                }
+            }
+
+            void Hear(AnimationSound sound, string archive, double later, ref Chance luck)
+            {
+                var loudness = 2 * sound.Loudness + luck.Next(4 * sound.LoudnessVaries + 1) - 2 * sound.LoudnessVaries;
+                var pitch = CutsceneSounds.Twelfths(sound.Pitch);
+                if (sound.PitchVaries > 0) pitch *= CutsceneSounds.Twelfths((luck.Next(16 * sound.PitchVaries) - 8 * sound.PitchVaries) * 0.125);
+                later += luck.Next(sound.LateBy + 1) / 60.0;
+                var (left, right) = CutsceneSounds.HeardAt(view, place, CutsceneSounds.Twelfths(loudness));
+                if (left > 0 || right > 0)
+                    _sounds.Add(new CutsceneSound(CutsceneSoundKind.Movement, sound.Name, null, archive, frame / (double)FramesPerSecond + later, double.PositiveInfinity, left, right, pitch));
+            }
+        }
+
+        _passed.Clear();
+    }
+
+    /// <summary>What the level has by itself now and then, one at a time, in a scene without music (FUN_001F2F08). In the game it is different each time.</summary>
+    private void AddAmbience(CutsceneStage stage, int frames)
+    {
+        if (stage.Ambience is not { Count: > 0 } groups || stage.Voices is not { } voices) return;
+        var chance = new Chance(groups.Count, frames);
+        int Pause(AmbientGroup g) => (int)((g.From + chance.Next(1000) / 1000.0 * (g.To - g.From)) * FramesPerSecond);
+        var left = groups.Select(g => chance.Next(Math.Max(1, Pause(g)))).ToArray(); // the level has been there for a while
+        var used = groups.Select(_ => new HashSet<string>()).ToArray();
+        var until = 0;
+        for (var frame = 0; frame < frames; frame++)
+        {
+            if (frame < until) continue;
+            for (var i = 0; i < groups.Count; i++)
+            {
+                if (left[i]-- > 0) continue;
+                left[i] = Pause(groups[i]);
+                var choice = groups[i].Clips.Where(c => !used[i].Contains(c)).ToList();
+                if (choice.Count == 0) continue;
+                var name = choice[chance.Next(choice.Count)];
+                if (choice.Count == 1) used[i].Clear();
+                used[i].Add(name);
+                if (voices.Find(name) is not { } clip) continue;
+                var volume = CutsceneSounds.Twelfths(chance.Next(2 * groups[i].Quieter + 1) - 2 * groups[i].Quieter);
+                _sounds.Add(new CutsceneSound(CutsceneSoundKind.Ambience, name, clip, null, (frame + LineBegins + PieceFrames / 2) / FramesPerSecond, double.PositiveInfinity, volume, volume));
+                until = frame + LineBegins + (int)(clip.Length / Piece * PieceFrames / 2);
+                break;
+            }
+        }
+    }
 
     private static int Index<T>(IReadOnlyList<T> list, Func<T, bool> where)
     {
@@ -354,16 +544,6 @@ public sealed class CutscenePlayback
         return others;
     }
 
-    /// <summary>The level's open fires, and how wide and high their flames are: they have no model.</summary>
-    public static IReadOnlyList<(CutscenePoint Place, double Width, double Height)> Fires(CutsceneStage stage) =>
-        (stage.Objects ?? Array.Empty<ObjectData>()).Where(o => o.Floats.Length >= 3).Select(o => (o, Size: o.Name switch
-        {
-            "Campfire" or "SignalFire" => (Width: 30.0, Height: 32.0),
-            "Firepot" or "Firepot2" or "Torch" or "OilLamp" => (Width: 20.0, Height: 24.0),
-            "Candle" or "Candle2" or "Candle3" => (Width: 3.0, Height: 6.0),
-            _ => default
-        })).Where(x => x.Size.Height > 0).Select(x => (new CutscenePoint(x.o.Floats[0], x.o.Floats[1], x.o.Floats[2]), x.Size.Width, x.Size.Height)).ToList();
-
     // ───────────────────────────── what a keyframe does ─────────────────────────────
 
     private void Do(CutsceneKeyframe k, Actor actor, EditableCutscene cutscene, CutsceneStage stage)
@@ -422,6 +602,13 @@ public sealed class CutscenePlayback
 
                 break;
 
+            case 3 when actor.Shown && member.Name == RollDoor:
+                if (actor.Rolling >= 0) break;
+                actor.Rolling = 0;
+                if (stage.Files.Movement(RollDoorArchive, RollDoorSound) is { } sounds)
+                    _passed.Add((sounds, 0, float.MaxValue, new CutscenePoint(actor.X, actor.Y, actor.Z), member.Index));
+                break;
+
             case 3 or 4 when actor.Shown:
                 Note($"{member.Name} {(k.Action == 3 ? "starts" : "stops")} something of its own ({CutsceneActions.Describe(CutsceneActorKind.Cast, k.Action)}), which isn't shown.");
                 break;
@@ -434,10 +621,30 @@ public sealed class CutscenePlayback
 
     // ───────────────────────────── a frame of somebody's ─────────────────────────────
 
-    private static void GoOn(Actor actor, List<Actor> actors, CutsceneStage stage)
+    private const string RollDoor = "RollDoor", RollDoorArchive = CutsceneSounds.CommonArchive, RollDoorSound = "door_stn_open.anm";
+
+    /// <summary>A round stone door rolls out of the way, faster and faster, for two and a half seconds (FUN_001B2408).</summary>
+    private static void Roll(Actor door)
     {
+        if (door.Rolling is < 0 or >= 126) return;
+        door.Rolling++;
+        var side = (door.Facing + 0x4000) * Math.PI / 32768;
+        door.X -= (float)(Math.Cos(side) * door.RollSpeed);
+        door.Y -= (float)(Math.Sin(side) * door.RollSpeed);
+        door.Rolled -= (int)(200 * door.RollSpeed);
+        door.RollSpeed += 0.01f;
+    }
+
+    private void GoOn(Actor actor, List<Actor> actors, CutsceneStage stage)
+    {
+        Roll(actor);
         if (actor.Member.Character is not { } character) return;
         actor.Movements.Advance(actor.Walking ? character.WalkRate : 1);
+        if (actor.Shown)
+        {
+            foreach (var (movement, from, to) in actor.Movements.Passed) _passed.Add((movement, from, to, new CutscenePoint(actor.X, actor.Y, actor.Z), actor.Member.Index));
+        }
+
         if (actor.Walking)
         {
             TurnTo(actor, actor.ToX, actor.ToY, character.Turn);

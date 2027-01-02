@@ -44,7 +44,7 @@ public static partial class BgdaWorldTex
     public const int PaletteBlockSize = HuffmanAt + 4 + (Table1Entries * 2) + 0x48 + 0x44;
 
     /// <summary>The size of the palette block at <paramref name="at"/>, whose symbol table says how long it is.</summary>
-    private static int PaletteBlockLength(byte[] data, int at)
+    internal static int PaletteBlockLength(byte[] data, int at)
     {
         Inside(data, at, HuffmanAt + 4);
         var entries = BitConverter.ToInt32(data, at + HuffmanAt);
