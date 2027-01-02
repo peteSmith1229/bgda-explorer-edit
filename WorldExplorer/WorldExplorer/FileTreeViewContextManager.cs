@@ -200,7 +200,7 @@ internal partial class FileTreeViewContextManager
             }
             else
             {
-                if (ViewModel.EngineVersion == EngineVersion.DarkAlliance && entry.LmpFileProperty is not ClpFile) Add("Second Name…", "Icon.Duplicate", () => GiveSecondName(entry));
+                if (ViewModel.EngineVersion == EngineVersion.DarkAlliance && entry.LmpFileProperty is not ClpFile && !LmpWriter.NeedsItsOwnCopy(entry.Label)) Add("Second Name…", "Icon.Duplicate", () => GiveSecondName(entry));
                 Add("Delete Entry", "Icon.Delete", () => DeleteEntry(entry));
             }
         }

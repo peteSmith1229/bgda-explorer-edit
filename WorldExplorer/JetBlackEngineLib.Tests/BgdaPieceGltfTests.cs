@@ -177,6 +177,50 @@ public class BgdaPieceGltfTests
         Assert.That(Enumerable.Range(0, stored.Length / 4).All(i => stored[(4 * i) + 3] <= 8), Is.True); // lit: the light is in the picture itself
     }
 
+    /// <summary>What a picture's alpha does is said in the piece's head, not by its flags alone: with a solid piece's head, a web stands in a black square.</summary>
+    [Test]
+    public void ASeeThroughPieceIsDrawnAsOne()
+    {
+        var solid = Head.AsSpan(0, 0x40).ToArray();
+        var dir = BgdaWorldCollisionTests.TestFiles();
+        int seeThrough = 0, others = 0;
+        foreach (var level in new[] { "TAVERN", "THIEVES1", "GAUNTLET", "CRYPT1" })
+        {
+            var gob = Path.Combine(dir, level + ".GOB");
+            if (!File.Exists(gob) || !File.Exists(Path.Combine(dir, level + ".TEX"))) continue;
+            foreach (var e in BgdaArea.Open(level.ToLowerInvariant(), File.ReadAllBytes(gob), File.ReadAllBytes(Path.Combine(dir, level + ".TEX"))).World.Elements)
+            {
+                if (e.Mesh.Length < 0x40 || e.Mesh[0x28] != 0x42 || e.Mesh[0x38] != 0x47) continue;
+                Assert.That(BgdaPieceWriter.HeadFor(e.Mesh, e.Flags), Is.EqualTo(e.Mesh[..0x40]), $"{level}: the game's own heads stay");
+                if ((e.Flags & 0x400) != 0) continue;
+                Assert.That(BgdaPieceWriter.HeadFor(solid, e.Flags), Is.EqualTo(e.Mesh[..0x40]), $"{level}, flags {e.Flags:x}");
+                if ((e.Flags & 0x200) != 0) seeThrough++; else others++;
+            }
+        }
+
+        Assert.That(others, Is.GreaterThan(50));
+        if (File.Exists(Path.Combine(dir, "THIEVES1.GOB"))) Assert.That(seeThrough, Is.GreaterThan(70));
+
+        // a picture of one's own with a clear corner
+        var number = Shapes().First(i => i > 9 && _tavern.Textures[_tavern.World.Elements[i]].Texture is { Width: > 60, Height: > 60 } && (_tavern.World.Elements[i].Flags & 0x610) == 0);
+        var latin = Encoding.Latin1;
+        var file = latin.GetBytes(latin.GetString(BgdaPieceGltf.Export(_tavern.Lift(new[] { number }))).Replace($"\"tavern #{number}\"", $"\"my_web__{number}\""));
+        BgdaPieceGltf.Image Clear(byte[] png)
+        {
+            var image = Decode(png);
+            for (var i = 0; i < 40; i++) image.Rgba[(4 * i) + 3] = 0;
+            return image;
+        }
+
+        var sizes = BgdaPieceGltf.Sizes(_tavern.Textures.Values.Distinct());
+        var web = BgdaPieceGltf.Import(file, Find, sizes, Head, Clear).Pieces.Single();
+        Assert.That(web.Flags, Is.EqualTo(0x201u));
+        Assert.That(BitConverter.ToUInt64(web.Mesh, 0x20), Is.EqualTo(1));
+        var plain = BgdaPieceGltf.Import(file, Find, sizes, web.Mesh, Decode).Pieces.Single();
+        Assert.That(plain.Flags, Is.EqualTo(1u));
+        Assert.That(BitConverter.ToUInt64(plain.Mesh, 0x20), Is.EqualTo(2), "whatever piece the head came from");
+    }
+
     /// <summary>The game's own pictures leave out what no piece shows, and so do the pictures of pieces from a file.</summary>
     [Test]
     public void OnlyWhatThePiecesShowOfAPictureIsKept()

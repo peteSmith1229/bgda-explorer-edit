@@ -50,6 +50,30 @@ public class LmpSecondNameTests
         SameFile(LmpWriter.Pack(again), "finn.vif", "lowthief_1.vif", "thief_1.vif");
     }
 
+    /// <summary>Leaving a level, the game takes its texts out of a table file by file, and searches for ever for a key that is gone already.</summary>
+    [Test]
+    public void TextsAreNeverShared()
+    {
+        var lmp = Open(LmpWriter.PackEntries(EngineVersion.DarkAlliance, new (string, byte[])[] { ("act2.uni", Model), ("finn.vif", Model) }));
+        lmp.AddSecondName("act2.uni", "act2_fr.uni");
+        lmp.AddSecondName("finn.vif", "thief_1.vif");
+        var packed = LmpWriter.Pack(lmp);
+        Assert.That(GameArchive.Problem(packed), Is.Null);
+        Assert.That(StartOf(packed, "act2_fr.uni"), Is.Not.EqualTo(StartOf(packed, "act2.uni")));
+        Assert.That(Open(packed).GetEntryBytes("act2_fr.uni"), Is.EqualTo(Model));
+        SameFile(packed, "finn.vif", "thief_1.vif");
+
+        // an archive that came with the fault (two names, one start) is put right when it is saved
+        var broken = packed.ToArray();
+        var second = Enumerable.Range(0, 4).Single(i => System.Text.Encoding.ASCII.GetString(broken, 4 + (64 * i), 11) == "act2_fr.uni");
+        BitConverter.GetBytes(StartOf(packed, "act2.uni")).CopyTo(broken, 4 + (64 * second) + 56);
+        var mended = Open(broken);
+        mended.AddEntry("walk.anm", Other);
+        packed = LmpWriter.Pack(mended);
+        Assert.That(StartOf(packed, "act2_fr.uni"), Is.Not.EqualTo(StartOf(packed, "act2.uni")));
+        Assert.That(Open(packed).GetEntryBytes("act2_fr.uni"), Is.EqualTo(Model));
+    }
+
     [Test]
     public void OfAFileThatIsNewItself()
     {
