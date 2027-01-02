@@ -142,13 +142,41 @@ public static class AmbientSounds
     }
 
     /// <summary>
-    /// Makes these the ambient sounds of <paramref name="to"/>. The clips it doesn't have yet come from the banks of <paramref name="from"/>, each
+    /// The groups that are heard once in a level and then never again: those with a single clip. The game takes back that a clip has been heard only when
+    /// another of its group takes over, so a group needs two (the game's own levels have no group with one).
+    /// </summary>
+    public static IReadOnlyList<AmbientGroup> HeardOnce(IReadOnlyList<AmbientGroup> groups) => groups.Where(g => g.Clips.Distinct(StringComparer.Ordinal).Count() == 1).ToList();
+
+    /// <summary>What a group is called in a sentence.</summary>
+    public static string NameOf(AmbientGroup group) => group.Title.Length > 0 ? $"\u201c{group.Title}\u201d" : group.Clips.Count > 0 ? $"The group of {group.Clips[0]}" : "A group without a name";
+
+    /// <summary>
+    /// A clip's English bytes, to listen to: from what waits to be saved (<paramref name="pending"/>), else from the level's voice bank. Null when the
+    /// level's list doesn't have it or the bank isn't there.
+    /// </summary>
+    public static byte[]? Clip(ConversationLevel level, string name, Func<string, VoiceClip, byte[]?>? pending = null)
+    {
+        var (entry, extension, _) = VoiceList.Languages[0];
+        if (level.File(entry) is not { Length: > 0 } file || VoiceList.Read(file).Find(name) is not { IsVoice: true } clip) return null;
+        if (pending?.Invoke(extension, clip) is { } waiting) return waiting;
+        using var bank = level.OpenBank(extension);
+        if (bank == null || clip.Start + clip.Length > bank.Length) return null;
+        var bytes = new byte[clip.Length];
+        bank.Position = clip.Start;
+        bank.ReadExactly(bytes);
+        return bytes;
+    }
+
+    /// <summary>
+    /// Makes these the ambient sounds of <paramref name="to"/>. Nothing is changed when they are its own already. The clips it doesn't have yet come from the banks of <paramref name="from"/>, each
     /// language's from its own, and go behind the level's own.
     /// </summary>
     public static AmbientTake Take(ConversationLevel? from, ConversationLevel to, IReadOnlyList<AmbientGroup> groups)
     {
         var take = new AmbientTake();
-        take.Files.Add((to.Files.Select(f => f.Name).FirstOrDefault(n => string.Equals(n, FileName, StringComparison.OrdinalIgnoreCase)) ?? FileName, Write(to.Name, groups)));
+        var now = Read(to.File(FileName));
+        var isChanged = now.Count != groups.Count || now.Zip(groups).Any(p => !p.First.SameAs(p.Second));
+        if (isChanged) take.Files.Add((to.Files.Select(f => f.Name).FirstOrDefault(n => string.Equals(n, FileName, StringComparison.OrdinalIgnoreCase)) ?? FileName, Write(to.Name, groups)));
         var wanted = groups.SelectMany(g => g.Clips).ToHashSet(StringComparer.Ordinal);
         if (from != null)
         {

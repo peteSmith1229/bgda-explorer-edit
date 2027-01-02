@@ -1916,6 +1916,7 @@ public partial class MainWindow : Window
             Multiselect = false
         };
         var last = App.Settings.Get(LevelItemPropCheck.ExecutableSetting, "") ?? "";
+        if (last.Length == 0) last = LevelItemPropCheck.FindExecutable(null, new[] { ViewModel.World?.DataPath, App.Settings.Get("Files.DataPath", "") }, out _) ?? "";
         if (last.Length > 0 && Path.GetDirectoryName(last) is { } folder && Directory.Exists(folder))
         {
             open.InitialDirectory = folder;

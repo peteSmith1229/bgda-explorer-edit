@@ -1,3 +1,4 @@
+using JetBlackEngineLib.Core;
 using JetBlackEngineLib.Data.Dialogue;
 using JetBlackEngineLib.Data.Executable;
 using JetBlackEngineLib.Data.Scripting;
@@ -432,6 +433,36 @@ public static class BgdaLevelCheck
                         ? $"{Describe(o)} is in a place the heroes can't get out of."
                         : $"{Describe(o)} is out of the heroes' reach (with every door open).",
                     o.Floats[0], o.Floats[1], o.Floats[2]));
+            }
+        }
+
+        // ── What is heard by itself ─────────────────────────────────────────────────────────────────
+        if (input.EntryNames.FirstOrDefault(n => n.Equals(AmbientSounds.FileName, StringComparison.OrdinalIgnoreCase)) is { } ambient && input.Entry(ambient) is { Length: > 0 } ambientBytes)
+        {
+            var groups = AmbientSounds.Read(ambientBytes);
+            foreach (var group in AmbientSounds.HeardOnce(groups))
+            {
+                issues.Add(new BgdaLevelIssue(BgdaLevelIssueKind.Warning, "Sounds",
+                    $"{AmbientSounds.NameOf(group)} in {ambient} has a single clip, so it is heard once and never again in the level: a group needs two."));
+            }
+
+            VoiceList? voices = null;
+            try
+            {
+                if (input.Entry(VoiceList.Languages[0].Entry) is { } list) voices = VoiceList.Read(list);
+            }
+            catch (System.IO.InvalidDataException)
+            {
+                // a list that can't be read says nothing about the clips
+            }
+
+            foreach (var group in voices == null ? Array.Empty<AmbientGroup>() : groups)
+            {
+                var gone = group.Clips.Where(c => voices!.Find(c) == null).Distinct().ToList();
+                if (gone.Count == 0) continue;
+                issues.Add(new BgdaLevelIssue(BgdaLevelIssueKind.Warning, "Sounds",
+                    $"{AmbientSounds.NameOf(group)} in {ambient} names {Wording.List(gone, 4)}, which {(gone.Count == 1 ? "isn't" : "aren't")} in the level's voice list, " +
+                    $"so nothing is heard when the game picks {(gone.Count == 1 ? "it" : "one of them")}."));
             }
         }
 

@@ -509,6 +509,21 @@ public class CutscenePlaybackTests
     }
 
     [Test]
+    public void ThoseWhoseArchivesAreMissing_AreSaidInOneLine()
+    {
+        var files = new CutsceneFiles(name => name == "chest.lmp" ? new LmpFile(EngineVersion.DarkAlliance, name, new byte[4], 0, 4) : null);
+        static CutsceneMember Member(string name, string? archive) => new(0, name, null, archive == null ? null : new BgdaObjectModel(archive, "a.vif", "a.tex"), null);
+        Assert.That(CutsceneModels.MissingNote(new[] { Member("Chest", "chest.lmp"), Member("Torch", null) }, files), Is.Null);
+        Assert.That(CutsceneModels.MissingNote(new[] { Member("Karne", "tkarne.lmp"), Member("Chest", "chest.lmp") }, files),
+            Is.EqualTo("TKARNE.LMP is neither in the level nor in the game's data folder (Settings), so Karne isn't shown."));
+        var guards = new[] { Member("NPCGuard1", "watchmen.lmp"), Member("NPCGuard2", "watchmen.lmp"), Member("Cat", "cat.lmp"), Member("Cat", "cat.lmp") };
+        Assert.That(CutsceneModels.MissingNote(guards, files),
+            Is.EqualTo("WATCHMEN.LMP and CAT.LMP are neither in the level nor in the game's data folder (Settings), so NPCGuard1, NPCGuard2 and Cat aren't shown."));
+        var many = Enumerable.Range(0, 9).Select(i => Member($"M{i}", $"m{i}.lmp"));
+        Assert.That(CutsceneModels.MissingNote(many, files), Does.Contain("M5.LMP and 3 others are neither"));
+    }
+
+    [Test]
     public void EverybodyInTheScenes_HasTheirModelAndMovements()
     {
         foreach (var name in new[] { "KARNE.LMP", "TKARNE.LMP", "THIEF1.LMP", "THIEF2.LMP", "WATCHMEN.LMP", "HUMAN.LMP" })

@@ -1,8 +1,10 @@
+using JetBlackEngineLib.Core;
 using JetBlackEngineLib.Data.Armour;
 using JetBlackEngineLib.Data.Models;
 using JetBlackEngineLib.Data.Textures;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace JetBlackEngineLib.Data.CutScenes;
 
@@ -52,6 +54,24 @@ public static class CutsceneModels
 
         return parts;
     }
+
+    /// <summary>
+    /// One line for everybody and everything that isn't shown because their archive is neither in the level nor on the disc; null when all are at hand.
+    /// <see cref="Of"/> gives each of them a problem of its own, which this takes the place of.
+    /// </summary>
+    public static string? MissingNote(IEnumerable<CutsceneMember> members, CutsceneFiles files)
+    {
+        const int most = 6;
+        var missing = members.Where(m => IsMissing(m, files)).ToList();
+        if (missing.Count == 0) return null;
+        var archives = missing.Select(m => m.Model!.Archive.ToUpperInvariant()).Distinct().ToList();
+        var names = missing.Select(m => m.Name).Distinct().ToList();
+        return $"{Wording.List(archives, most)} {(archives.Count == 1 ? "is" : "are")} neither in the level nor in the game's data folder (Settings), " +
+               $"so {Wording.List(names, most)} {(names.Count == 1 ? "isn't" : "aren't")} shown.";
+    }
+
+    /// <summary>Whether somebody's archive is neither in the level nor on the disc.</summary>
+    public static bool IsMissing(CutsceneMember member, CutsceneFiles files) => member.Model is { } model && files.Archive(model.Archive) == null;
 
     private static void AddHero(List<CutscenePart> parts, int hero, string archive, CutsceneFiles files, YakFile? armour)
     {

@@ -1,3 +1,4 @@
+using JetBlackEngineLib.Core;
 using JetBlackEngineLib.Data.CutScenes;
 using JetBlackEngineLib.Data.Sound;
 using System;
@@ -196,14 +197,16 @@ public sealed class CutscenePreviewViewModel : ObservableObject
                     var cast = playback.Cast.Select(m =>
                     {
                         var parts = set.PartsOf(m, out var problem);
-                        if (problem != null && !notes.Contains(problem)) notes.Add(problem);
+                        if (problem != null && !CutsceneModels.IsMissing(m, set.Stage.Files) && !notes.Contains(problem)) notes.Add(problem);
                         return parts;
                     }).ToList();
                     var (sound, silent) = set.Sounds.Of(playback);
                     if (set.SoundNote != null) notes.Add(set.SoundNote);
-                    else if (silent.Count > 0) notes.Add($"{string.Join(", ", silent.Take(4))}{(silent.Count > 4 ? " and others" : "")} can't be heard: the game's files don't have {(silent.Count == 1 ? "it" : "them")}.");
+                    else if (silent.Count > 0) notes.Add($"{Wording.List(silent, 4)} can't be heard: the game's files don't have {(silent.Count == 1 ? "it" : "them")}.");
                     var light = new CutsceneLight(set.Stage, cutscene.LightTenths / (double)EditableCutscene.UsualLight);
-                    return (playback, notes, cast, Others: set.Others(cutscene, light), sound, light);
+                    var others = set.Others(cutscene, light, out var inLevel);
+                    if (CutsceneModels.MissingNote(playback.Cast.Concat(inLevel), set.Stage.Files) is { } missing) notes.Insert(0, missing);
+                    return (playback, notes, cast, Others: others, sound, light);
                 });
                 if (_again) continue; // it changed while this was worked out
 

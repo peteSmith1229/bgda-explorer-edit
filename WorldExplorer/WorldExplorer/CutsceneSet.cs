@@ -1,6 +1,7 @@
 // What the preview of a cutscene draws: the level the scene is in, its people and its things, ready to be shown. It is made on another thread than the
 // window's, so everything in it that belongs to WPF is frozen. What happens in the scene is CutscenePlayback's; the window is Views/CutscenePreviewView.
 using JetBlackEngineLib;
+using JetBlackEngineLib.Core;
 using JetBlackEngineLib.Data.Animation;
 using JetBlackEngineLib.Data.CutScenes;
 using JetBlackEngineLib.Data.DataContainers;
@@ -122,7 +123,7 @@ public sealed class CutsceneSet
         SoundClip? background = null;
         try
         {
-            if ((PendingVoices.BankBeside(world.FilePath, ".VA1") ?? ItemEditorModel.FindGameFile(level + ".VA1", folders)) is { } path) background = SoundClip.TwoChannels(File.ReadAllBytes(path), SoundClip.BackgroundRate);
+            if ((PendingVoices.BankBeside(world.FilePath, ".VA1") ?? ItemEditorModel.FindGameFile(level + ".VA1", folders)) is { } path) background = Background(path);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -144,8 +145,20 @@ public sealed class CutsceneSet
         var missing = new[] { bank == null && stage.Voices is { Clips.Count: > 0 } ? level + extension : null, background == null ? level + ".VA1" : null,
             stage.Files.Archive(CutsceneSounds.CommonArchive) == null ? "FX.LMP" : null }.Where(n => n != null).ToList();
         return (new CutsceneSounds(stage, Clip, background), missing.Count == 0 ? null
-            : $"{string.Join(" and ", missing)} {(missing.Count == 1 ? "wasn't" : "weren't")} found, so not everything is heard. Keep {(missing.Count == 1 ? "it" : "them")} beside the GOB, " +
+            : $"{Wording.List(missing!)} {(missing.Count == 1 ? "wasn't" : "weren't")} found, so not everything is heard. Keep {(missing.Count == 1 ? "it" : "them")} beside the GOB, " +
               "or set the game's data folder in Settings (Files).");
+    }
+
+    private static (string Path, DateTime Stamp, SoundClip Clip)? _lastBackground;
+
+    /// <summary>A level's background, decoded. The last one is kept: going from one of a level's scenes to another asks for it again.</summary>
+    private static SoundClip Background(string path)
+    {
+        var stamp = File.GetLastWriteTimeUtc(path);
+        if (_lastBackground is { } last && last.Path == path && last.Stamp == stamp) return last.Clip;
+        var clip = SoundClip.TwoChannels(File.ReadAllBytes(path), SoundClip.BackgroundRate);
+        _lastBackground = (path, stamp, clip);
+        return clip;
     }
 
     /// <summary>An archive as the game finds it: in the GOB, else on the disc (the opened file's folder, then the data folder of the settings).</summary>
@@ -291,10 +304,13 @@ public sealed class CutsceneSet
     /// <summary>
     /// The level's other people and things, as they are while the scene plays. The same list as before when nothing in it is another.
     /// </summary>
-    public IReadOnlyList<Other> Others(EditableCutscene cutscene, CutsceneLight light)
+    /// <param name="all">Everybody and everything there, with those that can't be drawn.</param>
+    public IReadOnlyList<Other> Others(EditableCutscene cutscene, CutsceneLight light, out IReadOnlyList<CutsceneMember> all)
     {
         var others = new List<Other>();
-        foreach (var (member, placing) in CutscenePlayback.Others(cutscene, Stage))
+        var there = CutscenePlayback.Others(cutscene, Stage);
+        all = there.Select(o => o.Member).ToList();
+        foreach (var (member, placing) in there)
         {
             var movement = placing.Movements.Length > 0 ? placing.Movements[0].Movement : null;
 
