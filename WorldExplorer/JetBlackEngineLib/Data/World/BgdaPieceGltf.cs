@@ -301,11 +301,13 @@ public static class BgdaPieceGltf
                 BgdaArea.AreaTexture texture;
                 uint flags;
                 string note;
+                var drawnAs = head;
                 if (PieceName.Match(material) is { Success: true } match && int.TryParse(match.Groups[2].Value, out var number) &&
                     find(match.Groups[1].Value.ToLowerInvariant(), number) is { Texture: { } own } piece && (Picture(group.Key) is not { } inFile || SamePicture(inFile, piece)))
                 {
                     // its turn is in the shape now; of its flags the look stays
                     (texture, flags, note) = (own, (piece.Flags & 0xFFBE) | 1, $"the texture of {piece.From}");
+                    if ((piece.Flags & 0x10) == 0 && piece.Mesh.Length >= 0x40) drawnAs = piece.Mesh;       // what its alpha does stays too
                 }
                 else
                 {
@@ -323,7 +325,7 @@ public static class BgdaPieceGltf
                     (texture, flags, note) = picture;
                 }
 
-                if (Piece(name, group.ToList(), world, texture, flags, head, Accessor) is not { } made)
+                if (Piece(name, group.ToList(), world, texture, flags, drawnAs, Accessor) is not { } made)
                 {
                     result.Notes.Add($"{name}: left out, as it has no triangles.");
                     continue;
@@ -444,7 +446,7 @@ public static class BgdaPieceGltf
         if (middle.Any(v => v is < short.MinValue or > short.MaxValue)) throw new InvalidDataException($"{name} is too far from the middle of the file (8,191 units at most).");
         var piece = new BgdaPiece
         {
-            From = name, Mesh = BgdaPieceWriter.Write(points, directions, triangles, head), Flags = flags, Texture = texture,
+            From = name, Mesh = BgdaPieceWriter.Write(points, directions, triangles, BgdaPieceWriter.HeadFor(head, flags)), Flags = flags, Texture = texture,
             Position = middle.Select(v => (short)v).ToArray()
         };
         piece.Bounds = BgdaPieceMesh.Bounds(new BgdaWorldParts.Element { Mesh = piece.Mesh, Flags = piece.Flags, Position = piece.Position })

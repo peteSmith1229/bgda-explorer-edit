@@ -105,7 +105,7 @@ public static class LmpWriter
         var startOf = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (name, info) in lmpFile.Directory)
         {
-            if (lmpFile.PendingDeletions.Contains(name) || lmpFile.IsAdded(name)) continue;
+            if (lmpFile.PendingDeletions.Contains(name) || lmpFile.IsAdded(name) || NeedsItsOwnCopy(name)) continue;
             startOf[name] = info.StartOffset;
             if (!lmpFile.PendingEdits.ContainsKey(name)) original[name] = info.StartOffset;
         }
@@ -115,7 +115,7 @@ public static class LmpWriter
         var newFile = 0;
         foreach (var (name, _) in lmpFile.PendingAdditions)
         {
-            if (lmpFile.SecondNameOf(name) is not { } first) continue;
+            if (NeedsItsOwnCopy(name) || lmpFile.SecondNameOf(name) is not { } first) continue;
             if (original.TryGetValue(first, out var start)) original[name] = start;
             else
             {
@@ -126,6 +126,13 @@ public static class LmpWriter
 
         return PackBgda(entries, original, startOf);
     }
+
+    /// <summary>
+    /// True for a file that may not share its bytes with another name, whatever the archive had: a <c>.uni</c>, a level's texts.
+    /// When heroes leave a level the game takes the texts out of its table file by file (FUN_00139608), and for a key that the
+    /// file before has already taken out it searches for ever (FUN_0013B4E0): a black screen.
+    /// </summary>
+    public static bool NeedsItsOwnCopy(string name) => name.EndsWith(".uni", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Packs an arbitrary ordered list of (name, data) pairs into a new LMP

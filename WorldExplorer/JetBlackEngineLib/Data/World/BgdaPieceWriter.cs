@@ -17,6 +17,23 @@ namespace JetBlackEngineLib.Data.World;
 public static class BgdaPieceWriter
 {
     private const int Registers = 3, MaxVertices = 41, MaxPlaces = 83, Buffer = 0x80;
+    /// <summary>
+    /// <paramref name="head"/> (a one-layer piece's first 0x40 bytes) for a piece with these flags. The head tells the graphics chip
+    /// what a picture's alpha does. In the game's levels a see-through piece (0x200) mixes with what lies behind it, one with parts cut
+    /// out (0x400) leaves them out, and any other is darkened: with that, a see-through piece is black where nothing should be.
+    /// A head of another kind (a glossy piece draws twice) stays as it is.
+    /// </summary>
+    public static byte[] HeadFor(ReadOnlySpan<byte> head, uint flags)
+    {
+        var result = head[..0x40].ToArray();
+        if (result[0x28] != 0x42 || result[0x38] != 0x47 || (flags & 0x10) != 0) return result;       // ALPHA_1, TEST_1
+        // 0x400 pieces come both ways in the game; a head that cuts out stays one.
+        var cutsOut = (flags & 0x400) != 0 && BitConverter.ToUInt32(result, 0x30) == 0x582F5;
+        BitConverter.GetBytes((flags & 0x200) != 0 || cutsOut ? 1UL : 2UL).CopyTo(result, 0x20);
+        BitConverter.GetBytes(cutsOut ? 0x582F5UL : 0x587F4UL).CopyTo(result, 0x30);
+        return result;
+    }
+
     private static readonly byte[] Gif = BitConverter.GetBytes(0x30AE400000008000UL).Concat(BitConverter.GetBytes(0x413UL)).ToArray();
 
     /// <summary>A corner: its vertex, and its texture coordinates in sixteenths of a texel.</summary>
